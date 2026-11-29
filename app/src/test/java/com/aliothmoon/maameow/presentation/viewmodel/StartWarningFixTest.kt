@@ -23,6 +23,16 @@ class StartWarningFixTest {
     }
 
     @Test
+    fun colorOsPermissionMonitor_opensDeveloperSettingsInBothBackends() {
+        for (backend in RemoteBackend.entries) {
+            assertEquals(
+                PanelDialogFixAction.OPEN_DEVELOPER_SETTINGS,
+                startWarningFix(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED, backend),
+            )
+        }
+    }
+
+    @Test
     fun displayWarnings_openDisplaySettings() {
         for (ack in listOf(
             TaskStartAcknowledgement.SMART_RESOLUTION_ENABLED,

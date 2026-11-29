@@ -83,6 +83,20 @@ object ShizukuManager : RemoteAccessPermissionBackend {
         }
     }
 
+    /** ColorOS 等 ROM 开启权限监控时会拦截 shell 的 GRANT_RUNTIME_PERMISSIONS；Root 或异常按未受限处理 */
+    fun isGrantRuntimePermissionsDenied(): Boolean {
+        if (!isGranted()) return false
+        val uid = serverUid() ?: return false
+        if (uid == 0) return false
+        return try {
+            Shizuku.checkRemotePermission("android.permission.GRANT_RUNTIME_PERMISSIONS") ==
+                PackageManager.PERMISSION_DENIED
+        } catch (e: Exception) {
+            Timber.w(e, "Shizuku.checkRemotePermission failed")
+            false
+        }
+    }
+
     override suspend fun requestPermission(): Boolean {
         ensureStateObservation()
 

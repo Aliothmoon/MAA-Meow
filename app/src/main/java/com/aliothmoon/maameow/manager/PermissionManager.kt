@@ -13,6 +13,7 @@ import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.remote.PermissionGrantRequest
 import com.aliothmoon.maameow.remote.PermissionGrantRequest.Companion.PERM_ACCESSIBILITY
 import com.aliothmoon.maameow.service.AccessibilityHelperService
+import com.aliothmoon.maameow.utils.device.ColorOsPermissionMonitor
 import com.aliothmoon.maameow.utils.device.XiaomiAdbInput
 import com.hjq.permissions.XXPermissions
 import com.hjq.permissions.permission.PermissionLists
@@ -340,6 +341,7 @@ class PermissionManager(
             val isForeground = appSettings.runMode.value == RunMode.FOREGROUND
 
             Timber.i("grantAll: packageName=${request.packageName}, uid=${request.uid}, isForeground=$isForeground")
+            logColorOsPermissionMonitorStatus()
 
             // 后台模式用不到按键，开着是借系统绑定抬高进程优先级
             val result = srv.grantPermissions(request)
@@ -369,6 +371,25 @@ class PermissionManager(
         accessibilityServiceId = AccessibilityHelperService.serviceId(context),
         permissions = permissions,
     )
+
+    /** ColorOS 权限监控开启时会拦截 shell 授权限与 AppOps，授权前记录状态便于排查 */
+    private suspend fun logColorOsPermissionMonitorStatus() {
+        val monitor = ColorOsPermissionMonitorProbe.detect()
+        if (monitor.source == ColorOsPermissionMonitor.Source.NON_COLOROS) return
+        if (monitor.isRestricted) {
+            Timber.w(
+                "ColorOS 权限监控已开启，shell 授权限与 AppOps 可能被系统拦截 (source=%s, prop=%s)",
+                monitor.source,
+                monitor.rawProp,
+            )
+        } else {
+            Timber.i(
+                "ColorOS 权限监控检测未受限 (source=%s, prop=%s)",
+                monitor.source,
+                monitor.rawProp,
+            )
+        }
+    }
 
     /** 服务以 shell 运行，小米没开「USB 调试（安全设置）」时触控输入全被拦；Root 后端连上时直接开掉，定时任务也就不受影响 */
     private suspend fun enableXiaomiAdbInputIfRoot() {

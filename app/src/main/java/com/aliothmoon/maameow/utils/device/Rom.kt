@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.utils.device
 
 internal data class Rom(val name: String, val version: String) {
     val isXiaomi: Boolean get() = name == "hyperos" || name == "miui"
+    val isColorOs: Boolean get() = name == "coloros"
 }
 
 /**

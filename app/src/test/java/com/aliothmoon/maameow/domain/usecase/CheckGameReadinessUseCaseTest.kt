@@ -29,6 +29,7 @@ class CheckGameReadinessUseCaseTest {
         isEyeProtectionEnabled: () -> Boolean = { false },
         isSmartResolutionEnabled: suspend () -> Boolean = { false },
         isAdbInputRestricted: suspend () -> Boolean = { false },
+        isColorOsPermissionMonitorEnabled: suspend () -> Boolean = { false },
     ) = CheckGameReadinessUseCase(
         appAliveChecker = FakeAppAliveChecker(aliveStatus, onBackgroundDisplay),
         appSettings = appSettings(runMode),
@@ -37,6 +38,7 @@ class CheckGameReadinessUseCaseTest {
         isEyeProtectionEnabled = isEyeProtectionEnabled,
         isSmartResolutionEnabled = isSmartResolutionEnabled,
         isAdbInputRestricted = isAdbInputRestricted,
+        isColorOsPermissionMonitorEnabled = isColorOsPermissionMonitorEnabled,
     )
 
     private fun context(
@@ -284,6 +286,49 @@ class CheckGameReadinessUseCaseTest {
             "Official",
             false,
             context(acks = setOf(TaskStartAcknowledgement.ADB_INPUT_RESTRICTED))
+        )
+
+        assertEquals(
+            GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.SMART_RESOLUTION_ENABLED),
+            result
+        )
+    }
+
+    @Test
+    fun colorOsPermissionMonitor_manual_requiresConfirmationInBothModes() = runBlocking {
+        for (mode in RunMode.entries) {
+            val result = useCase(
+                runMode = mode,
+                isColorOsPermissionMonitorEnabled = { true },
+            )("Official", false, context())
+
+            assertEquals(
+                GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED),
+                result
+            )
+        }
+    }
+
+    @Test
+    fun colorOsPermissionMonitor_scheduled_autoReady() = runBlocking {
+        val result = useCase(isColorOsPermissionMonitorEnabled = { true })(
+            "Official",
+            false,
+            context(TaskStartMode.SCHEDULED)
+        )
+
+        assertEquals(GameReadiness.Ready(gameAliveBeforeStart = true), result)
+    }
+
+    @Test
+    fun colorOsPermissionMonitorAcknowledged_thenSmartResolutionStillAsked() = runBlocking {
+        val result = useCase(
+            isColorOsPermissionMonitorEnabled = { true },
+            isSmartResolutionEnabled = { true },
+        )(
+            "Official",
+            false,
+            context(acks = setOf(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED))
         )
 
         assertEquals(

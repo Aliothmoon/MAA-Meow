@@ -2051,6 +2051,7 @@
     <string name="task_start_warning_game_not_installed">현재 클라이언트 종류에 해당하는 게임 패키지가 감지되지 않았습니다. 「로그인」의 클라이언트 종류 설정이 올바른지 확인하세요. 그래도 시작하시겠습니까?</string>
     <string name="task_start_warning_eye_protection_enabled">기기에 눈 보호/야간 모드가 켜져 있어 이미지 색상 인식 정확도에 영향을 줄 수 있습니다. 그래도 시작하시겠습니까?</string>
     <string name="task_start_warning_adb_input_restricted">「USB 디버깅(보안 설정)」이 꺼져 있어 시스템이 MaaMeow의 터치 입력을 차단합니다. 개발자 옵션에서 켜 주세요(적용되지 않으면 휴대폰을 재부팅하세요). 그래도 시작하시겠습니까?</string>
+    <string name="task_start_warning_coloros_permission_monitor">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 시스템이 MaaMeow의 권한 부여 및 제어 작업을 차단할 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꾼 뒤 Disable system optimization을 켜고 다시 원래 언어로 돌아오세요. 그래도 시작하시겠습니까?</string>
     <string name="task_start_enable_adb_input_with_root">Root로 켜기</string>
     <string name="task_start_fix_open_developer_settings">개발자 옵션 열기</string>
     <string name="task_start_fix_open_display_settings">디스플레이 설정 열기</string>
@@ -2090,6 +2091,7 @@
     <string name="task_start_device_memory_unavailable">기기 메모리: 읽기 실패</string>
     <string name="task_start_eye_protection_warning_log">기기가 눈 보호/야간 모드(%1$s) 상태입니다. 이미지 인식에 영향을 줄 수 있으니 직접 꺼 주세요</string>
     <string name="task_start_adb_input_restricted_warning_log">「USB 디버깅(보안 설정)」이 꺼져 있어 시스템이 터치 입력을 차단합니다. 개발자 옵션에서 켜 주세요(적용되지 않으면 휴대폰을 재부팅하세요)</string>
+    <string name="task_start_coloros_permission_monitor_warning_log">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 시스템이 권한 부여 및 제어 작업을 차단할 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꿔 Disable system optimization을 켠 뒤 다시 돌아오세요</string>
     <string name="task_start_smart_resolution_warning_log">시스템의 「스마트 해상도」가 켜져 있어 백그라운드 모드에서 인식 오류가 발생합니다. 시스템 디스플레이 설정에서 직접 꺼 주세요</string>
     <string name="task_start_virtual_display_compat_warning_log">현재 시스템에 백그라운드 가상 디스플레이에 필요한 권한이 없어 호환 모드로 생성했습니다. 화면이 꺼지거나 잠기면 작업이 일시 중지되며, 실행 중 메인 화면이 입력 포커스를 잃을 수 있습니다</string>
     <string name="task_start_virtual_display_group0_warning_log">가상 디스플레이가 독립 디스플레이 그룹을 얻지 못했습니다(메인 그룹 0). 화면이 꺼지거나 잠기면 작업이 일시 중지되므로 실행 중 화면을 켜 두거나 하드웨어 화면 끄기를 사용하세요</string>

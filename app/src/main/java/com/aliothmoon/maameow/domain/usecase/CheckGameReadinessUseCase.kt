@@ -22,6 +22,7 @@ class CheckGameReadinessUseCase(
     private val isEyeProtectionEnabled: () -> Boolean = { false },
     private val isSmartResolutionEnabled: suspend () -> Boolean = { false },
     private val isAdbInputRestricted: suspend () -> Boolean = { false },
+    private val isColorOsPermissionMonitorEnabled: suspend () -> Boolean = { false },
 ) {
     /**
      * @param clientType   游戏客户端类型(用于解析包名)
@@ -114,6 +115,9 @@ class CheckGameReadinessUseCase(
         return when {
             asks(TaskStartAcknowledgement.ADB_INPUT_RESTRICTED, isAdbInputRestricted) ->
                 GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.ADB_INPUT_RESTRICTED)
+
+            asks(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED, isColorOsPermissionMonitorEnabled) ->
+                GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED)
 
             appSettings.runMode.value == RunMode.BACKGROUND
                     && asks(TaskStartAcknowledgement.SMART_RESOLUTION_ENABLED, isSmartResolutionEnabled) ->

@@ -39,11 +39,13 @@ import com.aliothmoon.maameow.maa.task.TaskSlot
 import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteCallStuckException
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.manager.ColorOsPermissionMonitorProbe
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
 import com.aliothmoon.maameow.remote.PermissionGrantRequest
 import com.aliothmoon.maameow.remote.VirtualDisplayStatus
 import com.aliothmoon.maameow.utils.EyeProtectionDetector
 import com.aliothmoon.maameow.utils.Misc
+import com.aliothmoon.maameow.utils.device.ColorOsPermissionMonitor
 import com.aliothmoon.maameow.utils.device.XiaomiAdbInput
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.resolve
@@ -915,6 +917,23 @@ class MaaCompositionService(
                 LogLevel.WARNING
             )
             Timber.w("adb input restricted at runtime (persist.security.adbinput!=1)")
+        }
+        val colorOsMonitor = ColorOsPermissionMonitorProbe.detect()
+        if (colorOsMonitor.source != ColorOsPermissionMonitor.Source.NON_COLOROS) {
+            sessionLogger.appendToFileOnly(
+                "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
+            )
+            if (colorOsMonitor.isRestricted) {
+                sessionLogger.appendAndWait(
+                    context.getString(R.string.task_start_coloros_permission_monitor_warning_log),
+                    LogLevel.WARNING
+                )
+                Timber.w(
+                    "coloros permission monitor restricted at runtime (source=%s, prop=%s)",
+                    colorOsMonitor.source,
+                    colorOsMonitor.rawProp,
+                )
+            }
         }
 
         return withContext(Dispatchers.IO) {

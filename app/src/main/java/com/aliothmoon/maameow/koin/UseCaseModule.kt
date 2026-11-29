@@ -6,6 +6,7 @@ import com.aliothmoon.maameow.domain.usecase.AnalyzeTaskChainUseCase
 import com.aliothmoon.maameow.domain.usecase.CheckGameReadinessUseCase
 import com.aliothmoon.maameow.domain.usecase.PrepareTaskStartUseCase
 import com.aliothmoon.maameow.domain.usecase.SwitchCoreDataLocationUseCase
+import com.aliothmoon.maameow.manager.ColorOsPermissionMonitorProbe
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.utils.EyeProtectionDetector
 import com.aliothmoon.maameow.utils.device.XiaomiAdbInput
@@ -63,6 +64,7 @@ val useCaseModule = module {
                 }
             },
             isAdbInputRestricted = XiaomiAdbInput::isRestricted,
+            isColorOsPermissionMonitorEnabled = ColorOsPermissionMonitorProbe::isRestricted,
         )
     }
     factory {

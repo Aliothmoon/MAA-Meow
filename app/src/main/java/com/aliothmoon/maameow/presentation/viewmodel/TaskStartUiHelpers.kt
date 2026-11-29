@@ -78,6 +78,9 @@ internal fun startWarningFix(
         if (backend == RemoteBackend.ROOT) PanelDialogFixAction.ENABLE_ADB_INPUT_WITH_ROOT
         else PanelDialogFixAction.OPEN_DEVELOPER_SETTINGS
 
+    TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED ->
+        PanelDialogFixAction.OPEN_DEVELOPER_SETTINGS
+
     TaskStartAcknowledgement.SMART_RESOLUTION_ENABLED,
     TaskStartAcknowledgement.EYE_PROTECTION_ENABLED -> PanelDialogFixAction.OPEN_DISPLAY_SETTINGS
 
