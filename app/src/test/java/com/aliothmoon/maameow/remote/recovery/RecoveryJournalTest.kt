@@ -1,0 +1,123 @@
+package com.aliothmoon.maameow.remote.recovery
+
+import com.aliothmoon.maameow.third.Ln
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockkStatic
+import io.mockk.runs
+import io.mockk.unmockkStatic
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class RecoveryJournalTest {
+
+    @get:Rule
+    val tempDir = TemporaryFolder()
+
+    @Before
+    fun setUp() {
+        mockkStatic(Ln::class)
+        every { Ln.w(any()) } just runs
+    }
+
+    @After
+    fun tearDown() = unmockkStatic(Ln::class)
+
+    @Test
+    fun paths_isolateFromCoreDataDirAndAcrossAppsAndUsers() {
+        val releaseJournal = RecoveryPaths.journalFile(0, "com.aliothmoon.maameow")
+        assertEquals(File("/data/local/tmp/maameow_recovery/journal.json"), releaseJournal)
+        assertFalse(releaseJournal.path.startsWith("/data/local/tmp/maameow/"))
+        assertEquals(
+            File("/data/local/tmp/maameow_recovery/journal_u999.json"),
+            RecoveryPaths.journalFile(999, "com.aliothmoon.maameow"),
+        )
+        assertEquals(
+            File("/data/local/tmp/maameow_recovery_dev/journal.json"),
+            RecoveryPaths.journalFile(0, "com.aliothmoon.maameow.dev"),
+        )
+        assertEquals(
+            File("/data/local/tmp/maameow_recovery/audio_v1.migrated"),
+            RecoveryPaths.legacyAudioMigratedMarker(0, "com.aliothmoon.maameow"),
+        )
+        assertEquals(
+            "maameow.recovery.com.aliothmoon.maameow",
+            RecoveryPaths.leaseSocketName(0, "com.aliothmoon.maameow"),
+        )
+        assertEquals(
+            "maameow.recovery.com.aliothmoon.maameow.dev.u999",
+            RecoveryPaths.leaseSocketName(999, "com.aliothmoon.maameow.dev"),
+        )
+        assertTrue(RecoveryPaths.hasLegacyScreenFlag("com.aliothmoon.maameow"))
+        assertFalse(RecoveryPaths.hasLegacyScreenFlag("com.aliothmoon.maameow.dev"))
+    }
+
+    @Test
+    fun writeAtomic_deletesFileWhenJournalBecomesEmpty() {
+        val file = File(tempDir.root, "recovery/journal.json")
+        val session = RecoveryJournalSession(file, ownerPid = 42, bootId = "boot-a")
+        assertFalse(file.exists())
+
+        assertTrue(session.setPanelOff(true))
+        assertTrue(file.exists())
+        val saved = RecoveryJournalFile.read(file)
+        assertNotNull(saved)
+        assertEquals(42, saved!!.ownerPid)
+        assertEquals("boot-a", saved.bootId)
+        assertTrue(saved.panelOff)
+
+        assertTrue(session.setPanelOff(false))
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun session_adoptsUnrecoveredInitialEntriesUnderNewOwner() {
+        val file = File(tempDir.root, "recovery/journal.json")
+        val residual = RecoveryJournal(
+            ownerPid = 0,
+            bootId = "boot-old",
+            mutedAudio = mapOf(
+                "com.game.b:10101" to AudioMuteRecord("com.game.b", 10101, AudioMuteKind.APPOPS, 3),
+            ),
+        )
+        val session = RecoveryJournalSession(file, ownerPid = 88, bootId = "boot-new", initial = residual)
+
+        val recC = AudioMuteRecord("com.game.c", 10102, AudioMuteKind.APPOPS, 0)
+        assertTrue(session.putMutedAudio(recC))
+
+        val saved = RecoveryJournalFile.read(file)!!
+        assertEquals(88, saved.ownerPid)
+        assertEquals("boot-new", saved.bootId)
+        assertEquals(setOf("com.game.b:10101", "com.game.c:10102"), saved.mutedAudio.keys)
+    }
+
+    @Test
+    fun session_rollsBackInMemoryStateWhenDiskWriteFails() {
+        val file = File(tempDir.root, "recovery/journal.json")
+        var allowWrite = true
+        val session = RecoveryJournalSession(file, ownerPid = 7, bootId = "boot-a") { f, j ->
+            if (allowWrite) RecoveryJournalFile.writeAtomic(f, j) else false
+        }
+
+        assertTrue(session.setDisplaySizeForced(true))
+        allowWrite = false
+        assertFalse(session.setPanelOff(true))
+        assertFalse(session.snapshot().panelOff)
+        assertTrue(session.snapshot().displaySizeForced)
+    }
+
+    @Test
+    fun read_returnsNullOnCorruptedJson() {
+        val file = File(tempDir.root, "corrupt.json").apply { writeText("{bad json") }
+        assertNull(RecoveryJournalFile.read(file))
+    }
+}

@@ -38,7 +38,9 @@ import com.aliothmoon.maameow.remote.internal.ThreadDump
 import com.aliothmoon.maameow.remote.internal.UserDirProbe
 import com.aliothmoon.maameow.remote.internal.WakeUnlockController
 import com.aliothmoon.maameow.remote.internal.XmsfFirewall
+import com.aliothmoon.maameow.remote.recovery.RecoveryCoordinator
 import com.aliothmoon.maameow.root.ProcessExit
+import com.aliothmoon.maameow.root.RootUserService
 import com.aliothmoon.maameow.third.Command
 import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
@@ -65,10 +67,12 @@ class RemoteServiceImpl : RemoteService.Stub() {
         @JvmStatic
         fun performEmergencyCleanup() {
             Ln.i("$TAG: performEmergencyCleanup triggered")
-            cleanupStep("display size") { ScreenManager.destroy() }
-            cleanupStep("display power") { PowerController.destroy() }
-            cleanupStep("game audio") { GameAudioMuteController.restoreAll() }
-            cleanupStep("xmsf firewall") { XmsfFirewall.restoreIfNeeded() }
+            RecoveryCoordinator.runEmergencyCleanupUnderLease {
+                cleanupStep("display size") { ScreenManager.destroy() }
+                cleanupStep("display power") { PowerController.destroy() }
+                cleanupStep("game audio") { GameAudioMuteController.restoreAll() }
+                cleanupStep("xmsf firewall") { XmsfFirewall.restoreIfNeeded() }
+            }
             cleanupStep("maa core") { MaaCoreManager.destroy() }
         }
 
@@ -148,9 +152,13 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun pid(): Int = Process.myPid()
 
+    private fun ensureRecoveryReady(): Boolean =
+        RecoveryCoordinator.ensureSessionReady(userId = RootUserService.callerUserId())
+
     override fun setup(userDir: String?, isDebug: Boolean): Int {
         if (setup) return SetupResult.OK
         RemoteBootTrace.mark("SETUP_BEGIN")
+        ensureRecoveryReady()
         // 清上一实例可能残留的断网规则，同步执行先于业务 AIDL
         runCatching { XmsfFirewall.ensureRestored() }
             .onFailure { Ln.w("XmsFw boot restore failed: ${it.message}") }
@@ -296,10 +304,12 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     override fun setForcedDisplaySize(width: Int, height: Int): Boolean {
+        if (!ensureRecoveryReady()) return false
         return ScreenManager.setForcedDisplaySize(width, height)
     }
 
     override fun clearForcedDisplaySize(): Boolean {
+        ensureRecoveryReady()
         return ScreenManager.clearForcedDisplaySize()
     }
 
@@ -414,7 +424,11 @@ class RemoteServiceImpl : RemoteService.Stub() {
         return st.displayId
     }
 
-    override fun setDisplayPower(on: Boolean): Boolean = PowerController.setDisplayPower(on)
+    override fun setDisplayPower(on: Boolean): Boolean {
+        val ready = ensureRecoveryReady()
+        if (!on && !ready) return false
+        return PowerController.setDisplayPower(on)
+    }
 
     @Synchronized
     override fun startVirtualDisplay(): Int {
@@ -501,6 +515,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun setPlayAudioOpAllowed(packageName: String?, isAllowed: Boolean): Boolean {
         if (packageName.isNullOrBlank()) return false
+        if (!ensureRecoveryReady()) return false
         val ok = GameAudioMuteController.setMuted(packageName, muted = !isAllowed)
         if (!ok) {
             Ln.w("$TAG: setPlayAudioOpAllowed($packageName, allowed=$isAllowed) failed")
@@ -594,7 +609,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     override fun setPackageNetworkingEnabled(packageName: String?, enabled: Boolean): Boolean {
-        return !packageName.isNullOrBlank() && XmsfFirewall.setNetworkingEnabled(
+        if (packageName.isNullOrBlank()) return false
+        val ready = ensureRecoveryReady()
+        if (!enabled && !ready) return false
+        return XmsfFirewall.setNetworkingEnabled(
             packageName,
             enabled
         )

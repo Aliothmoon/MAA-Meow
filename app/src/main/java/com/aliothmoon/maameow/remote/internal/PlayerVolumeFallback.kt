@@ -68,10 +68,20 @@ object PlayerVolumeFallback {
 
     @Synchronized
     fun disengage(uid: Int) {
-        if (!engagedUids.remove(uid)) return
-        applyVolumeToUid(uid, 1f)
+        restoreVolume(uid)
+    }
+
+    @Synchronized
+    fun restoreVolume(uid: Int): Boolean {
+        engagedUids.remove(uid)
         maybeStopCallback()
-        Ln.i("$TAG: disengaged for uid=$uid")
+        if (!available) {
+            Ln.w("$TAG: reflection unavailable, cannot restore volume for uid=$uid")
+            return false
+        }
+        applyVolumeToUid(uid, 1f)
+        Ln.i("$TAG: restored volume for uid=$uid")
+        return true
     }
 
     private fun applyVolumeToUid(uid: Int, volume: Float) {

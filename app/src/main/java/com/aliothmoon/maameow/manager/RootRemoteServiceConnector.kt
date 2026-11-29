@@ -10,4 +10,5 @@ object RootRemoteServiceConnector : ProcessServiceConnectorBackend(SuSpawner) {
     override val processNameSuffix = "root_service"
     override val serviceClass: Class<*> = RemoteServiceImpl::class.java
     override val logFileName = "root_launch_debug.log"
+    override val enableCrashRecovery: Boolean = true
 }

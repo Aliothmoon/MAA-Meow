@@ -152,8 +152,27 @@ class GameMuteCoordinatorTest {
         val muted: Boolean,
     )
 
+    @Test
+    fun muteNewClientUnmutesPreviousMarkedPackageFirst() = runBlocking {
+        val fixture = fixture(initialMarker = GAME_PACKAGE)
+
+        assertTrue(fixture.coordinator.mute(BILIBILI_CLIENT_TYPE))
+
+        assertEquals(
+            listOf(
+                AudioRequest(GAME_PACKAGE, muted = false),
+                AudioRequest(BILIBILI_PACKAGE, muted = true),
+            ),
+            fixture.audio.requests,
+        )
+        assertEquals(BILIBILI_PACKAGE, fixture.persisted.value)
+        fixture.close()
+    }
+
     private companion object {
         const val CLIENT_TYPE = "Official"
         const val GAME_PACKAGE = "com.hypergryph.arknights"
+        const val BILIBILI_CLIENT_TYPE = "Bilibili"
+        const val BILIBILI_PACKAGE = "com.hypergryph.arknights.bilibili"
     }
 }

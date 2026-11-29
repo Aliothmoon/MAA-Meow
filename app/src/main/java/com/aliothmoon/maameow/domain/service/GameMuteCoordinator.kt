@@ -72,6 +72,12 @@ class GameMuteCoordinator internal constructor(
 
     private suspend fun muteLocked(clientType: String?): Boolean {
         val pkg = clientType?.let { Packages[it] } ?: return false
+        val previous = markedPackage.value
+        if (previous.isNotEmpty() && previous != pkg) {
+            if (!unmuteLocked()) {
+                Timber.w("Failed to unmute previous %s before muting %s; remote journal retains it", previous, pkg)
+            }
+        }
         setMarker(pkg)
         val ok = gameAudioAdapter.setMuted(pkg, muted = true)
         if (ok) {

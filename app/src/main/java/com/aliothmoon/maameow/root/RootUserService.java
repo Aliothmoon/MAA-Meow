@@ -15,6 +15,11 @@ import java.lang.reflect.Method;
 public final class RootUserService {
 
     private static final String TAG = "RootUserService";
+    private static volatile int callerUserId = 0;
+
+    public static int callerUserId() {
+        return callerUserId;
+    }
 
     private RootUserService() {
     }
@@ -26,6 +31,7 @@ public final class RootUserService {
         }
 
         int userId = parsed.uid / 100000;
+        callerUserId = userId;
         String appName = parsed.debugName != null ? parsed.debugName : parsed.packageName + ":root_service";
 
         Ln.i(String.format("%s: starting service %s/%s...", TAG, parsed.packageName, parsed.className));

@@ -11,6 +11,7 @@ object ShizukuProcessServiceConnector : ProcessServiceConnectorBackend(ShizukuSp
     override val processNameSuffix = "shizuku_service"
     override val serviceClass: Class<*> = RemoteServiceImpl::class.java
     override val logFileName = "shizuku_launch_debug.log"
+    override val enableCrashRecovery: Boolean = true
 
     // 进程侧失败由 alive 轮询秒级暴露，超时只兜"进程活着但不回投"；实测全链 <1s，留 10 倍余量
     override val spawnTimeoutMs: Long = 10_000L

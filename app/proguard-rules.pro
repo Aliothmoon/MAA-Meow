@@ -33,6 +33,9 @@
 -keep class com.aliothmoon.maameow.root.RemoteServiceStarter {
     public static void main(java.lang.String[]);
 }
+-keep class com.aliothmoon.maameow.remote.recovery.RecoveryRunner {
+    public static void main(java.lang.String[]);
+}
 -keep class com.aliothmoon.maameow.root.RootUserService { *; }
 -keep class com.aliothmoon.maameow.root.RootServiceBootstrapProvider { *; }
 

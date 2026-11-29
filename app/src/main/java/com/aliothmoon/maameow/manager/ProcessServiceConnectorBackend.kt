@@ -6,6 +6,8 @@ import android.os.Process
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.remote.CoreDataDir
+import com.aliothmoon.maameow.remote.recovery.RecoveryPaths
+import com.aliothmoon.maameow.remote.recovery.RecoveryRunner
 import com.aliothmoon.maameow.root.BootstrapRegistry
 import com.aliothmoon.maameow.root.ProcessExit
 import com.aliothmoon.maameow.root.RootServiceBootstrapRegistry
@@ -41,6 +43,7 @@ abstract class ProcessServiceConnectorBackend(
 ) : RemoteServiceConnectorBackend {
 
     protected open val spawnTimeoutMs: Long = 15_000L
+    protected open val enableCrashRecovery: Boolean = false
 
     /** 同名残留的退出宽限：比服务退出期限长，正在收尾的旧进程不误杀 */
     protected open val residualGraceMs: Long = ProcessExit.DEADLINE_MS + 1_000L
@@ -149,14 +152,28 @@ abstract class ProcessServiceConnectorBackend(
             append(" --class=").append(shellQuote(serviceClass.name))
             append(" --uid=").append(Process.myUid())
             append(" --log-file=").append(shellQuote(logFile.absolutePath))
+            if (enableCrashRecovery) {
+                val userId = Process.myUid() / PER_USER_RANGE
+                val journalFile = RecoveryPaths.journalFile(userId, appContext.packageName)
+                val socketName = RecoveryPaths.leaseSocketName(userId, appContext.packageName)
+                append(" --recovery-file=").append(shellQuote(journalFile.absolutePath))
+                append(" --recovery-class=").append(shellQuote(RecoveryRunner::class.java.name))
+                append(" --recovery-socket=").append(shellQuote(socketName))
+            }
             if (BuildConfig.DEBUG) {
                 append(" --debug-name=").append(shellQuote(processName))
             }
         }
         // 独立目录下 debug/ 在 /data/local/tmp，App 进程建不了，交给 shell
         val mkdir = "mkdir -p ${shellQuote(logFile.parentFile!!.absolutePath)} 2>/dev/null; "
+        val recoveryRepair = if (enableCrashRecovery) {
+            val recoveryDir = RecoveryPaths.recoveryDir(appContext.packageName).absolutePath
+            "${shellOwnershipRepairCommand(recoveryDir)}; "
+        } else {
+            ""
+        }
         // 上面 root 建出的目录归 0，降权后写不进去，连旧版建坏的一并修回
-        return mkdir + "${shellOwnershipRepairCommand(CoreDataDir.ROOT)}; " +
+        return mkdir + "${shellOwnershipRepairCommand(CoreDataDir.ROOT)}; " + recoveryRepair +
                 spawner.wrapCommand(launcher.absolutePath, invocation)
     }
 

@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.remote.internal
 
 import android.app.AppOpsManager.MODE_ALLOWED
+import android.app.AppOpsManager.MODE_DEFAULT
 import android.app.AppOpsManager.MODE_IGNORED
 import com.aliothmoon.maameow.third.Ln
 import com.android.internal.app.IAppOpsService
@@ -103,5 +104,120 @@ class AppOpsHelperTest {
         assertNull(AppOpsHelper.check(op, pkg, uid, binder))
         verify(exactly = 0) { service.checkOperation(any(), any(), any()) }
         verify(exactly = 0) { service.setMode(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun mutePlayAudio_packageModeEnough_doesNotTouchUidMode() {
+        every { service.checkOperation(code, uid, pkg) } returnsMany listOf(MODE_ALLOWED, MODE_IGNORED)
+
+        val res = AppOpsHelper.mutePlayAudio(pkg, uid, binder, pkgOp)
+
+        assertTrue(res.muted)
+        assertFalse(res.uidModeWritten)
+        verify(exactly = 1) { service.setMode(code, uid, pkg, MODE_IGNORED) }
+        verify(exactly = 0) { service.setUidMode(any(), any(), any()) }
+    }
+
+    @Test
+    fun mutePlayAudio_escalatesToUidModeWhenPackageModeNotEnough() {
+        every { service.checkOperation(code, uid, pkg) } returnsMany listOf(
+            MODE_ALLOWED,
+            MODE_ALLOWED,
+            MODE_IGNORED,
+        )
+
+        val res = AppOpsHelper.mutePlayAudio(pkg, uid, binder, pkgOp)
+
+        assertTrue(res.muted)
+        assertTrue(res.uidModeWritten)
+        verify(exactly = 1) { service.setMode(code, uid, pkg, MODE_IGNORED) }
+        verify(exactly = 1) { service.setUidMode(code, uid, MODE_IGNORED) }
+    }
+
+    @Test
+    fun restorePlayAudio_writesModeAllowedForBothLevelsNeverModeDefault() {
+        var resetCalled = false
+        every { service.checkOperation(code, uid, pkg) } returnsMany listOf(MODE_IGNORED, MODE_ALLOWED)
+
+        val ok = AppOpsHelper.restorePlayAudio(
+            packageName = pkg,
+            uid = uid,
+            originalMode = MODE_DEFAULT,
+            uidModeWritten = true,
+            service = binder,
+            resetFallback = { resetCalled = true; true },
+            op = pkgOp,
+        )
+
+        assertTrue(ok)
+        assertFalse(resetCalled)
+        verify(exactly = 1) { service.setUidMode(code, uid, MODE_ALLOWED) }
+        verify(exactly = 1) { service.setMode(code, uid, pkg, MODE_ALLOWED) }
+        verify(exactly = 0) { service.setUidMode(code, uid, MODE_DEFAULT) }
+        verify(exactly = 0) { service.setMode(code, uid, pkg, MODE_DEFAULT) }
+    }
+
+    @Test
+    fun restorePlayAudio_modeDefaultReadBackNotTreatedAsAudible_escalatesToReset() {
+        var resetPkg: String? = null
+        every { service.checkOperation(code, uid, pkg) } returns MODE_DEFAULT
+
+        val ok = AppOpsHelper.restorePlayAudio(
+            packageName = pkg,
+            uid = uid,
+            originalMode = MODE_DEFAULT,
+            uidModeWritten = false,
+            service = binder,
+            resetFallback = { resetPkg = it; true },
+            op = pkgOp,
+        )
+
+        assertTrue(ok)
+        assertTrue(resetPkg == pkg)
+        verify { service.setUidMode(code, uid, MODE_ALLOWED) }
+        verify { service.setMode(code, uid, pkg, MODE_ALLOWED) }
+    }
+
+    @Test
+    fun restorePlayAudio_alreadyAudibleWithoutUidOverride_skipsBinderWrites() {
+        var resetCalled = false
+        every { service.checkOperation(code, uid, pkg) } returns MODE_ALLOWED
+
+        val ok = AppOpsHelper.restorePlayAudio(
+            packageName = pkg,
+            uid = uid,
+            originalMode = MODE_ALLOWED,
+            uidModeWritten = false,
+            service = binder,
+            resetFallback = { resetCalled = true; true },
+            op = pkgOp,
+        )
+
+        assertTrue(ok)
+        assertFalse(resetCalled)
+        verify(exactly = 0) { service.setMode(any(), any(), any(), any()) }
+        verify(exactly = 0) { service.setUidMode(any(), any(), any()) }
+    }
+
+    @Test
+    fun restorePlayAudio_fallsBackToResetOnlyWhenStillIgnored() {
+        var resetPkg: String? = null
+        every { service.checkOperation(code, uid, pkg) } returns MODE_IGNORED
+
+        val ok = AppOpsHelper.restorePlayAudio(
+            packageName = pkg,
+            uid = uid,
+            originalMode = MODE_ALLOWED,
+            uidModeWritten = true,
+            service = binder,
+            resetFallback = { resetPkg = it; true },
+            op = pkgOp,
+        )
+
+        assertTrue(ok)
+        assertTrue(resetPkg == pkg)
+        verify { service.setUidMode(code, uid, MODE_ALLOWED) }
+        verify { service.setMode(code, uid, pkg, MODE_ALLOWED) }
+        verify(exactly = 0) { service.setUidMode(code, uid, MODE_DEFAULT) }
     }
 }

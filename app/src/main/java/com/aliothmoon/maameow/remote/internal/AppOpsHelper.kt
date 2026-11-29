@@ -81,5 +81,106 @@ object AppOpsHelper {
         return restored
     }
 
-    internal fun isPlayAudioRestored(mode: Int): Boolean = mode != AppOpsManager.MODE_IGNORED
+    internal fun isPlayAudioRestored(mode: Int): Boolean = isPlayAudioAudible(mode)
+
+    /** AudioFlinger 只认 MODE_ALLOWED(0)，MODE_DEFAULT(3) 仍会静音 */
+    internal fun isPlayAudioAudible(mode: Int): Boolean = mode == AppOpsManager.MODE_ALLOWED
+
+    internal fun isPlayAudioMuted(mode: Int): Boolean =
+        mode == AppOpsManager.MODE_IGNORED || mode == AppOpsManager.MODE_ERRORED
+
+    data class PlayAudioMuteResult(
+        val muted: Boolean,
+        val uidModeWritten: Boolean,
+    )
+
+    fun mutePlayAudio(
+        packageName: String,
+        uid: Int,
+        service: () -> IAppOpsService = RemoteUtils::appOpsService,
+        op: AppOp = AppOps.PLAY_AUDIO,
+    ): PlayAudioMuteResult {
+        val code = op.code ?: run {
+            Ln.i("$TAG: ${op.label} unavailable, skip")
+            return PlayAudioMuteResult(muted = false, uidModeWritten = false)
+        }
+        if (uid < Process.FIRST_APPLICATION_UID) {
+            Ln.w("$TAG: ${op.label} $packageName invalid uid=$uid, skip")
+            return PlayAudioMuteResult(muted = false, uidModeWritten = false)
+        }
+        if (check(op, packageName, uid, service) == AppOpsManager.MODE_IGNORED) {
+            return PlayAudioMuteResult(muted = true, uidModeWritten = false)
+        }
+
+        runCatching { service().setMode(code, uid, packageName, AppOpsManager.MODE_IGNORED) }
+            .onFailure { Ln.w("$TAG: setMode ${op.label} ignore failed for $packageName: ${it.message}") }
+        if (check(op, packageName, uid, service) == AppOpsManager.MODE_IGNORED) {
+            Ln.i("$TAG: ${op.label} $packageName -> IGNORED (pkg)")
+            return PlayAudioMuteResult(muted = true, uidModeWritten = false)
+        }
+
+        val uidOk = runCatching {
+            service().setUidMode(code, uid, AppOpsManager.MODE_IGNORED)
+            true
+        }.onFailure {
+            Ln.w("$TAG: setUidMode ${op.label} ignore failed for $packageName: ${it.message}")
+        }.getOrDefault(false)
+        val after = check(op, packageName, uid, service)
+        if (after == AppOpsManager.MODE_IGNORED) {
+            Ln.i("$TAG: play_audio $packageName -> IGNORED (uid+pkg)")
+            return PlayAudioMuteResult(muted = true, uidModeWritten = true)
+        }
+        Ln.w("$TAG: play_audio $packageName mute failed, after=$after")
+        return PlayAudioMuteResult(muted = false, uidModeWritten = uidOk)
+    }
+
+    fun restorePlayAudio(
+        packageName: String,
+        uid: Int,
+        originalMode: Int,
+        uidModeWritten: Boolean,
+        service: () -> IAppOpsService = RemoteUtils::appOpsService,
+        resetFallback: (String) -> Boolean = ::resetPackage,
+        op: AppOp = AppOps.PLAY_AUDIO,
+    ): Boolean {
+        val code = op.code ?: return resetFallback(packageName)
+        if (uid < Process.FIRST_APPLICATION_UID) {
+            Ln.w("$TAG: restore ${op.label} $packageName invalid uid=$uid")
+            return false
+        }
+        val before = check(op, packageName, uid, service)
+        if (before != null && isPlayAudioAudible(before) && !uidModeWritten) {
+            return true
+        }
+
+        // opToDefaultMode(OP_PLAY_AUDIO) == MODE_ALLOWED，写它才会清掉覆写
+        val targetMode = originalMode.takeIf(::isPlayAudioAudible) ?: AppOpsManager.MODE_ALLOWED
+        if (uidModeWritten) {
+            runCatching { service().setUidMode(code, uid, AppOpsManager.MODE_ALLOWED) }
+                .onFailure { Ln.w("$TAG: clear uidMode ${op.label} failed for $packageName: ${it.message}") }
+        }
+        runCatching { service().setMode(code, uid, packageName, targetMode) }
+            .onFailure { Ln.w("$TAG: restore setMode($targetMode) failed for $packageName: ${it.message}") }
+        val afterPkg = check(op, packageName, uid, service)
+        if (afterPkg != null && isPlayAudioAudible(afterPkg)) {
+            Ln.i("$TAG: ${op.label} $packageName restored $before -> $afterPkg")
+            return true
+        }
+
+        if (!uidModeWritten) {
+            runCatching { service().setUidMode(code, uid, AppOpsManager.MODE_ALLOWED) }
+                .onFailure { Ln.w("$TAG: fallback setUidMode ${op.label} failed for $packageName: ${it.message}") }
+            runCatching { service().setMode(code, uid, packageName, AppOpsManager.MODE_ALLOWED) }
+                .onFailure { Ln.w("$TAG: fallback setMode ${op.label} failed for $packageName: ${it.message}") }
+            val afterBoth = check(op, packageName, uid, service)
+            if (afterBoth != null && isPlayAudioAudible(afterBoth)) {
+                Ln.i("$TAG: ${op.label} $packageName restored $before -> $afterBoth (uid+pkg)")
+                return true
+            }
+            Ln.w("$TAG: precise play_audio restore failed for $packageName (after=$afterBoth), fallback to reset")
+        } else {
+            Ln.w("$TAG: precise play_audio restore failed for $packageName (after=$afterPkg), fallback to reset")
+        }
+        return resetFallback(packageName)
+    }
 }
