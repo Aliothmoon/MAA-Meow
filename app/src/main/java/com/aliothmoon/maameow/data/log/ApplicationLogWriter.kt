@@ -32,15 +32,12 @@ class ApplicationLogWriter(
     }
 
     private val logDir: File by lazy {
-        File(pathConfig.debugDir, LOG_DIR_NAME).apply {
-            if (!exists()) {
-                mkdirs()
-            }
-        }
+        File(pathConfig.debugDir, LOG_DIR_NAME)
     }
 
-    private val currentLogFile: File
-        get() = File(logDir, CURRENT_LOG_FILE)
+    private val currentLogFile: File by lazy {
+        File(logDir, CURRENT_LOG_FILE)
+    }
 
     private var fileSize: Long = -1L
 
@@ -136,7 +133,7 @@ class ApplicationLogWriter(
     private fun getOutputStream(): BufferedOutputStream {
         var stream = outputStream
         if (stream == null) {
-            if (!logDir.exists()) logDir.mkdirs()
+            currentLogFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
             stream = BufferedOutputStream(
                 FileOutputStream(currentLogFile, true),
                 BUFFER_SIZE

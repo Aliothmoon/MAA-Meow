@@ -195,14 +195,12 @@ object RemoteServiceManager {
         appSettings: AppSettingsManager,
         pathConfig: MaaPathConfig,
     ) {
-        // App 进程写的落 App 目录，launcher 以 shell 身份写的落 core 目录
-        val coreDebugDir = File(pathConfig.coreDebugDir)
         ServiceBootLogger.init(File(pathConfig.debugDir))
         ShizukuManager.initSui(context.packageName)
         RemoteAccessCoordinator.initialize(appSettings)
-        RootRemoteServiceConnector.initialize(context, coreDebugDir)
-        ShizukuProcessServiceConnector.initialize(context, coreDebugDir)
-        LogcatServiceManager.initialize(context, coreDebugDir)
+        RootRemoteServiceConnector.initialize(context)
+        ShizukuProcessServiceConnector.initialize(context)
+        LogcatServiceManager.initialize(context)
     }
 
     private fun onBinderDied(recipient: BindingDeathRecipient) {

@@ -1,15 +1,13 @@
 package com.aliothmoon.maameow.remote
 
+import android.os.ParcelFileDescriptor
 import com.aliothmoon.maameow.ILogcatService
-import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.remote.internal.LogcatNoiseFilter
-import com.aliothmoon.maameow.remote.internal.RollingLogFile
 import com.aliothmoon.maameow.root.ProcessExit
 import com.aliothmoon.maameow.third.Ln
+import java.io.BufferedWriter
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.io.OutputStreamWriter
 import java.util.concurrent.ConcurrentHashMap
 
 class LogcatCaptureServiceImpl : ILogcatService.Stub() {
@@ -28,7 +26,7 @@ class LogcatCaptureServiceImpl : ILogcatService.Stub() {
                     if (!File("/proc/$pid").exists()) {
                         Ln.i("$TAG: PID $pid gone, stopping its logcat")
                         process.destroyForcibly()
-                        watchTargets.remove(pid)
+                        watchTargets.remove(pid, process)
                     }
                 }
             }
@@ -40,48 +38,54 @@ class LogcatCaptureServiceImpl : ILogcatService.Stub() {
         ProcessExit.exit("destroy requested") { watchTargets.values.forEach { it.destroyForcibly() } }
     }
 
-    override fun startCapture(appPid: Int, servicePid: Int, userDir: String) {
-        val debugDir = File(userDir, "debug").apply { mkdirs() }
-        val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-
-        if (!watchTargets.containsKey(servicePid)) {
-            val coreDir = File(debugDir, "logcat/core").apply { mkdirs() }
-            val coreLog = File(coreDir, "logcat_$timestamp.log")
-            Ln.i("$TAG: Capturing core PID $servicePid -> ${coreLog.absolutePath}")
-            watchTargets[servicePid] = pipeLogcat(servicePid, coreLog)
+    override fun startCaptureToPipe(pid: Int, outPipe: ParcelFileDescriptor?) {
+        if (outPipe == null || pid <= 0) {
+            runCatching { outPipe?.close() }
+            return
         }
-
-        if (!watchTargets.containsKey(appPid)) {
-            val appDir = File(debugDir, "logcat/app").apply { mkdirs() }
-            val appLog = File(appDir, "logcat_$timestamp.log")
-            Ln.i("$TAG: Capturing app PID $appPid -> ${appLog.absolutePath}")
-            watchTargets[appPid] = pipeLogcat(appPid, appLog)
+        if (watchTargets.containsKey(pid)) {
+            runCatching { outPipe.close() }
+            return
         }
-    }
-
-    private fun pipeLogcat(pid: Int, outFile: File): Process {
-        val process = ProcessBuilder("logcat", "-T", "10", "--pid=$pid")
-            .redirectErrorStream(true)
-            .start()
+        Ln.i("$TAG: Capturing PID $pid -> pipe")
+        val process = try {
+            ProcessBuilder("logcat", "-T", "10", "--pid=$pid")
+                .redirectErrorStream(true)
+                .start()
+        } catch (e: Exception) {
+            Ln.e("$TAG: start logcat pid=$pid failed: ${e.message}")
+            runCatching { outPipe.close() }
+            return
+        }
+        if (watchTargets.putIfAbsent(pid, process) != null) {
+            process.destroyForcibly()
+            runCatching { outPipe.close() }
+            return
+        }
 
         Thread {
             try {
                 val filter = LogcatNoiseFilter()
-                RollingLogFile(outFile, LogConfig.LOGCAT_MAX_CAPTURE_BYTES / 2).use { output ->
-                    process.inputStream.bufferedReader().use { reader ->
-                        while (true) {
-                            val line = reader.readLine() ?: break
-                            if (filter.accept(line)) output.writeLine(line)
-                            // 管道读空就落盘，崩溃前最后几行不能压在缓冲里
-                            if (!reader.ready()) output.flush()
+                ParcelFileDescriptor.AutoCloseOutputStream(outPipe).use { rawOut ->
+                    BufferedWriter(OutputStreamWriter(rawOut, Charsets.UTF_8)).use { writer ->
+                        process.inputStream.bufferedReader().use { reader ->
+                            while (true) {
+                                val line = reader.readLine() ?: break
+                                if (filter.accept(line)) {
+                                    writer.write(line)
+                                    writer.newLine()
+                                }
+                                if (!reader.ready()) writer.flush()
+                            }
                         }
                     }
                 }
             } catch (e: Exception) {
-                Ln.e("$TAG: pipeLogcat pid=$pid failed: ${e.message}")
+                Ln.w("$TAG: pipe stream for pid=$pid ended: ${e.message}")
+            } finally {
+                process.destroyForcibly()
+                watchTargets.remove(pid, process)
             }
-        }.apply { name = "logcat-reader-$pid" }.start()
-
-        return process
+        }.apply { name = "logcat-pipe-$pid"; isDaemon = true }.start()
     }
 }

@@ -84,9 +84,14 @@ class ProcessServiceConnectorBehaviorTest {
         override fun findProcesses(processName: String): List<ResidualProcess> =
             residual(findCalls.incrementAndGet())
 
+        val remoteFiles = ConcurrentHashMap<String, String>()
+
         override fun forceKill(pids: List<Int>) {
             forceKilled += pids
         }
+
+        override fun readFileTail(path: String, maxBytes: Int): String? =
+            remoteFiles[path] ?: File(path).takeIf { it.isFile }?.readText()
 
         fun awaitKill(): Boolean = kills.poll(2, TimeUnit.SECONDS) != null
         fun killCount(): Int = kills.size
@@ -154,7 +159,7 @@ class ProcessServiceConnectorBehaviorTest {
         val registry = FakeRegistry()
         val callbacks = RecordingCallbacks()
         val connector = FakeConnector(spawner, registry, logFile, timeoutMs).apply {
-            initialize(mockk<Context>(relaxed = true), logFile.parentFile!!)
+            initialize(mockk<Context>(relaxed = true))
         }
 
         /** 连接并回投一个 binder，返回其死亡回调 */
@@ -329,5 +334,37 @@ class ProcessServiceConnectorBehaviorTest {
         h.connectAndAttach()
 
         assertEquals("超期残留必须在拉起前硬杀", listOf(42), killedBeforeSpawn)
+    }
+
+    @Test
+    fun privilegedRuntimeLogTail_isPulledViaSpawnerOnFailure() {
+        val spawner = FakeSpawner()
+        val registry = FakeRegistry()
+        val callbacks = RecordingCallbacks()
+        val privilegedLog = File("/data/local/tmp/maameow_runtime_dev/shizuku_launch_debug.log")
+        val privilegedBootLog = File("/data/local/tmp/maameow_runtime_dev/service_boot_debug.log")
+        spawner.remoteFiles[privilegedLog.path] = "[I] launcher fork\n[E] app_process died\n"
+        spawner.remoteFiles[privilegedBootLog.path] = "1700000000  STARTER_ENTER\n"
+
+        val mirrorDir = File.createTempFile("boot_mirror", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            ServiceBootLogger.init(mirrorDir)
+            val connector = FakeConnector(spawner, registry, privilegedLog, timeoutMs = 250L).apply {
+                initialize(mockk<Context>(relaxed = true))
+            }
+            connector.connect(callbacks)
+            assertTrue(callbacks.awaitError())
+
+            val msg = callbacks.errors.single().message!!
+            assertTrue(msg, msg.contains("launcher log tail: [I] launcher fork | [E] app_process died"))
+            assertTrue(msg, msg.contains("boot log tail: 1700000000  STARTER_ENTER"))
+            assertTrue(File(mirrorDir, "shizuku_launch_debug.log").readText().contains("app_process died"))
+            assertTrue(File(mirrorDir, "service_boot_debug.log").readText().contains("STARTER_ENTER"))
+        } finally {
+            mirrorDir.deleteRecursively()
+        }
     }
 }
