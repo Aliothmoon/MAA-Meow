@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.view.Surface
 import androidx.core.graphics.scale
+import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.IBridgeShmCallback
 import com.aliothmoon.maameow.ITouchEventCallback
 import com.aliothmoon.maameow.RemoteService
@@ -25,6 +26,7 @@ import com.aliothmoon.maameow.remote.internal.BackgroundDisplay
 import com.aliothmoon.maameow.remote.internal.GameAudioMuteController
 import com.aliothmoon.maameow.remote.internal.GameFpsMonitor
 import com.aliothmoon.maameow.remote.internal.GestureRecorder
+import com.aliothmoon.maameow.remote.internal.LegacyElevatedFiles
 import com.aliothmoon.maameow.remote.internal.PermissionGrantHelper
 import com.aliothmoon.maameow.remote.internal.PowerController
 import com.aliothmoon.maameow.remote.internal.PrimaryDisplayManager
@@ -349,6 +351,16 @@ class RemoteServiceImpl : RemoteService.Stub() {
             staleGuardActive.set(false)
             StaleFrameGuard.stop()
         }
+    }
+
+    override fun purgeLegacyElevatedFiles(appRootDir: String?): Int {
+        // 只认本包外置目录，防止误删别处的 shell 文件
+        if (appRootDir.isNullOrBlank() || "/Android/data/${BuildConfig.APPLICATION_ID}/" !in appRootDir) return 0
+        val deleted = runCatching { LegacyElevatedFiles.purge(File(appRootDir)) }
+            .onFailure { Ln.w("$TAG: purge legacy elevated files failed: ${it.message}") }
+            .getOrDefault(0)
+        Ln.i("$TAG: purged $deleted legacy elevated-owned entries under $appRootDir")
+        return deleted
     }
 
     override fun readRuntimeLogTail(fileName: String?, maxBytes: Int): String {

@@ -148,4 +148,7 @@ interface RemoteService {
     void setStaleFrameGuardActive(boolean active) = 74;
 
     String readRuntimeLogTail(String fileName, int maxBytes) = 75;
+
+    // 删掉旧版提权进程在 App 外置目录写下的 shell/root 属主文件，返回删除数
+    int purgeLegacyElevatedFiles(String appRootDir) = 76;
 }

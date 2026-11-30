@@ -15,6 +15,7 @@ import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.utils.JsonUtils
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
@@ -337,6 +338,7 @@ class MaaResourceLoaderTest {
     @Test
     fun prewarmCore_overlapsLoadResource_soSubsequentLoadRebindsDirectly() = runBlocking {
         withEnv { env ->
+            env.markLegacyPurged()
             env.loader.prewarmCore("Official")
             assertTrue(env.loadedDirs.contains(MaaVfsPaths.BASE_ROOT))
             assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
@@ -346,6 +348,41 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
             assertTrue(env.loadedDirs.isEmpty())
             coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+        }
+    }
+
+    @Test
+    fun prewarmCore_waitsForLegacyPurge_andLoadPurgesOnceBeforeStartingCore() = runBlocking {
+        withEnv { env ->
+            env.loader.prewarmCore("Official")
+            assertTrue(env.loadedDirs.isEmpty())
+            coVerify(exactly = 0) { env.coreProcessManager.ensureConnected(any()) }
+
+            assertTrue(env.loader.load("Official").isSuccess)
+            val service = env.currentService()
+            coVerifyOrder {
+                service.purgeLegacyElevatedFiles(env.rootDir.absolutePath)
+                env.coreProcessManager.ensureConnected(any())
+            }
+            assertTrue(env.legacyPurgeMarker().isFile)
+
+            env.loader.invalidate()
+            assertTrue(env.loader.load("Official").isSuccess)
+            verify(exactly = 1) { service.purgeLegacyElevatedFiles(any()) }
+        }
+    }
+
+    @Test
+    fun legacyPurge_restartsCoreAlreadyHoldingOldFiles_whenItDeletesAnything() = runBlocking {
+        withEnv { env ->
+            every { env.currentService().purgeLegacyElevatedFiles(any()) } throws IllegalStateException("binder died") andThen 2
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertFalse(env.legacyPurgeMarker().isFile)
+            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.legacyPurgeMarker().isFile)
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
         }
     }
 
@@ -402,6 +439,12 @@ class MaaResourceLoaderTest {
         val currentService: () -> RemoteService,
     )
 
+    private fun Env.legacyPurgeMarker() = File(rootDir, "internal_maa/.legacy_elevated_purged_v1")
+
+    private fun Env.markLegacyPurged() {
+        legacyPurgeMarker().apply { parentFile!!.mkdirs() }.writeText("1")
+    }
+
     private suspend fun withEnv(
         appLanguage: AppSettingsManager.AppLanguage = AppSettingsManager.AppLanguage.ZH,
         gamePackages: Map<String, String> = emptyMap(),
@@ -419,6 +462,7 @@ class MaaResourceLoaderTest {
             val gamePackagesFlow = MutableStateFlow(gamePackages)
             val pathConfig = mockk<MaaPathConfig> {
                 every { this@mockk.rootDir } returns rootDir.absolutePath
+                every { internalMaaDir } returns File(rootDir, "internal_maa").apply { mkdirs() }
                 every { debugDir } returns File(rootDir, "debug").absolutePath
                 every { syncRootDir } returns syncRoot
                 every { syncResourceDir } returns syncRes
@@ -487,6 +531,7 @@ class MaaResourceLoaderTest {
                 every { pid() } returns 1234
                 justRun { setup() }
                 justRun { setForceFullscreenOnVirtualDisplay(any()) }
+                every { purgeLegacyElevatedFiles(any()) } returns 0
             }
             var service = newService()
 

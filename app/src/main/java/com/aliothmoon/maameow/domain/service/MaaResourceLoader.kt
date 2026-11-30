@@ -101,7 +101,8 @@ class MaaResourceLoader(
 
     /** 与特权服务启动并行的 :maacore 预热：共用 [ensureCoreLoadedLocked]，失败交由正式 [load] 报错 */
     suspend fun prewarmCore(clientType: String = chainState.clientType) {
-        if (!fileSystem.isReady()) return
+        // 旧版遗留文件清掉之前不起 :maacore，见 [purgeLegacyElevatedFilesOnce]
+        if (!fileSystem.isReady() || !legacyPurgeMarker.isFile) return
         loadMutex.withLock {
             if (_state.value is State.Ready) return@withLock
             val sig = currentSignature(clientType)
@@ -245,6 +246,7 @@ class MaaResourceLoader(
                 // 连上时已并行触发，这里幂等等它跑完，保证 Ready 之前特权侧已初始化
                 srv.setup()
                 srv.setForceFullscreenOnVirtualDisplay(appSettings.forceFullscreenOnVirtualDisplay.value)
+                purgeLegacyElevatedFilesOnce(srv)
                 val (maa, err) = ensureCoreLoadedLocked(clientType, sig, srv.asBinder())
                 if (err != null || maa == null) {
                     val msg = err ?: "Failed to connect :maacore"
@@ -282,6 +284,23 @@ class MaaResourceLoader(
                 }
             }
         }
+    }
+
+    private val legacyPurgeMarker: File
+        get() = File(pathConfig.internalMaaDir, ".legacy_elevated_purged_v1")
+
+    /**
+     * 旧版 MaaCore 跑在提权进程里，Maa/ 下的 asst.log 等属主是 shell；交给提权侧一次性删掉，之后只由 App UID 写
+     * MaaCore 整个进程期间都开着 asst.log，所以要赶在 :maacore 打开它之前删，已在跑的要重启
+     */
+    private suspend fun purgeLegacyElevatedFilesOnce(srv: RemoteService) {
+        if (legacyPurgeMarker.isFile) return
+        val deleted = runCatching { srv.purgeLegacyElevatedFiles(pathConfig.rootDir) }
+            .onFailure { Timber.w(it, "purgeLegacyElevatedFiles failed, retry on next load") }
+            .getOrNull() ?: return
+        Timber.i("Purged %d legacy elevated-owned entries", deleted)
+        runCatching { legacyPurgeMarker.apply { parentFile?.mkdirs() }.writeText("1") }
+        if (deleted > 0 && loadedCoreBinder != null) restartCoreProcessLocked()
     }
 
     /** 重启 :maacore 清空 C++ 进程级单例与旧 Pack 映射，不影响特权进程与虚拟屏 */
