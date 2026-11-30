@@ -15,6 +15,7 @@ public final class PowerManager {
     private static final int USER_ACTIVITY_EVENT_OTHER = 0;
     private static final int WAKE_REASON_APPLICATION = 2;
     private static final int GO_TO_SLEEP_REASON_APPLICATION = 2;
+    private static final String DEFAULT_WAKE_DETAILS = "maameow:wake";
     private final IInterface manager;
     private Method isScreenOnMethod;
     private Method userActivityMethod;
@@ -154,15 +155,24 @@ public final class PowerManager {
      * @return 反射调用是否发出；客户端 AppOps/Settings 读失败仍视为已发出，需轮询 isScreenOn
      */
     public boolean wakeUp() {
+        return wakeUp(DEFAULT_WAKE_DETAILS);
+    }
+
+    /**
+     * @param details 透传给 PowerManagerService 的唤醒标识，null/空串回退默认值
+     * @return 反射调用是否发出；客户端 AppOps/Settings 读失败仍视为已发出，需轮询 isScreenOn
+     */
+    public boolean wakeUp(String details) {
+        String wakeDetails = (details != null && !details.isEmpty()) ? details : DEFAULT_WAKE_DETAILS;
         try {
             Method method = getWakeUpMethod();
             long time = SystemClock.uptimeMillis();
             switch (wakeUpMethodVersion) {
                 case 0:
-                    method.invoke(manager, time, WAKE_REASON_APPLICATION, "maameow:wake", FakeContext.PACKAGE_NAME);
+                    method.invoke(manager, time, WAKE_REASON_APPLICATION, wakeDetails, FakeContext.PACKAGE_NAME);
                     return true;
                 case 1:
-                    method.invoke(manager, time, "maameow:wake", FakeContext.PACKAGE_NAME);
+                    method.invoke(manager, time, wakeDetails, FakeContext.PACKAGE_NAME);
                     return true;
                 default:
                     method.invoke(manager, time);

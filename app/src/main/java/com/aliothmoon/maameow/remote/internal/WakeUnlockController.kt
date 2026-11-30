@@ -17,6 +17,8 @@ import com.aliothmoon.maameow.third.wrappers.DisplayManager
 import com.aliothmoon.maameow.third.wrappers.PowerManager
 import com.aliothmoon.maameow.third.wrappers.ServiceManager
 import com.aliothmoon.maameow.third.wrappers.WindowManager
+import com.aliothmoon.maameow.utils.device.Rom
+import com.aliothmoon.maameow.utils.device.RomDetector
 
 /** 唤醒/解锁/锁屏；提权进程内完成，凭证支持纯数字 PIN 与录制手势 */
 object WakeUnlockController {
@@ -50,6 +52,11 @@ object WakeUnlockController {
     /** 测试：上锁/息屏后等待系统稳定再解锁 */
     private const val LOCK_SETTLE_MS = 500L
     private const val SCREEN_OFF_TIMEOUT_MS = 3_000L
+
+    private const val DEFAULT_WAKE_DETAILS = "maameow:wake"
+
+    /** MIUI/HyperOS 的 BaseMiuiPhoneWindowManager 跳过 MiuiScreenOnProximityLock 的白名单标识 */
+    private const val XIAOMI_SKIP_PROXIMITY_WAKE_DETAILS = "android.policy:FINGERPRINT"
 
     /** 收尾后不再改动，取时才拼文本 */
     @Volatile
@@ -109,6 +116,9 @@ object WakeUnlockController {
         }
         return WakeUnlockResult.OK
     }
+
+    internal fun wakeDetailsFor(rom: Rom = RomDetector.current): String =
+        if (rom.isXiaomi) XIAOMI_SKIP_PROXIMITY_WAKE_DETAILS else DEFAULT_WAKE_DETAILS
 
     internal fun bouncerSettleMs(wakeCostMs: Long, coldWake: Boolean = false): Long {
         val base = if (coldWake) COLD_BOUNCER_SETTLE_MS else BOUNCER_SETTLE_MS
@@ -447,7 +457,7 @@ object WakeUnlockController {
             perform = { action ->
                 when (action) {
                     WakeAction.BINDER -> {
-                        if (!pm.wakeUp()) {
+                        if (!pm.wakeUp(wakeDetailsFor())) {
                             trace.w("wakeUp() invoke failed, polling then falling back to keys")
                         }
                     }

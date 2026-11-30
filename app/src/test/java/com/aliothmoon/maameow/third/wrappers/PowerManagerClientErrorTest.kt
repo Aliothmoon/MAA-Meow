@@ -62,6 +62,26 @@ class PowerManagerClientErrorTest {
         assertFalse(pm.wakeUp(10))
     }
 
+    @Test
+    fun wakeUpForwardsDetailsAndFallsBackToDefault() {
+        val stub = FakePowerBinder()
+        val pm = PowerManager(stub)
+
+        assertTrue(pm.wakeUp())
+        assertEquals(2, stub.lastReason)
+        assertEquals("maameow:wake", stub.lastDetails)
+
+        assertTrue(pm.wakeUp("android.policy:FINGERPRINT"))
+        assertEquals(2, stub.lastReason)
+        assertEquals("android.policy:FINGERPRINT", stub.lastDetails)
+
+        assertTrue(pm.wakeUp(""))
+        assertEquals("maameow:wake", stub.lastDetails)
+
+        assertTrue(pm.wakeUp(null))
+        assertEquals("maameow:wake", stub.lastDetails)
+    }
+
     private fun clientProviderError() = AbstractMethodError(
         "abstract method \"android.content.IContentProvider " +
             "android.content.ContentResolver.acquireProvider" +
@@ -70,9 +90,23 @@ class PowerManagerClientErrorTest {
 
     private class FakePowerBinder : IInterface {
         var lastDisplayId: Int = -1
+        var lastReason: Int = -1
+        var lastDetails: String? = null
         var failure: Throwable? = null
 
         override fun asBinder(): IBinder? = null
+
+        @Suppress("unused")
+        fun wakeUp(
+            time: Long,
+            reason: Int,
+            details: String,
+            opPackageName: String,
+        ) {
+            lastReason = reason
+            lastDetails = details
+            failure?.let { throw it }
+        }
 
         @Suppress("unused")
         fun wakeUpWithDisplayId(

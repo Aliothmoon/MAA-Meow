@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.remote.internal
 
+import com.aliothmoon.maameow.utils.device.Rom
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,5 +32,20 @@ class BouncerSettleTest {
         assertEquals(5_000L, WakeUnlockController.bouncerSettleMs(5_000L))
         assertEquals(5_000L, WakeUnlockController.bouncerSettleMs(60_000L))
         assertEquals(5_000L, WakeUnlockController.bouncerSettleMs(5_000L, coldWake = true))
+    }
+
+    @Test
+    fun xiaomiRomsUseFingerprintWakeDetailsToSkipProximityLock() {
+        assertEquals("android.policy:FINGERPRINT", WakeUnlockController.wakeDetailsFor(Rom("hyperos", "3.0")))
+        assertEquals("android.policy:FINGERPRINT", WakeUnlockController.wakeDetailsFor(Rom("hyperos", "4.0")))
+        assertEquals("android.policy:FINGERPRINT", WakeUnlockController.wakeDetailsFor(Rom("miui", "V140")))
+    }
+
+    @Test
+    fun nonXiaomiRomsKeepDefaultWakeDetails() {
+        assertEquals("maameow:wake", WakeUnlockController.wakeDetailsFor(Rom("originos", "6")))
+        assertEquals("maameow:wake", WakeUnlockController.wakeDetailsFor(Rom("coloros", "V16.0.0")))
+        assertEquals("maameow:wake", WakeUnlockController.wakeDetailsFor(Rom("magicos", "10.0.0")))
+        assertEquals("maameow:wake", WakeUnlockController.wakeDetailsFor(Rom("other", "")))
     }
 }
