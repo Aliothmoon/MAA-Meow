@@ -75,6 +75,10 @@ class ScheduleTriggerHandler(
         alarmManager.markFired(strategy.id, scheduledTimeMs)
         // 本次启动挂起或进程被杀，也保留下次闹钟
         alarmManager.scheduleNext(strategy, scheduledTimeMs)
+        // 顺带巡检其他启用策略，避免某条闹钟被系统吞掉后长期断链
+        runCatching { repository.getAll() }
+            .onSuccess { alarmManager.reconcile(it) }
+            .onFailure { Timber.w(it, "Schedule peer reconcile skipped") }
         val request = LaunchIntentMapper.fromStrategy(strategy, scheduledTimeMs)
         launchPipeline.execute(request).join()
         Timber.i("Schedule pipeline finished: %s", request.requestId)

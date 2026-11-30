@@ -212,7 +212,7 @@ val appModule = module {
     single { ScheduleStrategyRepository(androidContext()) }
     singleOf(::ScheduleTriggerLogger)
     singleOf(::ScheduleFailureReporter)
-    singleOf(::ScheduleAlarmManager)
+    single { ScheduleAlarmManager(androidContext()) }
     singleOf(::ShizukuDownMonitor)
     single { ScheduleTriggerHandler(get(), get(), get(), get(), get()) }
     singleOf(::LaunchMutex)

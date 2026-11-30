@@ -22,9 +22,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-class ScheduleAlarmManager(
+class ScheduleAlarmManager internal constructor(
     private val context: Context,
+    private val onReconcileJobSync: (Boolean) -> Unit,
 ) {
+    constructor(context: Context) : this(
+        context = context,
+        onReconcileJobSync = { enabled -> ScheduleReconcileJobService.sync(context, enabled) },
+    )
 
     companion object {
         val ACTION_SCHEDULE_TRIGGER = "${BuildConfig.APPLICATION_ID}.SCHEDULE_TRIGGER"
@@ -62,6 +67,19 @@ class ScheduleAlarmManager(
 
         fun isMissed(armedMs: Long, firedMs: Long, nowMs: Long): Boolean =
             armedMs > 0L && armedMs + MISSED_GRACE_MS < nowMs && firedMs < armedMs
+
+        internal fun reconcileAction(
+            armedMs: Long,
+            firedMs: Long,
+            nowMs: Long,
+            hasPendingIntent: Boolean,
+        ): ReconcileAction = when {
+            armedMs <= 0L -> ReconcileAction.REPAIR
+            isMissed(armedMs, firedMs, nowMs) -> ReconcileAction.REPAIR
+            armedMs <= nowMs && firedMs >= armedMs -> ReconcileAction.REPAIR
+            armedMs > nowMs && !hasPendingIntent -> ReconcileAction.REPAIR
+            else -> ReconcileAction.KEEP
+        }
 
         /**
          * 重排起点：上次触发点仍在「未来」说明时钟往回拨过，从它之后排，免得同一时段再跑一遍
@@ -108,6 +126,15 @@ class ScheduleAlarmManager(
     /** [rebooted]：触发点之后设备重启过，可能到点时就是关机的 */
     data class MissedTrigger(val strategyId: String, val scheduledTimeMs: Long, val rebooted: Boolean)
 
+    /** 增量巡检单条启用策略的结论 */
+    internal enum class ReconcileAction {
+        /** 未来正常待触发，或刚过点仍在宽限期内等待延迟投递，不动 */
+        KEEP,
+
+        /** 未挂载、确认漏触发、已触发未续排或 PendingIntent 丢失，需补挂 */
+        REPAIR,
+    }
+
     /** 不放 DataStore：开机重排时它可能还没读完 */
     var useAlarmClock: Boolean
         get() = alarmPrefs.getBoolean(KEY_USE_ALARM_CLOCK, true)
@@ -136,6 +163,7 @@ class ScheduleAlarmManager(
             return false
         }
         arm(strategy.id, scheduledTimeMs)
+        onReconcileJobSync(true)
 
         Timber.i(
             "已为策略 [%s] 注册闹钟，触发时间: %s",
@@ -199,6 +227,15 @@ class ScheduleAlarmManager(
         armedPrefs.edit {
             if (scheduledTimeMs > 0L) putLong(strategyId, scheduledTimeMs) else remove(strategyId)
         }
+    }
+
+    /** 是否有尚未取走上报的漏触发记录 */
+    @Synchronized
+    fun hasPendingMissed(): Boolean = missedPrefs.all.isNotEmpty()
+
+    /** 同步定期巡检 Job 的启停状态 */
+    fun syncReconcileJob(hasEnabledStrategies: Boolean) {
+        onReconcileJobSync(hasEnabledStrategies)
     }
 
     /** 取走漏触发队列；同一触发点后来投递到了的（晚于重排）在此剔除 */
@@ -279,6 +316,7 @@ class ScheduleAlarmManager(
      * 先撤后立：禁用的连重试一起撤，启用的只换下次触发，在等的重试保留
      * 起点见 [resumeAfter]
      */
+    @Synchronized
     fun rescheduleAll(strategies: List<ScheduleStrategy>) {
         val now = System.currentTimeMillis()
         val fired = firedPrefs.all
@@ -292,11 +330,74 @@ class ScheduleAlarmManager(
         }
         cancelSlot(buildResyncPendingIntent())
 
+        pruneStalePrefs(strategies, fired.keys, armedPrefs.all.keys)
+        onReconcileJobSync(strategies.any { it.enabled })
+    }
+
+    /**
+     * 无害增量自愈巡检：只修未挂载、过期未触发、已触发未续排或 PendingIntent 丢失的启用策略
+     * 正常待触发与 10 分钟宽限期内的延迟闹钟保持不动，避免误杀在途触发
+     */
+    @Synchronized
+    fun reconcile(strategies: List<ScheduleStrategy>): Int {
+        val now = System.currentTimeMillis()
+        val fired = firedPrefs.all
+        val armed = armedPrefs.all
+        var repaired = 0
+
+        strategies.forEach { strategy ->
+            if (!strategy.enabled) {
+                if (armed.containsKey(strategy.id)) {
+                    cancel(strategy.id)
+                }
+                return@forEach
+            }
+            val armedMs = armed[strategy.id] as? Long ?: 0L
+            val firedMs = fired[strategy.id] as? Long ?: 0L
+            val hasPending = armedMs > now && hasPendingTrigger(strategy.id)
+            if (reconcileAction(armedMs, firedMs, now, hasPending) == ReconcileAction.REPAIR) {
+                Timber.i(
+                    "定时巡检补排策略 [%s] (armed=%d, fired=%d, now=%d, hasPending=%s)",
+                    strategy.id,
+                    armedMs,
+                    firedMs,
+                    now,
+                    hasPending,
+                )
+                cancel(strategy.id, keepRetry = true)
+                if (scheduleNext(strategy, resumeAfter(strategy, fired[strategy.id] as? Long, now))) {
+                    repaired++
+                }
+            }
+        }
+
+        pruneStalePrefs(strategies, fired.keys, armed.keys)
+        onReconcileJobSync(strategies.any { it.enabled })
+        return repaired
+    }
+
+    private fun pruneStalePrefs(
+        strategies: List<ScheduleStrategy>,
+        firedKeys: Set<String>,
+        armedKeys: Set<String>,
+    ) {
         val ids = strategies.mapTo(HashSet()) { it.id }
-        val stale = fired.keys.filterNot { it in ids }
+        val stale = firedKeys.filterNot { it in ids }
         if (stale.isNotEmpty()) firedPrefs.edit { stale.forEach(::remove) }
-        val staleArmed = armedPrefs.all.keys.filterNot { it in ids }
+        val staleArmed = armedKeys.filterNot { it in ids }
         if (staleArmed.isNotEmpty()) armedPrefs.edit { staleArmed.forEach(::remove) }
+    }
+
+    private fun hasPendingTrigger(strategyId: String): Boolean {
+        val intent = Intent(ACTION_SCHEDULE_TRIGGER).apply {
+            setClassName(context, ScheduleReceiver::class.java.name)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode(strategyId, retry = false),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+        ) != null
     }
 
     fun computeNextTrigger(strategy: ScheduleStrategy, afterEpochMs: Long = 0L): ZonedDateTime? {

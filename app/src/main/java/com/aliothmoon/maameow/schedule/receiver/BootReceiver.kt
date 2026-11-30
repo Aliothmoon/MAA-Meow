@@ -47,8 +47,13 @@ class BootReceiver : BroadcastReceiver() {
                     return@launch
                 }
                 val strategies = repository.strategies.value
-                alarmManager.rescheduleAll(strategies)
-                Timber.i("Schedule restore complete: %d strategies", strategies.size)
+                if (intent.action == ScheduleAlarmManager.ACTION_SCHEDULE_RESYNC) {
+                    val repaired = alarmManager.reconcile(strategies)
+                    Timber.i("Schedule resync complete: repaired=%d/%d", repaired, strategies.size)
+                } else {
+                    alarmManager.rescheduleAll(strategies)
+                    Timber.i("Schedule restore complete: %d strategies", strategies.size)
+                }
             } catch (e: Exception) {
                 Timber.e(e, "Schedule restore failed")
                 runCatching { alarmManager.scheduleResync() }

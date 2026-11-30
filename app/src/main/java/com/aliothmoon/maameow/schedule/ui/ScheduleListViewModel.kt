@@ -19,6 +19,7 @@ import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -136,6 +137,10 @@ class ScheduleListViewModel(
         }
         if (allowed != wasAllowed) {
             alarmManager.rescheduleAll(_state.value.strategies)
+        } else if (allowed && repository.isLoaded.value) {
+            viewModelScope.launch(Dispatchers.IO) {
+                alarmManager.reconcile(repository.strategies.value)
+            }
         }
     }
 
@@ -149,6 +154,9 @@ class ScheduleListViewModel(
                 alarmManager.scheduleNext(updated)
             } else {
                 alarmManager.cancel(strategyId)
+                alarmManager.syncReconcileJob(
+                    repository.strategies.value.any { it.id != strategyId && it.enabled }
+                )
             }
         }
     }
@@ -157,6 +165,9 @@ class ScheduleListViewModel(
         viewModelScope.launch {
             alarmManager.cancel(strategyId)
             repository.remove(strategyId)
+            alarmManager.syncReconcileJob(
+                repository.strategies.value.any { it.id != strategyId && it.enabled }
+            )
         }
     }
 

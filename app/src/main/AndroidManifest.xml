@@ -141,6 +141,12 @@
             android:exported="false" />
 
 
+        <!-- 定时任务无人值守自愈巡检（原生 JobScheduler，仅在存在启用策略时注册） -->
+        <service
+            android:name=".schedule.service.ScheduleReconcileJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- 定时任务执行服务 -->
         <service
             android:name=".schedule.service.ScheduleExecutionService"

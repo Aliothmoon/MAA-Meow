@@ -343,7 +343,13 @@ class ScheduleEditViewModel(
                 }
 
                 scheduleAlarmManager.cancel(strategy.id, keepRetry = true)
-                scheduleAlarmManager.scheduleNext(strategy)
+                if (strategy.enabled) {
+                    scheduleAlarmManager.scheduleNext(strategy)
+                } else {
+                    scheduleAlarmManager.syncReconcileJob(
+                        repository.strategies.value.any { it.id != strategy.id && it.enabled }
+                    )
+                }
 
                 // 检查关键权限
                 refreshPermissionChecks()

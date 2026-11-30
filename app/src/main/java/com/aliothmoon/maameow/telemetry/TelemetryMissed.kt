@@ -34,6 +34,7 @@ internal object TelemetryMissed {
     private val OEM_BACKGROUND_KILL_MARKERS = listOf(
         "com.vivo.abe",
         "com.vivo.pem",
+        "com.vivo.sps",
         "forcestoppackagebyuid 1000",
         "the system laoding is too high",
         "the system loading is too high",
@@ -50,6 +51,7 @@ internal object TelemetryMissed {
         "remove_task",
         "swipeupclean",
         "swipe_up_clean",
+        "single-cleaner",
         "clear_all",
         "clean up",
     )
@@ -70,7 +72,8 @@ internal object TelemetryMissed {
     internal fun classifyExit(reason: Int, status: Int, description: String?): String {
         val desc = description.orEmpty()
         return when (reason) {
-            REASON_LOW_MEMORY -> "low_memory"
+            // vivo 单划清理在不强停时会记在 LOW_MEMORY 下且 desc="single-cleaner"
+            REASON_LOW_MEMORY -> if (isSwipeClean(desc)) "swipe_clean" else "low_memory"
             REASON_CRASH, REASON_CRASH_NATIVE, REASON_INITIALIZATION_FAILURE -> "crash"
             REASON_ANR -> "anr"
             REASON_PACKAGE_UPDATED -> "package_update"

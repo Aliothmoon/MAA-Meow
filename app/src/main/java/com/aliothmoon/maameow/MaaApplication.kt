@@ -2,6 +2,9 @@ package com.aliothmoon.maameow
 
 import android.app.Application
 import android.content.res.Configuration
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.datasource.AppDownloader
@@ -36,11 +39,11 @@ import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -146,9 +149,21 @@ class MaaApplication : Application() {
     // 但国产 ROM 在自启动未开启时会拦截该广播，导致闹钟丢失后无法恢复。
     // 每次应用启动时执行一次幂等同步，作为兜底保障。
     private fun doSyncScheduleAlarms() {
+        val initialSyncDone = AtomicBoolean(false)
+        // 进程长期存活时每次回到前台都巡检一次，修掉被系统吞掉而断链的策略
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                if (!initialSyncDone.get()) return
+                applicationScope.launch {
+                    scheduleRepository.isLoaded.first { it }
+                    scheduleAlarmManager.reconcile(scheduleRepository.strategies.value)
+                }
+            }
+        })
         applicationScope.launch {
-            scheduleRepository.isLoaded.filter { it }.first()
+            scheduleRepository.isLoaded.first { it }
             scheduleAlarmManager.rescheduleAll(scheduleRepository.strategies.value)
+            initialSyncDone.set(true)
             // 遥测没就绪时的上报会被丢
             withTimeoutOrNull(10_000L) { telemetry.awaitConfigured() }
             val reporter = get<ScheduleFailureReporter>()

@@ -231,6 +231,111 @@ class ScheduleAlarmManagerTest {
         assertTrue(alarms.drainMissed().isEmpty())
     }
 
+    @Test
+    fun reconcileActionCoversAllStates() {
+        val now = 1_000_000_000L
+        val grace = ScheduleAlarmManager.MISSED_GRACE_MS
+
+        // 从未挂载 -> 补挂
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.REPAIR,
+            ScheduleAlarmManager.reconcileAction(0L, 0L, now, hasPendingIntent = false),
+        )
+        // 超过宽限期未触发 -> 补挂
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.REPAIR,
+            ScheduleAlarmManager.reconcileAction(now - grace - 1, 0L, now, hasPendingIntent = true),
+        )
+        // 刚过点但在宽限期内（等待 ROM 延迟投递） -> 保持不动，严禁误杀
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.KEEP,
+            ScheduleAlarmManager.reconcileAction(now - 90_000L, 0L, now, hasPendingIntent = true),
+        )
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.KEEP,
+            ScheduleAlarmManager.reconcileAction(now - grace, 0L, now, hasPendingIntent = false),
+        )
+        // 已 markFired 但未完成下次续排 -> 补挂
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.REPAIR,
+            ScheduleAlarmManager.reconcileAction(now - 30_000L, now - 30_000L, now, hasPendingIntent = false),
+        )
+        // 未来正常待触发且 PendingIntent 仍在 -> 不动
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.KEEP,
+            ScheduleAlarmManager.reconcileAction(now + 60_000L, 0L, now, hasPendingIntent = true),
+        )
+        // 未来触发点但 PendingIntent 被系统清空 -> 补挂
+        assertEquals(
+            ScheduleAlarmManager.ReconcileAction.REPAIR,
+            ScheduleAlarmManager.reconcileAction(now + 60_000L, 0L, now, hasPendingIntent = false),
+        )
+    }
+
+    @Test
+    fun reconcileRepairsBrokenStrategies_andKeepsHealthyOrDelayedAlarms() {
+        val prefs = mutableMapOf<String, FakePrefs>()
+        every { context.getSharedPreferences(any(), any()) } answers {
+            prefs.getOrPut(firstArg()) { FakePrefs() }
+        }
+        val armed = prefs.getOrPut("schedule_armed") { FakePrefs() }
+        val fired = prefs.getOrPut("schedule_fired") { FakePrefs() }
+        mockkStatic(SystemClock::class)
+        every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
+        prepareRegistration()
+
+        val now = System.currentTimeMillis()
+        val missed = strategy.copy(id = "missed", startTimeMs = now - 7_200_000L)
+        val inGrace = strategy.copy(id = "in-grace", startTimeMs = now - 7_200_000L)
+        val healthy = strategy.copy(id = "healthy", startTimeMs = now + 3_600_000L)
+        val firedUnrearmed = strategy.copy(id = "fired-stuck", startTimeMs = now - 7_200_000L)
+        val wipedPending = strategy.copy(id = "wiped-pi", startTimeMs = now + 3_600_000L)
+        val disabledStale = strategy.copy(id = "disabled", enabled = false)
+
+        // wiped-pi 模拟 PendingIntent.FLAG_NO_CREATE 返回 null
+        every {
+            PendingIntent.getBroadcast(any(), nextCode("wiped-pi"), any(), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+        } returns null
+
+        armed.data["missed"] = now - 3_600_000L
+        armed.data["in-grace"] = now - 90_000L
+        armed.data["healthy"] = now + 3_600_000L
+        armed.data["fired-stuck"] = now - 60_000L
+        fired.data["fired-stuck"] = now - 60_000L
+        armed.data["wiped-pi"] = now + 3_600_000L
+        armed.data["disabled"] = now + 3_600_000L
+
+        val jobSyncStates = mutableListOf<Boolean>()
+        val target = spyk(ScheduleAlarmManager(context) { jobSyncStates += it })
+        every { target.canScheduleExact() } returns true
+        every { target.useAlarmClock } returns true
+
+        val repaired = target.reconcile(listOf(missed, inGrace, healthy, firedUnrearmed, wipedPending, disabledStale))
+        assertEquals(3, repaired)
+
+        // 仅 missed 应入队漏触发（fired-stuck 已触发过、wiped-pi 尚未过点，均不误报 MISSED）
+        assertEquals(listOf("missed"), target.drainMissed().map { it.strategyId })
+        assertFalse(target.hasPendingMissed())
+
+        // 宽限期与健康未来策略绝不能被 cancel 或重注册
+        verify(exactly = 0) { platformAlarms.cancel(slotFor(nextCode("in-grace"))) }
+        verify(exactly = 0) { platformAlarms.setAlarmClock(any(), slotFor(nextCode("in-grace"))) }
+        verify(exactly = 0) { platformAlarms.cancel(slotFor(nextCode("healthy"))) }
+        verify(exactly = 0) { platformAlarms.setAlarmClock(any(), slotFor(nextCode("healthy"))) }
+
+        // 受损三条全部补挂，禁用残留被清理
+        verify(exactly = 1) { platformAlarms.setAlarmClock(any(), slotFor(nextCode("missed"))) }
+        verify(exactly = 1) { platformAlarms.setAlarmClock(any(), slotFor(nextCode("fired-stuck"))) }
+        verify(exactly = 1) { platformAlarms.setAlarmClock(any(), slotFor(nextCode("wiped-pi"))) }
+        verify(exactly = 1) { platformAlarms.cancel(slotFor(nextCode("disabled"))) }
+        assertFalse(armed.data.containsKey("disabled"))
+
+        // 仍有启用策略 -> 巡检 Job 保持开启；全禁用后再巡检 -> 关闭
+        assertTrue(jobSyncStates.last())
+        target.reconcile(listOf(disabledStale))
+        assertFalse(jobSyncStates.last())
+    }
+
     /** prefs 换成内存实现，返回 [name] 那份 */
     private fun usePrefs(name: String): FakePrefs {
         val prefs = mutableMapOf<String, FakePrefs>()

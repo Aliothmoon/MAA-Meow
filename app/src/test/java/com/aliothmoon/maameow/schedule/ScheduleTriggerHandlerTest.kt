@@ -115,4 +115,33 @@ class ScheduleTriggerHandlerTest {
         trigger.cancelAndJoin()
         verify(exactly = 0) { alarms.scheduleRetry(any(), any(), any()) }
     }
+
+    @Test
+    fun peerStrategiesAreReconciledAfterSchedulingCurrent() = runBlocking {
+        val peer = strategy.copy(id = "morning", name = "Morning")
+        val all = listOf(strategy, peer)
+        coEvery { repository.getById(strategy.id) } returns strategy
+        coEvery { repository.getAll() } returns all
+        every { pipeline.execute(any()) } returns Job().apply { complete() }
+
+        handler.handle(strategy.id, scheduledTime)
+
+        verifyOrder {
+            alarms.markFired(strategy.id, scheduledTime)
+            alarms.scheduleNext(strategy, scheduledTime)
+            alarms.reconcile(all)
+        }
+    }
+
+    @Test
+    fun peerReconcileFailureDoesNotBlockCurrentLaunch() = runBlocking {
+        coEvery { repository.getById(strategy.id) } returns strategy
+        coEvery { repository.getAll() } throws IOException("transient read error")
+        every { pipeline.execute(any()) } returns Job().apply { complete() }
+
+        handler.handle(strategy.id, scheduledTime)
+
+        verify(exactly = 1) { alarms.scheduleNext(strategy, scheduledTime) }
+        verify(exactly = 1) { pipeline.execute(any()) }
+    }
 }

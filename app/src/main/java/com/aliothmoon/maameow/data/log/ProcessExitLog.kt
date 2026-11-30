@@ -44,6 +44,7 @@ internal object ProcessExitLog {
     private val OEM_BACKGROUND_KILL_MARKERS = listOf(
         "com.vivo.abe",
         "com.vivo.pem",
+        "com.vivo.sps",
         "forcestoppackagebyuid 1000",
         "the system laoding is too high",
         "the system loading is too high",

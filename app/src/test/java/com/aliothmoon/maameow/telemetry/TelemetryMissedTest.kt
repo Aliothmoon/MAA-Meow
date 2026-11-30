@@ -50,8 +50,20 @@ class TelemetryMissedTest {
             TelemetryMissed.classifyExit(10, 0, "stop com.aliothmoon.maameow due to SwipeUpClean"),
         )
         assertEquals(
+            "swipe_clean",
+            TelemetryMissed.classifyExit(10, 0, "[FORCE STOP] stop com.aliothmoon.maameow due to single-cleaner"),
+        )
+        assertEquals(
+            "swipe_clean",
+            TelemetryMissed.classifyExit(3, 0, "single-cleaner"),
+        )
+        assertEquals(
             "oem_kill",
             TelemetryMissed.classifyExit(10, 0, "stop com.aliothmoon.maameow due to com.vivo.abe"),
+        )
+        assertEquals(
+            "oem_kill",
+            TelemetryMissed.classifyExit(10, 0, "[FORCE STOP] stop com.aliothmoon.maameow due to stop by com.vivo.sps"),
         )
         assertEquals(
             "oem_kill",

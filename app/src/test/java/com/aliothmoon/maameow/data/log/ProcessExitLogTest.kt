@@ -190,6 +190,7 @@ class ProcessExitLogTest {
         val descriptions = listOf(
             "[FORCE STOP] stop com.hypergryph.arknights due to com.vivo.abe",
             "[FORCE STOP] stop com.hypergryph.arknights due to com.vivo.pem",
+            "[FORCE STOP] stop com.hypergryph.arknights due to stop by com.vivo.sps",
             "[FORCE STOP] stop com.hypergryph.arknights due to forceStopPackageByUid 1000",
             "[FORCE STOP] stop com.hypergryph.arknights due to The system laoding is too high.",
             "[FORCE STOP] stop com.hypergryph.arknights due to The system loading is too high.",
