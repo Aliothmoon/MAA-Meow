@@ -6,6 +6,8 @@ import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 
@@ -99,6 +101,65 @@ class WakeDiagnosisTest {
             ),
             firstArg(text),
         )
+    }
+
+    @Test
+    fun parseWakeTrace_xiaomiProximityOverlay() {
+        val trace = "+5ms screen on in 90ms, wasOn=false, display=OFF->ON (+20ms)\n" +
+            "+3800ms snapshot: screenOn=true, display=ON, dismiss=cancelled, focus=ScreenOnProximitySensorGuide, screenState=SCREEN_STATE_ON"
+        val summary = parseWakeTraceSummary(trace)
+        assertEquals(true, summary.coldWake)
+        assertEquals("proximity_guide", summary.focusKind)
+        assertEquals("on", summary.postScreen)
+        assertEquals("cancelled", summary.dismissCb)
+    }
+
+    @Test
+    fun parseWakeTrace_honorProximityAndKeyguardAndOtherWindow() {
+        val honor = parseWakeTraceSummary("snapshot: screenOn=true, display=ON, dismiss=none, focus=Magic:ProximityWnd")
+        assertEquals("proximity_guide", honor.focusKind)
+        assertEquals("on", honor.postScreen)
+        assertEquals("none", honor.dismissCb)
+        assertNull(honor.coldWake)
+
+        val keyguard = parseWakeTraceSummary("wasOn=true\nsnapshot: screenOn=true, display=ON_SUSPEND, dismiss=error, focus=NotificationShade")
+        assertEquals(false, keyguard.coldWake)
+        assertEquals("keyguard", keyguard.focusKind)
+        assertEquals("on", keyguard.postScreen)
+        assertEquals("error", keyguard.dismissCb)
+
+        // 第三方窗口只归为 other_window，不带包名和 Activity 名
+        val thirdParty = parseWakeTraceSummary("snapshot: screenOn=false, display=OFF, dismiss=none, focus=com.example.secret/com.example.ChatActivity")
+        assertEquals("other_window", thirdParty.focusKind)
+        assertEquals("off", thirdParty.postScreen)
+    }
+
+    @Test
+    fun parseWakeTrace_nullAndDozeAndFallbackAndLastSnapshot() {
+        val doze = parseWakeTraceSummary(
+            "wasOn=false\n" +
+                "snapshot: screenOn=true, display=ON, dismiss=none, focus=NotificationShade\n" +
+                "snapshot: screenOn=false, display=DOZE_SUSPEND, dismiss=succeeded, focus=null"
+        )
+        assertTrue(doze.coldWake == true)
+        assertEquals("null", doze.focusKind)
+        assertEquals("doze", doze.postScreen)
+        assertEquals("succeeded", doze.dismissCb)
+
+        // display 为 UNKNOWN 时退回 screenOn，未列出的 dismiss 值丢弃
+        val fallback = parseWakeTraceSummary("snapshot: screenOn=true, display=UNKNOWN, dismiss=unexpected_val, focus=unknown")
+        assertEquals("unknown", fallback.focusKind)
+        assertEquals("on", fallback.postScreen)
+        assertNull(fallback.dismissCb)
+
+        val noSnapshot = parseWakeTraceSummary("+0ms screen on in 12ms, wasOn=true")
+        assertEquals(false, noSnapshot.coldWake)
+        assertNull(noSnapshot.focusKind)
+        assertNull(noSnapshot.postScreen)
+        assertNull(noSnapshot.dismissCb)
+
+        assertEquals(WakeTraceSummary(), parseWakeTraceSummary(null))
+        assertEquals(WakeTraceSummary(), parseWakeTraceSummary("   "))
     }
 
     private fun firstArg(text: UiText) = (text as UiText.Resource).args.first()

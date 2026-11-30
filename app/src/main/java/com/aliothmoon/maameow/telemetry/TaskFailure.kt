@@ -257,17 +257,19 @@ internal data class LaunchFailure(
         event.level = if (skipped) SentryLevel.WARNING else SentryLevel.ERROR
         event.logger = RUN_LOGGER
         event.transaction = LAUNCH_FAILURE_TRANSACTION
+        val unlockResult = tags["unlock.result"]?.takeIf { it.isNotBlank() }
+        val splitByUnlock = result == SKIPPED_LOCKED_RESULT && unlockResult != null
         event.message = Message().apply {
-            formatted = if (skipped) {
-                "Maa launch skipped: $result"
-            } else {
-                "Maa launch failed: $result" + (launchReason?.let { " ($it)" } ?: "")
+            formatted = when {
+                splitByUnlock -> "Maa launch skipped: $result ($unlockResult)"
+                skipped -> "Maa launch skipped: $result"
+                else -> "Maa launch failed: $result" + (launchReason?.let { " ($it)" } ?: "")
             }
         }
-        event.fingerprints = if (skipped) {
-            listOf(LAUNCH_FAILURE_FINGERPRINT, result)
-        } else {
-            listOf(LAUNCH_FAILURE_FINGERPRINT, result, launchReason.orEmpty())
+        event.fingerprints = when {
+            splitByUnlock -> listOf(LAUNCH_FAILURE_FINGERPRINT, result, unlockResult)
+            skipped -> listOf(LAUNCH_FAILURE_FINGERPRINT, result)
+            else -> listOf(LAUNCH_FAILURE_FINGERPRINT, result, launchReason.orEmpty())
         }
         event.putTags(
             tags + mapOf("launch.result" to result, "launch.reason" to launchReason.orEmpty(), "result" to "failure")
@@ -339,13 +341,16 @@ internal fun SentryEvent.setEvidence(evidence: Evidence) {
 }
 
 /** 事件 ID 在构造时就定了，发之前即可引用 */
-internal fun SentryEvent.diagnosticLogContext(incident: Incident): DiagnosticLogContext {
+internal fun SentryEvent.diagnosticLogContext(
+    incident: Incident,
+    extraAttributes: Map<String, String> = emptyMap(),
+): DiagnosticLogContext {
     val trace = contexts.trace
     return DiagnosticLogContext(
         eventId = eventId.toString(),
         reason = incident.reason,
         runId = incident.runId,
-        attributes = incident.logAttributes,
+        attributes = extraAttributes + incident.logAttributes,
         traceId = trace?.traceId?.toString(),
         spanId = trace?.spanId?.toString(),
     )
@@ -368,6 +373,7 @@ private const val START_FAILURE_FINGERPRINT = "maameow-start-failure"
 private const val SERVICE_DEATH_FINGERPRINT = "maameow-service-died"
 private const val LAUNCH_FAILURE_FINGERPRINT = "maameow-launch-failure"
 private const val SKIPPED_PREFIX = "skipped_"
+private const val SKIPPED_LOCKED_RESULT = "skipped_locked"
 private const val SHIZUKU_DOWN_FINGERPRINT = "maameow-shizuku-down"
 private const val REMOTE_CALL_STUCK_FINGERPRINT = "maameow-remote-call-stuck"
 private const val THREAD_DUMP_KEY = "remote.thread_dump"

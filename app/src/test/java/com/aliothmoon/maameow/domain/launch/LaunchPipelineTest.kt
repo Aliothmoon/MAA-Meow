@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.UnlockCredential
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
+import com.aliothmoon.maameow.domain.service.RunLaunchSource
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
 import com.aliothmoon.maameow.domain.service.ScreenSaverController
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
@@ -18,6 +19,7 @@ import com.aliothmoon.maameow.domain.service.UnlockGestureReader
 import com.aliothmoon.maameow.domain.service.WakeCredentialSource
 import com.aliothmoon.maameow.domain.service.WakeUnlockEngine
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
+import com.aliothmoon.maameow.domain.usecase.TaskStartContext
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerLogger
@@ -30,6 +32,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -1040,7 +1043,7 @@ class LaunchPipelineTest {
             logSession.end(
                 ExecutionResult.SKIPPED_LOCKED,
                 any(),
-                UnlockAttempt(type = "gesture", ready = true, result = "credential_rejected"),
+                UnlockAttempt(type = "gesture", ready = true, result = "credential_rejected", coldWake = true),
             )
         }
     }
@@ -1056,7 +1059,7 @@ class LaunchPipelineTest {
             logSession.end(
                 ExecutionResult.SKIPPED_LOCKED,
                 any(),
-                UnlockAttempt(type = "pin", ready = true, result = "credential_rejected"),
+                UnlockAttempt(type = "pin", ready = true, result = "credential_rejected", coldWake = false),
             )
         }
     }
@@ -1713,7 +1716,7 @@ class LaunchPipelineTest {
             logSession.end(
                 ExecutionResult.STARTED,
                 any(),
-                UnlockAttempt(type = "pin", ready = true, result = "credential_rejected"),
+                UnlockAttempt(type = "pin", ready = true, result = "credential_rejected", coldWake = false),
             )
         }
     }
@@ -1735,7 +1738,7 @@ class LaunchPipelineTest {
             logSession.end(
                 ExecutionResult.STARTED,
                 any(),
-                UnlockAttempt(type = "swipe", ready = false, result = "unsupported"),
+                UnlockAttempt(type = "swipe", ready = false, result = "unsupported", coldWake = false),
             )
         }
     }
@@ -1755,7 +1758,7 @@ class LaunchPipelineTest {
             logSession.end(
                 ExecutionResult.FAILED_UI_LAUNCH,
                 uiTextOf(R.string.schedule_log_ui_launch_failed),
-                UnlockAttempt(type = "swipe", ready = false, result = "ipc_failed"),
+                UnlockAttempt(type = "swipe", ready = false, result = "ipc_failed", coldWake = false),
             )
         }
     }
@@ -1770,6 +1773,65 @@ class LaunchPipelineTest {
 
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
         verify { logSession.append(uiTextOf(R.string.schedule_log_wake_trace, "+0ms unlock, PIN\n+2300ms ui foreground confirmed")) }
+    }
+
+    @Test
+    fun unlockFailed_parsesWakeTraceSummary_andFetchesTraceOnce() = runBlocking<Unit> {
+        givenWakeGate(interactive = true, keyguard = true, locked = true, type = "pin", pin = "1234")
+        givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
+        val trace = "+10ms screen on in 90ms, wasOn=false, display=OFF->ON (+20ms)\n" +
+            "+3800ms snapshot: screenOn=true, display=ON, dismiss=cancelled, focus=ScreenOnProximitySensorGuide, screenState=SCREEN_STATE_ON"
+        coEvery { wake.lastTrace() } returns trace
+
+        pipeline().execute(scheduleRequest()).join()
+
+        coVerify(exactly = 1) { wake.lastTrace() }
+        verify {
+            logSession.end(
+                ExecutionResult.SKIPPED_LOCKED,
+                any(),
+                UnlockAttempt(
+                    type = "pin",
+                    ready = true,
+                    result = "credential_rejected",
+                    coldWake = true,
+                    focusKind = "proximity_guide",
+                    postScreen = "on",
+                    dismissCb = "cancelled",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun startTaskChain_receivesLaunchSourceAndColdWake() = runBlocking<Unit> {
+        val captured = slot<TaskStartContext>()
+        coEvery {
+            startTaskChain.invoke(
+                chain = any(),
+                profileRunDurationLimitMinutes = any(),
+                context = capture(captured),
+                scheduleLabel = any(),
+            )
+        } returns StartTaskChainUseCase.Result.Success
+
+        // 定时冷唤醒
+        givenWakeGate(interactive = false, keyguard = true, locked = false)
+        pipeline().execute(scheduleRequest(id = "cold-1")).join()
+        assertEquals(RunLaunchSource.SCHEDULE, captured.captured.launchSource)
+        assertEquals(true, captured.captured.coldWake)
+
+        // 定时亮屏启动
+        givenWakeGate(interactive = true, keyguard = false, locked = false)
+        pipeline().execute(scheduleRequest(id = "warm-1")).join()
+        assertEquals(RunLaunchSource.SCHEDULE, captured.captured.launchSource)
+        assertEquals(false, captured.captured.coldWake)
+
+        // 外部触发不经过唤醒，coldWake 为 null
+        givenWakeGate(interactive = false, keyguard = false, locked = false)
+        pipeline().execute(externalRequest(id = "ext-src")).join()
+        assertEquals(RunLaunchSource.EXTERNAL, captured.captured.launchSource)
+        assertNull(captured.captured.coldWake)
     }
 
     private companion object {

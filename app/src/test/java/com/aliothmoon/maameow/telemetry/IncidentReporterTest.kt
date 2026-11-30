@@ -2,7 +2,9 @@ package com.aliothmoon.maameow.telemetry
 
 import io.mockk.mockk
 import io.sentry.ISpan
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -46,6 +48,7 @@ class IncidentReporterTest {
         secrets: List<String> = emptyList(),
         sampleRate: Double = 1.0,
         imagesAllowed: Boolean = true,
+        beforeSend: suspend (Incident) -> Unit = {},
     ) = IncidentReporter(
         scope = this,
         io = dispatcher,
@@ -54,6 +57,7 @@ class IncidentReporterTest {
         encodeImage = { it },
         imagesAllowed = { imagesAllowed },
         attachmentSampleRate = sampleRate,
+        beforeSend = beforeSend,
         send = { incident, evidence -> sent += incident to evidence },
     )
 
@@ -364,5 +368,68 @@ class IncidentReporterTest {
 
         val sampled = (1..2_000).count { shouldSampleAttachment("run-$it", it.toLong(), 0.25) }
         assertTrue("sampled=$sampled", sampled in 400..600)
+    }
+
+    @Test
+    fun `ShizukuDown 也会先跑 beforeSend 再发事件`() = runTest(dispatcher) {
+        val events = mutableListOf<String>()
+        val reporter = IncidentReporter(
+            scope = this,
+            io = dispatcher,
+            store = { LocalEvidenceStore(debugDir) },
+            secrets = { emptyList() },
+            encodeImage = { it },
+            imagesAllowed = { false },
+            attachmentSampleRate = 1.0,
+            beforeSend = { events += "before:${it.reason}" },
+            send = { incident, evidence ->
+                events += "send:${incident.reason}"
+                sent += incident to evidence
+            },
+        )
+        reporter.report(
+            ShizukuDown(afterBoot = true, enabledSchedules = 1, tags = emptyMap(), extras = emptyMap())
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("before:shizuku_down", "send:shizuku_down"), events)
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun `beforeSend 抛异常或超时不挡事件发出`() = runTest(dispatcher) {
+        val throwingReporter = reporter(beforeSend = { throw IllegalStateException("ipc down") })
+        throwingReporter.report(
+            ShizukuDown(afterBoot = false, enabledSchedules = 2, tags = emptyMap(), extras = emptyMap())
+        )
+        advanceUntilIdle()
+        assertEquals(1, sent.size)
+
+        val slowReporter = reporter(beforeSend = { delay(IncidentReporter.BEFORE_SEND_TIMEOUT_MS + 5_000L) })
+        slowReporter.report(
+            ShizukuDown(afterBoot = true, enabledSchedules = 2, tags = emptyMap(), extras = emptyMap())
+        )
+        advanceUntilIdle()
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `beforeSend 期间取消遥测不再发事件`() = runTest(dispatcher) {
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val reporter = reporter(beforeSend = {
+            entered.complete(Unit)
+            gate.await()
+        })
+        reporter.report(
+            ShizukuDown(afterBoot = false, enabledSchedules = 1, tags = emptyMap(), extras = emptyMap())
+        )
+        dispatcher.scheduler.runCurrent()
+        assertTrue(entered.isCompleted)
+
+        reporter.cancelAll()
+        advanceUntilIdle()
+
+        assertTrue(sent.isEmpty())
     }
 }

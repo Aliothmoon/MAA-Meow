@@ -372,4 +372,57 @@ class TaskFailureTest {
         assertEquals(spanContext.traceId.toString(), context.traceId)
         assertEquals(spanContext.spanId.toString(), context.spanId)
     }
+
+    @Test
+    fun `锁屏跳过带解锁结果时按解锁结果拆组并写进标题`() {
+        fun skipped(unlockResult: String) = LaunchFailure(
+            result = "skipped_locked",
+            launchReason = "Device is locked",
+            message = "设备已锁屏",
+            delayMs = 0,
+            logFile = "schedule/trigger_20261201_030000_000.log",
+            tags = mapOf("unlock.result" to unlockResult),
+        ).toSentryEvent()
+
+        val rejected = skipped("credential_rejected")
+        val ipcFailed = skipped("ipc_failed")
+
+        assertEquals(listOf("maameow-launch-failure", "skipped_locked", "credential_rejected"), rejected.fingerprints)
+        assertEquals("Maa launch skipped: skipped_locked (credential_rejected)", rejected.message?.formatted)
+        assertEquals(SentryLevel.WARNING, rejected.level)
+
+        assertEquals(listOf("maameow-launch-failure", "skipped_locked", "ipc_failed"), ipcFailed.fingerprints)
+        assertEquals("Maa launch skipped: skipped_locked (ipc_failed)", ipcFailed.message?.formatted)
+    }
+
+    @Test
+    fun `日志关联上下文合入环境属性且事件自身属性优先`() {
+        val incident = LaunchFailure(
+            result = "skipped_locked",
+            launchReason = "Device is locked",
+            message = null,
+            delayMs = 0,
+            logFile = "schedule/trigger_20261201_030000_000.log",
+        )
+        val event = incident.toSentryEvent()
+        val context = event.diagnosticLogContext(
+            incident = incident,
+            extraAttributes = mapOf(
+                "rom" to "hyperos",
+                "rom.version" to "3.0",
+                "backend" to "shizuku",
+                "launch.result" to "should_be_overridden",
+            ),
+        )
+
+        assertEquals("hyperos", context.attributes["rom"])
+        assertEquals("3.0", context.attributes["rom.version"])
+        assertEquals("shizuku", context.attributes["backend"])
+        assertEquals("skipped_locked", context.attributes["launch.result"])
+
+        val record = DiagnosticLog("schedule/trigger.log", "schedule", "line", 4).toRecords(context).single()
+        assertEquals("hyperos", record.attributes["rom"])
+        assertEquals("3.0", record.attributes["rom.version"])
+        assertEquals("shizuku", record.attributes["backend"])
+    }
 }

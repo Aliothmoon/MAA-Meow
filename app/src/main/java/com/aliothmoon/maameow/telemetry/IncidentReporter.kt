@@ -36,6 +36,8 @@ internal class IncidentReporter(
     /** 前台模式下 Core 截的是主屏，可能拍到别的应用，不带 */
     private val imagesAllowed: () -> Boolean,
     private val attachmentSampleRate: Double,
+    /** 发事件前在后台补刷状态（如未走开跑流程的运行环境 tag），超时或异常不挡事件 */
+    private val beforeSend: suspend (Incident) -> Unit = {},
     private val send: (Incident, Evidence) -> Unit,
 ) {
 
@@ -104,6 +106,16 @@ internal class IncidentReporter(
             }
             // 用户在这当口关了遥测就不该再发
             ensureActive()
+            withTimeoutOrNull(BEFORE_SEND_TIMEOUT_MS) {
+                try {
+                    beforeSend(incident)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Timber.w(e, "[telemetry] 发送前准备失败")
+                }
+            }
+            ensureActive()
             // 这里抛出去就是进程崩溃
             try {
                 send(incident, evidence)
@@ -156,14 +168,17 @@ internal class IncidentReporter(
             .maxOrNull()
             ?.let { EvidenceFile("$SESSION_LOG_DIR/$it", kind = "session", core = false) }
 
-    private companion object {
-        const val SESSION_LOG_DIR = "gui"
-        const val SESSION_LOG_PREFIX = "meow_log_"
+    internal companion object {
+        private const val SESSION_LOG_DIR = "gui"
+        private const val SESSION_LOG_PREFIX = "meow_log_"
 
         /** 会话日志按批落盘，周期不到 100ms */
-        const val LOG_SETTLE_MS = 500L
+        private const val LOG_SETTLE_MS = 500L
 
-        val DUPLICATE = AttachmentOutcome.Omitted(
+        /** 发送前刷新运行环境 tag 的上限，避免慢 IPC 拖住上报 */
+        const val BEFORE_SEND_TIMEOUT_MS = 2_000L
+
+        private val DUPLICATE = AttachmentOutcome.Omitted(
             "duplicate", "the same failure already carried a screenshot in this run"
         )
 

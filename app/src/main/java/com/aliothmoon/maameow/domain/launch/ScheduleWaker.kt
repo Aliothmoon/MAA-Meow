@@ -63,8 +63,17 @@ class ScheduleWaker(
             log.append(uiTextOf(R.string.schedule_log_wake_ok))
         } else {
             log.append(uiTextOf(R.string.schedule_log_wake_failed, wake.result.message))
-            failed = UnlockAttempt(type = type, ready = credential.isReady, result = wake.result.name.lowercase())
-            appendDiagnostics(log, type, credential, before)
+            val trace = appendDiagnostics(log, type, credential, before)
+            val summary = parseWakeTraceSummary(trace)
+            failed = UnlockAttempt(
+                type = type,
+                ready = credential.isReady,
+                result = wake.result.name.lowercase(),
+                coldWake = summary.coldWake ?: !before.screenOn,
+                focusKind = summary.focusKind,
+                postScreen = summary.postScreen,
+                dismissCb = summary.dismissCb,
+            )
             if (keyguardLocked()) {
                 val message = if (deviceLocked() && !credential.isReady) {
                     uiTextOf(R.string.notification_schedule_pin_required)
@@ -100,7 +109,7 @@ class ScheduleWaker(
         type: String,
         credential: UnlockCredential,
         before: WakeSnapshot,
-    ) {
+    ): String? {
         forensics("wake config") {
             log.append(
                 wakeConfigText(
@@ -113,13 +122,16 @@ class ScheduleWaker(
                 ),
             )
         }
-        appendTrace(log)
+        return appendTrace(log)
     }
 
-    private suspend fun appendTrace(log: ScheduleTriggerLogger.Session) {
+    private suspend fun appendTrace(log: ScheduleTriggerLogger.Session): String? {
+        var trace: String? = null
         forensics("wake trace") {
-            engine.lastTrace()?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
+            trace = engine.lastTrace()
+            trace?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
         }
+        return trace
     }
 
     /** 只是取证，出错也不能改掉这一轮的结局 */

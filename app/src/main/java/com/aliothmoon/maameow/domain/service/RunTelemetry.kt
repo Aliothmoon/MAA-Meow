@@ -12,7 +12,12 @@ import com.aliothmoon.maameow.schedule.model.ExecutionResult
 interface RunTelemetry {
 
     /** 会话开启之后、追加任务之前调用；返回本轮的关联 ID，未启用时为 null */
-    fun onRunStarted(kind: RunKind, tasks: List<MaaTaskParams>): String?
+    fun onRunStarted(
+        kind: RunKind,
+        tasks: List<MaaTaskParams>,
+        launchSource: RunLaunchSource = RunLaunchSource.MANUAL,
+        coldWake: Boolean? = null,
+    ): String?
 
     fun onTaskRegistered(taskId: Int, params: String)
 
@@ -64,6 +69,14 @@ data class UnlockAttempt(
     val ready: Boolean,
     /** 提权侧结果，[WakeUnlockEngine.WakeResult] 的小写名 */
     val result: String,
+    /** 唤醒前是否熄屏；优先取提权侧 wasOn，拿不到时退回主进程唤醒前采样 */
+    val coldWake: Boolean? = null,
+    /** 失败快照里的焦点窗口归类，不含窗口标题或第三方包名 */
+    val focusKind: String? = null,
+    /** 失败快照时的屏幕状态 */
+    val postScreen: String? = null,
+    /** dismissKeyguard 回调终局 */
+    val dismissCb: String? = null,
 )
 
 enum class RunKind(val value: String) {
@@ -71,4 +84,10 @@ enum class RunKind(val value: String) {
 
     /** 作业、工具箱、小游戏 */
     AUX("aux"),
+}
+
+enum class RunLaunchSource(val value: String) {
+    MANUAL("manual"),
+    SCHEDULE("schedule"),
+    EXTERNAL("external"),
 }

@@ -394,4 +394,32 @@ class RunTracerTest {
         assertNull(transactions[1].tags["game_exit.kind"])
         assertNull(transactions[1].children.single().tags["game_exit.kind"])
     }
+
+    @Test
+    fun `begin 传入的启动来源与冷唤醒标记落到事务与失败事件，不串到下一轮`() {
+        tracer.begin(
+            runId = "r1",
+            kind = "chain",
+            tasks = listOf("Fight"),
+            extraTags = mapOf("launch.source" to "schedule", "launch.cold_wake" to "true"),
+        )
+        // 开跑前（启动失败阶段）即可读到
+        assertEquals("schedule", tracer.tags["launch.source"])
+        assertEquals("true", tracer.tags["launch.cold_wake"])
+
+        emit(AsstMsg.TaskChainStart, """{"taskchain":"Fight","taskid":1}""")
+        assertEquals("schedule", transaction.tags["launch.source"])
+        assertEquals("true", transaction.tags["launch.cold_wake"])
+
+        emit(AsstMsg.TaskChainError, """{"taskchain":"Fight","taskid":1}""")
+        val failure = failures.single()
+        assertEquals("schedule", failure.tags["launch.source"])
+        assertEquals("true", failure.tags["launch.cold_wake"])
+
+        emit(AsstMsg.AllTasksCompleted)
+        tracer.begin("r2", "chain", listOf("Mall"))
+        emit(AsstMsg.TaskChainStart, """{"taskchain":"Mall","taskid":2}""")
+        assertNull(transactions[1].tags["launch.source"])
+        assertNull(transactions[1].tags["launch.cold_wake"])
+    }
 }

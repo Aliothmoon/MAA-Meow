@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** 唤醒前的设备状态，须在唤醒前采样 */
 internal data class WakeSnapshot(val screenOn: Boolean, val keyguardLocked: Boolean)
@@ -65,4 +66,74 @@ internal fun wakeConfigText(
             },
         ),
     )
+}
+
+/** 从提权侧 WakeTrace 提取的低基数诊断摘要，不含第三方窗口标题与包名 */
+internal data class WakeTraceSummary(
+    val coldWake: Boolean? = null,
+    val focusKind: String? = null,
+    val postScreen: String? = null,
+    val dismissCb: String? = null,
+)
+
+private val WAS_ON_REGEX = Regex("""\bwasOn=(true|false)\b""")
+private val SNAPSHOT_LINE_REGEX = Regex("""snapshot:\s*([^\r\n]+)""")
+private val SNAP_SCREEN_ON_REGEX = Regex("""\bscreenOn=(true|false|null)\b""")
+private val SNAP_DISPLAY_REGEX = Regex("""\bdisplay=([A-Za-z0-9_]+)\b""")
+private val SNAP_DISMISS_REGEX = Regex("""\bdismiss=([A-Za-z0-9_]+)\b""")
+private val SNAP_FOCUS_REGEX = Regex("""\bfocus=([^\s,]+)""")
+private val ALLOWED_DISMISS_CALLBACKS = setOf("none", "cancelled", "error", "succeeded")
+private val PROXIMITY_FOCUS_MARKERS = listOf("proximity", "pocket", "mistouch")
+private val KEYGUARD_FOCUS_MARKERS = listOf(
+    "notificationshade",
+    "statusbar",
+    "keyguard",
+    "bouncer",
+    "lockscreen",
+    "biometric",
+)
+
+/** 解析提权侧唤醒轨迹：提取冷唤醒标记与最后一条失败快照的焦点/屏幕/回调归类 */
+internal fun parseWakeTraceSummary(trace: String?): WakeTraceSummary {
+    if (trace.isNullOrBlank()) return WakeTraceSummary()
+    val coldWake = WAS_ON_REGEX.find(trace)?.groupValues?.getOrNull(1)?.let { it == "false" }
+    val snapshot = SNAPSHOT_LINE_REGEX.findAll(trace).lastOrNull()?.groupValues?.getOrNull(1)
+        ?: return WakeTraceSummary(coldWake = coldWake)
+
+    val display = SNAP_DISPLAY_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
+    val screenOn = SNAP_SCREEN_ON_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
+    val dismiss = SNAP_DISMISS_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
+        ?.lowercase(Locale.ROOT)
+        ?.takeIf { it in ALLOWED_DISMISS_CALLBACKS }
+    val focus = SNAP_FOCUS_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
+
+    return WakeTraceSummary(
+        coldWake = coldWake,
+        focusKind = classifyWakeFocus(focus),
+        postScreen = classifyPostScreen(display, screenOn),
+        dismissCb = dismiss,
+    )
+}
+
+private fun classifyWakeFocus(focus: String?): String? {
+    if (focus.isNullOrBlank()) return null
+    val lower = focus.lowercase(Locale.ROOT)
+    return when {
+        lower == "null" -> "null"
+        lower == "unknown" -> "unknown"
+        PROXIMITY_FOCUS_MARKERS.any { it in lower } -> "proximity_guide"
+        KEYGUARD_FOCUS_MARKERS.any { it in lower } -> "keyguard"
+        else -> "other_window"
+    }
+}
+
+private fun classifyPostScreen(display: String?, screenOn: String?): String? = when (display?.uppercase(Locale.ROOT)) {
+    "ON", "ON_SUSPEND", "VR" -> "on"
+    "DOZE", "DOZE_SUSPEND" -> "doze"
+    "OFF" -> "off"
+    else -> when (screenOn) {
+        "true" -> "on"
+        "false" -> "off"
+        else -> null
+    }
 }

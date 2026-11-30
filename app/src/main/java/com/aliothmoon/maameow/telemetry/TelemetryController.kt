@@ -19,6 +19,7 @@ import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.LaunchOutcome
 import com.aliothmoon.maameow.domain.service.RunKind
+import com.aliothmoon.maameow.domain.service.RunLaunchSource
 import com.aliothmoon.maameow.domain.service.RunTelemetry
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
 import com.aliothmoon.maameow.domain.service.UnlockAttempt
@@ -106,6 +107,7 @@ class TelemetryController(
         encodeImage = ::encodeJpeg,
         imagesAllowed = { settings.runMode.value == RunMode.BACKGROUND },
         attachmentSampleRate = failureAttachmentSampleRate(BuildConfig.VERSION_NAME, BuildConfig.DEBUG),
+        beforeSend = { if (it is LaunchFailure || it is ShizukuDown) refreshRunTags() },
         send = ::send,
     )
 
@@ -151,13 +153,22 @@ class TelemetryController(
         }
     }
 
-    override fun onRunStarted(kind: RunKind, tasks: List<MaaTaskParams>): String? {
+    override fun onRunStarted(
+        kind: RunKind,
+        tasks: List<MaaTaskParams>,
+        launchSource: RunLaunchSource,
+        coldWake: Boolean?,
+    ): String? {
         if (!active) return null
         val runId = UUID.randomUUID().toString()
+        val runTags = mapOf(
+            LAUNCH_SOURCE_TAG to launchSource.value,
+            LAUNCH_COLD_WAKE_TAG to (coldWake?.toString() ?: LAUNCH_COLD_WAKE_NONE),
+        )
         val begun = guarded {
             if (!active) return@guarded false
             runIncidentReported = false
-            tracer.begin(runId, kind.value, tasks.map { it.type.value })
+            tracer.begin(runId, kind.value, tasks.map { it.type.value }, runTags)
             reporter.onRunStarted()
             true
         }
@@ -259,11 +270,14 @@ class TelemetryController(
         if (outcome.result == ExecutionResult.SKIPPED_LOCKED &&
             unlock?.result == UNLOCK_CREDENTIAL_REQUIRED && !unlock.ready
         ) return
-        // 没走到开跑，tag 还是上次刷的；取证要等半秒，赶得上
-        scope.launch { runCatching { refreshRunTags() } }
-        // 不动追踪状态：这时任务还没开跑，没有哪一轮可收
+        // 不动追踪状态：这时任务还没开跑，没有哪一轮可收；运行环境 tag 由 reporter 发送前补刷
         // 后端多半是根因
         val shizuku = RemoteAccessCoordinator.configuredBackend() == RemoteBackend.SHIZUKU
+        val missedTags = if (outcome.result == ExecutionResult.MISSED) {
+            TelemetryMissed.tags(context, outcome.delayMs)
+        } else {
+            emptyMap()
+        }
         guarded {
             if (!active) return@guarded
             reporter.report(
@@ -275,6 +289,7 @@ class TelemetryController(
                     logFile = outcome.logFile,
                     tags = mapOf("run_mode" to outcome.runMode.lowercase()) +
                             (if (shizuku) TelemetryShizuku.tags(context) else emptyMap()) +
+                            missedTags +
                             outcome.unlock?.let(::unlockTags).orEmpty(),
                     extras = if (shizuku) TelemetryShizuku.extras() else emptyMap(),
                     withBootLogs = outcome.result == ExecutionResult.FAILED_START,
@@ -288,13 +303,16 @@ class TelemetryController(
         put("unlock.type", attempt.type)
         put("unlock.ready", attempt.ready.toString())
         put("unlock.result", attempt.result)
+        attempt.coldWake?.let { put("unlock.cold_wake", it.toString()) }
+        attempt.focusKind?.let { put("unlock.focus_kind", it) }
+        attempt.postScreen?.let { put("unlock.post_screen", it) }
+        attempt.dismissCb?.let { put("unlock.dismiss_cb", it) }
         runCatching { context.getSystemService(KeyguardManager::class.java).isDeviceSecure }
             .onSuccess { put("keyguard.secure", it.toString()) }
     }
 
     override fun onShizukuDown(afterBoot: Boolean, enabledSchedules: Int) {
         if (!active) return
-        scope.launch { runCatching { refreshRunTags() } }
         guarded {
             if (!active) return@guarded
             reporter.report(
@@ -345,7 +363,7 @@ class TelemetryController(
     private fun send(incident: Incident, evidence: Evidence) {
         val event = incident.toSentryEvent().apply { setEvidence(evidence) }
         if (incident is ServiceDeath && incident.backend == SHIZUKU_BACKEND) TelemetryShizuku.enrich(event, context)
-        val logContext = event.diagnosticLogContext(incident)
+        val logContext = event.diagnosticLogContext(incident, extraAttributes = logEnvAttributes())
         evidence.logs?.let { emitLogs(it.entries, logContext) }
         val attachments = (evidence.attachment as? AttachmentOutcome.Attached)?.images.orEmpty()
             .map { Attachment(it.bytes, it.filename, JPEG_CONTENT_TYPE) }
@@ -502,6 +520,13 @@ class TelemetryController(
         envTags.remove(key)
     }
 
+    /** Sentry Logs 不继承 Scope tag，把最常按维度切日志的环境字段附到日志属性里 */
+    private fun logEnvAttributes(): Map<String, String> = buildMap {
+        for (key in LOG_ENV_ATTRIBUTE_KEYS) {
+            envTags[key]?.takeIf { it.isNotBlank() }?.let { put(key, it) }
+        }
+    }
+
     private suspend fun secrets(): Collection<String> = TelemetrySecrets.collect(
         app = settings.settings.first(),
         notification = notificationSettings.settings.first(),
@@ -542,6 +567,11 @@ class TelemetryController(
         const val VD_GROUP_TAG = "vd.group"
         const val VD_UPGRADE_TAG = "vd.upgrade"
         const val GAME_EXIT_KIND_TAG = "game_exit.kind"
+        const val LAUNCH_SOURCE_TAG = "launch.source"
+        const val LAUNCH_COLD_WAKE_TAG = "launch.cold_wake"
+        const val LAUNCH_COLD_WAKE_NONE = "none"
+
+        val LOG_ENV_ATTRIBUTE_KEYS = listOf("rom", "rom.version", "backend")
 
         /** 一轮一条事务、每条任务链一条 Span，量不大，全采 */
         const val TRACES_SAMPLE_RATE = 1.0
