@@ -121,12 +121,16 @@ class SystemLogFilterTest {
     }
 
     @Test
-    fun avcDeniedFilter_filtersByPackageOrPidAndDeduplicates() {
+    fun avcDeniedFilter_filtersKernelHeaderPidAndUserspaceBodyPidAndDeduplicates() {
         val lines = sequenceOf(
-            "12-01 05:00:01.000 1000 1000 W auditd : type=1400 audit(0.0:1): avc:  denied  { read } for pid=2222 comm=\"com.aliothmoon.maameow\" scontext=u:r:untrusted_app:s0",
-            "12-01 05:00:02.000 1000 1000 W auditd : type=1400 audit(0.0:2): avc:  denied  { read } for pid=2222 comm=\"com.aliothmoon.maameow\" scontext=u:r:untrusted_app:s0",
-            "12-01 05:00:03.000 1000 1000 W auditd : type=1400 audit(0.0:3): avc:  denied  { write } for pid=3333 scontext=u:r:shell:s0",
-            "12-01 05:00:04.000 1000 1000 W auditd : type=1400 audit(0.0:4): avc:  denied  { open } for pid=9999 ino=2222 comm=\"com.other.app\"",
+            // 内核 auditd 行：正文无 pid=，进程 PID 在 threadtime 第 3 列
+            "12-01 05:00:01.000  3333  3333 W auditd  : type=1400 audit(0.0:1): avc:  denied  { write } for comm=\"app_process64\" scontext=u:r:shell:s0",
+            "12-01 05:00:02.000  3333  3333 W auditd  : type=1400 audit(0.0:2): avc:  denied  { write } for comm=\"app_process64\" scontext=u:r:shell:s0",
+            // 用户态 SELinux 行：行首是 servicemanager PID，发起方在正文 pid=
+            "12-01 05:00:03.000   625   625 E SELinux : avc:  denied  { find } for pid=2222 uid=10777 name=color_display scontext=u:r:untrusted_app:s0",
+            // 无关进程：ino 恰好等于目标 pid、或 pid 前缀相同都不得误命中
+            "12-01 05:00:04.000  9999  9999 W auditd  : type=1400 audit(0.0:4): avc:  denied  { open } for comm=\"other\" ino=2222 app=com.other.app",
+            "12-01 05:00:05.000 33334 33334 W auditd  : type=1400 audit(0.0:5): avc:  denied  { read } for comm=\"other\"",
         )
 
         val out = AvcDeniedFilter.extract(
@@ -137,7 +141,7 @@ class SystemLogFilterTest {
         )
         val resultLines = out.lines()
         assertEquals(2, resultLines.size)
-        assertTrue(resultLines[0].contains("{ read }"))
-        assertTrue(resultLines[1].contains("{ write }"))
+        assertTrue(resultLines[0].contains("{ write }"))
+        assertTrue(resultLines[1].contains("{ find }"))
     }
 }

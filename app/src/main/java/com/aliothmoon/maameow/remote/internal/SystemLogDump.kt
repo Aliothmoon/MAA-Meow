@@ -73,7 +73,7 @@ internal object SystemLogDump {
     fun dumpAvcDenied(packageName: String, pids: IntArray, maxLines: Int = 50): String {
         if (packageName.isBlank() && pids.isEmpty()) return ""
         val process = runCatching {
-            ProcessBuilder("logcat", "-d", "-b", "default", "-v", "threadtime")
+            ProcessBuilder("logcat", "-d", "-b", "default", "-v", "threadtime", "-e", "avc:")
                 .redirectErrorStream(true)
                 .start()
         }.getOrElse {
@@ -258,7 +258,9 @@ internal object AvcDeniedFilter {
         pids: IntArray,
         maxLines: Int = 50,
     ): String {
-        val pidMatchers = pids.filter { it > 0 }.map { Regex("""\bpid=$it\b""") }
+        val pidMatchers = pids.filter { it > 0 }.flatMap {
+            listOf(Regex("""^\s*\S+\s+\S+\s+$it\s"""), Regex("""\bpid=$it\b"""))
+        }
         val seen = LinkedHashSet<String>()
         val kept = ArrayList<String>()
 

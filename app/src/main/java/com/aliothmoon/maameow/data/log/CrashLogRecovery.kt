@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
@@ -48,7 +49,7 @@ class CrashLogRecovery(
         )
         val srv = RemoteServiceManager.getInstanceOrNull()
         if (srv != null) {
-            scope.launch { recoverOne(srv, item) }
+            scope.launch { recoverOne(srv, item, retryOnEmpty = true) }
         } else {
             pendingQueue.add(item)
         }
@@ -96,20 +97,39 @@ class CrashLogRecovery(
         }
     }
 
-    private fun recoverOne(service: RemoteService, item: PendingCrash): Boolean {
+    private suspend fun recoverOne(
+        service: RemoteService,
+        item: PendingCrash,
+        retryOnEmpty: Boolean = false,
+    ): Boolean {
         val dedupKey = "${item.target}:${item.deadPid}"
         if (!tryClaimRecovery(dedupKey)) return true
 
         val sinceMs = (item.diedAtMs - LOOKBACK_MS).coerceAtLeast(0L)
-        val dump = runCatching {
+        var dump = runCatching {
             service.dumpCrashLog(item.deadPid, item.processName, sinceMs)
         }.onFailure {
             Timber.w(it, "dumpCrashLog failed for %s pid=%d", item.target, item.deadPid)
             releaseClaim(dedupKey)
         }.getOrNull() ?: return false
 
+        if (dump.isBlank() && retryOnEmpty) {
+            delay(TOMBSTONE_RETRY_DELAY_MS)
+            dump = runCatching {
+                service.dumpCrashLog(item.deadPid, item.processName, sinceMs)
+            }.onFailure {
+                Timber.w(it, "dumpCrashLog retry failed for %s pid=%d", item.target, item.deadPid)
+                releaseClaim(dedupKey)
+            }.getOrNull() ?: return false
+        }
+
+        if (dump.isBlank()) {
+            // 未捞到不写持久水位，避免 crash_dump 尚未写完时永久跳过后续补捞
+            releaseClaim(dedupKey)
+            return true
+        }
+
         markRecovered(dedupKey)
-        if (dump.isBlank()) return true
 
         val block = buildString {
             append("\n========== Recovered Native Crash (")
@@ -188,5 +208,6 @@ class CrashLogRecovery(
         const val KEY_RECOVERED = "recovered_keys"
         const val MAX_PERSISTED_KEYS = 24
         const val LOOKBACK_MS = 10_000L
+        const val TOMBSTONE_RETRY_DELAY_MS = 600L
     }
 }

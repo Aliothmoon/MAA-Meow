@@ -311,8 +311,8 @@ class LogExportService(
     }
 
     private suspend fun collectRemoteExtras(): RemoteExportExtras {
-        val deferred = remoteExtraScope.async {
-            val srv = RemoteServiceManager.getInstanceOrNull()
+        val srv = RemoteServiceManager.getInstanceOrNull()
+        val runtimeDeferred = remoteExtraScope.async {
             val runtimeLogs = LinkedHashMap<String, String>()
             if (srv != null) {
                 for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES) {
@@ -324,20 +324,31 @@ class LogExportService(
                     if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
                 }
             }
-            val avc = if (srv != null) {
+            runtimeLogs
+        }
+        val avcDeferred = if (srv != null) {
+            remoteExtraScope.async {
                 val remotePid = runCatching { srv.pid() }.getOrDefault(0)
                 val myPid = runCatching { Process.myPid() }.getOrDefault(0)
                 val pids = intArrayOf(myPid, remotePid).filter { it > 0 }.toIntArray()
                 runCatching { srv.dumpAvcDenied(context.packageName, pids) }.getOrDefault("")
-            } else {
+            }
+        } else {
+            null
+        }
+        val runtimeLogs = withTimeoutOrNull(REMOTE_EXTRA_TIMEOUT_MS) { runtimeDeferred.await() } ?: run {
+            Timber.w("collect runtime logs timed out after %dms", REMOTE_EXTRA_TIMEOUT_MS)
+            emptyMap()
+        }
+        val avc = if (avcDeferred != null) {
+            withTimeoutOrNull(REMOTE_EXTRA_TIMEOUT_MS) { avcDeferred.await() } ?: run {
+                Timber.w("collect avc snapshot timed out after %dms", REMOTE_EXTRA_TIMEOUT_MS)
                 ""
             }
-            RemoteExportExtras(runtimeLogs = runtimeLogs, avcDenied = avc)
+        } else {
+            ""
         }
-        return withTimeoutOrNull(REMOTE_EXTRA_TIMEOUT_MS) { deferred.await() } ?: run {
-            Timber.w("collectRemoteExtras timed out after %dms, exporting local logs only", REMOTE_EXTRA_TIMEOUT_MS)
-            RemoteExportExtras()
-        }
+        return RemoteExportExtras(runtimeLogs = runtimeLogs, avcDenied = avc)
     }
 
     private fun appendRemoteExtras(zos: ZipOutputStream, extras: RemoteExportExtras) {
