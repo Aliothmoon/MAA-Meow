@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.utils.log;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.TimeZone;
 
 public final class NativeLogLib {
@@ -125,12 +126,14 @@ public final class NativeLogLib {
 
     public static void writeEntry(int bufferId, int priority, String tag, String message) {
         if (!initialized) return;
-        nativeWriteEntry(bufferId, priority, tag, message);
+        byte[] tagBytes = tag != null ? tag.getBytes(StandardCharsets.UTF_8) : null;
+        byte[] msgBytes = message != null ? message.getBytes(StandardCharsets.UTF_8) : null;
+        nativeWriteEntryBytes(bufferId, priority, tagBytes, msgBytes);
     }
 
     public static void writeRaw(String text) {
         if (!initialized || text == null || text.isEmpty()) return;
-        nativeWriteRaw(text);
+        nativeWriteRawBytes(text.getBytes(StandardCharsets.UTF_8));
     }
 
     public static boolean clearPathFiles() {
@@ -169,9 +172,9 @@ public final class NativeLogLib {
 
     private static native boolean nativeIsLiblogHooked();
 
-    private static native void nativeWriteEntry(int bufferId, int priority, String tag, String message);
+    private static native void nativeWriteEntryBytes(int bufferId, int priority, byte[] tagUtf8, byte[] msgUtf8);
 
-    private static native void nativeWriteRaw(String text);
+    private static native void nativeWriteRawBytes(byte[] textUtf8);
 
     private static native boolean nativeClearPathFiles();
 }

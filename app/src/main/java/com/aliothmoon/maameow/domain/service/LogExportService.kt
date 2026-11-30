@@ -29,9 +29,13 @@ import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.manager.ShizukuManager
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.telemetry.TelemetryUserId
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import timber.log.Timber
 import java.io.BufferedOutputStream
@@ -58,7 +62,15 @@ class LogExportService(
     private val scheduleAlarmManager: ScheduleAlarmManager,
     private val applicationLogWriter: ApplicationLogWriter? = null,
 ) {
+    private val remoteExtraScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private data class RemoteExportExtras(
+        val runtimeLogs: Map<String, String> = emptyMap(),
+        val avcDenied: String = "",
+    )
+
     companion object {
+        private const val REMOTE_EXTRA_TIMEOUT_MS = 3_000L
         private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
         private val INFO_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS (Z)")
         const val CORE_CRASH_ENTRY = "maacore_crash.log"
@@ -74,6 +86,7 @@ class LogExportService(
                 Timber.w("No log files found, exporting device info only")
             }
             val settingsSnapshot = buildSettingsSnapshot()
+            val remoteExtras = collectRemoteExtras()
             val zipFileName = "maa_logs_${ZonedDateTime.now().format(DATE_FORMAT)}.zip"
 
             val primaryExportDir = File(dir, LogExportCollector.EXPORT_DIR_NAME)
@@ -81,8 +94,8 @@ class LogExportService(
             cleanupOldExports(primaryExportDir)
             cleanupOldExports(fallbackExportDir)
 
-            val zipFile = writeZipToDir(primaryExportDir, zipFileName, logFiles, dir, settingsSnapshot)
-                ?: writeZipToDir(fallbackExportDir, zipFileName, logFiles, dir, settingsSnapshot)
+            val zipFile = writeZipToDir(primaryExportDir, zipFileName, logFiles, dir, settingsSnapshot, remoteExtras)
+                ?: writeZipToDir(fallbackExportDir, zipFileName, logFiles, dir, settingsSnapshot, remoteExtras)
                 ?: return@withContext null
 
             Timber.i("Exported ${logFiles.size} log files to ${zipFile.absolutePath}")
@@ -103,6 +116,7 @@ class LogExportService(
         logFiles: List<File>,
         baseDir: File,
         settingsSnapshot: String?,
+        remoteExtras: RemoteExportExtras,
     ): File? {
         return try {
             if (!exportDir.exists() && !exportDir.mkdirs()) {
@@ -112,7 +126,7 @@ class LogExportService(
             val zipFile = File(exportDir, zipFileName)
             try {
                 FileOutputStream(zipFile).use { fos ->
-                    writeZipToStream(fos, logFiles, baseDir, settingsSnapshot)
+                    writeZipToStream(fos, logFiles, baseDir, settingsSnapshot, remoteExtras)
                 }
                 zipFile
             } catch (e: Exception) {
@@ -145,9 +159,10 @@ class LogExportService(
             val dir = File(pathConfig.debugDir)
             val logFiles = LogExportCollector.collect(dir)
             val settingsSnapshot = buildSettingsSnapshot()
+            val remoteExtras = collectRemoteExtras()
             val fallbackName = "maa_logs_${ZonedDateTime.now().format(DATE_FORMAT)}.zip"
             context.contentResolver.openOutputStream(targetUri)?.use { out ->
-                writeZipToStream(out, logFiles, dir, settingsSnapshot)
+                writeZipToStream(out, logFiles, dir, settingsSnapshot, remoteExtras)
             } ?: return@withContext null
             achievementRepository.report {
                 event = AchievementEvents.LOG_EXPORTED
@@ -184,6 +199,7 @@ class LogExportService(
         logFiles: List<File>,
         baseDir: File,
         settingsSnapshot: String?,
+        remoteExtras: RemoteExportExtras,
     ) {
         // 夹在 zip 与文件之间，量的是压缩后字节
         val counter = CountingOutputStream(BufferedOutputStream(targetOut))
@@ -222,8 +238,7 @@ class LogExportService(
             // 截图压不动，留到最后按剩余预算装；优先段必收，历史滚动段从新到旧按预算收
             val screenshots = mutableListOf<Screenshot>()
             val nonScreenshots = mutableListOf<File>()
-            appendRemoteRuntimeLogs(zos)
-            appendAvcDeniedSnapshot(zos)
+            appendRemoteExtras(zos, remoteExtras)
             appendCoreCrashLog(zos)
 
             val skipped = mutableListOf<String>()
@@ -295,31 +310,45 @@ class LogExportService(
             .onFailure { Timber.w(it, "Failed to append MaaCore crash.log") }
     }
 
-    private fun appendRemoteRuntimeLogs(zos: ZipOutputStream) {
-        val srv = RemoteServiceManager.getInstanceOrNull()
-        for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES) {
-            val tail = if (srv != null) {
-                runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
+    private suspend fun collectRemoteExtras(): RemoteExportExtras {
+        val deferred = remoteExtraScope.async {
+            val srv = RemoteServiceManager.getInstanceOrNull()
+            val runtimeLogs = LinkedHashMap<String, String>()
+            if (srv != null) {
+                for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES) {
+                    val tail = runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
+                    if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
+                }
             } else {
-                RemoteServiceManager.readRuntimeLogTailFallback(fileName, 65_536).orEmpty()
+                RemoteServiceManager.readActiveLaunchLogTailFallback(65_536)?.let { (fileName, tail) ->
+                    if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
+                }
             }
-            if (tail.isNotEmpty()) {
-                runCatching {
-                    zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/$fileName", tail.byteInputStream())
-                }.onFailure { Timber.w(it, "Failed to append remote runtime log: %s", fileName) }
+            val avc = if (srv != null) {
+                val remotePid = runCatching { srv.pid() }.getOrDefault(0)
+                val myPid = runCatching { Process.myPid() }.getOrDefault(0)
+                val pids = intArrayOf(myPid, remotePid).filter { it > 0 }.toIntArray()
+                runCatching { srv.dumpAvcDenied(context.packageName, pids) }.getOrDefault("")
+            } else {
+                ""
             }
+            RemoteExportExtras(runtimeLogs = runtimeLogs, avcDenied = avc)
+        }
+        return withTimeoutOrNull(REMOTE_EXTRA_TIMEOUT_MS) { deferred.await() } ?: run {
+            Timber.w("collectRemoteExtras timed out after %dms, exporting local logs only", REMOTE_EXTRA_TIMEOUT_MS)
+            RemoteExportExtras()
         }
     }
 
-    private fun appendAvcDeniedSnapshot(zos: ZipOutputStream) {
-        val srv = RemoteServiceManager.getInstanceOrNull() ?: return
-        val remotePid = runCatching { srv.pid() }.getOrDefault(0)
-        val myPid = runCatching { Process.myPid() }.getOrDefault(0)
-        val pids = intArrayOf(myPid, remotePid).filter { it > 0 }.toIntArray()
-        val avc = runCatching { srv.dumpAvcDenied(context.packageName, pids) }.getOrDefault("")
-        if (avc.isNotEmpty()) {
+    private fun appendRemoteExtras(zos: ZipOutputStream, extras: RemoteExportExtras) {
+        for ((fileName, tail) in extras.runtimeLogs) {
             runCatching {
-                zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/avc_denied.log", avc.byteInputStream())
+                zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/$fileName", tail.byteInputStream())
+            }.onFailure { Timber.w(it, "Failed to append remote runtime log: %s", fileName) }
+        }
+        if (extras.avcDenied.isNotEmpty()) {
+            runCatching {
+                zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/avc_denied.log", extras.avcDenied.byteInputStream())
             }.onFailure { Timber.w(it, "Failed to append avc_denied.log") }
         }
     }

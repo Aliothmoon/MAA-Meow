@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.vfs;
 
 import android.util.Log;
+import com.aliothmoon.maameow.utils.log.NativeLogLib;
 
 import androidx.annotation.Nullable;
 
@@ -44,7 +45,11 @@ public final class NativeVfsLib {
         // ByteHook 1.1.x 在 arm64 上依赖 ShadowHook 监听 dl_init，必须先走 Java 入口完成联调初始化
         int bhRc = ByteHook.init();
         if (bhRc != 0) {
-            Log.e(TAG, "ByteHook.init failed: rc=" + bhRc);
+            String msg = "ByteHook.init failed: rc=" + bhRc;
+            Log.e(TAG, msg);
+            if (!NativeLogLib.isLiblogHooked()) {
+                NativeLogLib.writeEntry(NativeLogLib.LOG_ID_MAIN, Log.ERROR, TAG, msg);
+            }
             return false;
         }
         return nativeInit(baseApkFd, basePackOffset, basePackSize, overlayPackPath);

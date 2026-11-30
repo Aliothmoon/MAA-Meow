@@ -126,7 +126,7 @@ class SystemLogFilterTest {
             "12-01 05:00:01.000 1000 1000 W auditd : type=1400 audit(0.0:1): avc:  denied  { read } for pid=2222 comm=\"com.aliothmoon.maameow\" scontext=u:r:untrusted_app:s0",
             "12-01 05:00:02.000 1000 1000 W auditd : type=1400 audit(0.0:2): avc:  denied  { read } for pid=2222 comm=\"com.aliothmoon.maameow\" scontext=u:r:untrusted_app:s0",
             "12-01 05:00:03.000 1000 1000 W auditd : type=1400 audit(0.0:3): avc:  denied  { write } for pid=3333 scontext=u:r:shell:s0",
-            "12-01 05:00:04.000 1000 1000 W auditd : type=1400 audit(0.0:4): avc:  denied  { open } for pid=9999 comm=\"com.other.app\"",
+            "12-01 05:00:04.000 1000 1000 W auditd : type=1400 audit(0.0:4): avc:  denied  { open } for pid=9999 ino=2222 comm=\"com.other.app\"",
         )
 
         val out = AvcDeniedFilter.extract(

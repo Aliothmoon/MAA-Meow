@@ -379,6 +379,10 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
         NativeLogLib.setMinPriority(priority)
     }
 
+    override fun setLogTzOffsetSeconds(offsetSec: Int) {
+        NativeLogLib.setTzOffsetSeconds(offsetSec)
+    }
+
     private fun notifyStaleGuard(active: Boolean) {
         runCatching { remoteService.get()?.setStaleFrameGuardActive(active) }
             .onFailure { Log.w(TAG, "setStaleFrameGuardActive($active) failed: ${it.message}") }

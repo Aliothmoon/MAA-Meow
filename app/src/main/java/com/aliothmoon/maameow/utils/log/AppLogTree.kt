@@ -38,7 +38,10 @@ class AppLogTree(
             else -> Log.println(priority, logTag, message)
         }
         if (!NativeLogLib.isLiblogHooked() && (priority >= Log.WARN || debugMode.value)) {
-            writer.writeDirect(priority, logTag, message, t)
+            writer.ensureInitialized()
+            if (!NativeLogLib.isLiblogHooked()) {
+                writer.writeDirect(priority, logTag, message, t)
+            }
         }
     }
 

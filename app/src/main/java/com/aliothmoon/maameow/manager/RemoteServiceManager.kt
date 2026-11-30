@@ -224,14 +224,16 @@ object RemoteServiceManager {
         }
     }
 
-    fun readRuntimeLogTailFallback(fileName: String, maxBytes: Int = 65_536): String? = runCatching {
+    fun readActiveLaunchLogTailFallback(maxBytes: Int = 65_536): Pair<String, String>? = runCatching {
         val backend = appSettingsRef?.startupBackend?.value ?: return@runCatching null
         val spawner = when (backend) {
             RemoteBackend.SHIZUKU -> ShizukuSpawner
             RemoteBackend.ROOT -> SuSpawner
         }
+        val fileName = RemoteRuntimePaths.launchLogName(backend)
         val file = RemoteRuntimePaths.bootLogFile(fileName)
-        spawner.readFileTail(file.path, maxBytes)
+        val tail = spawner.readFileTail(file.path, maxBytes) ?: return@runCatching null
+        fileName to tail
     }.getOrNull()
 
     private fun onBinderDied(recipient: BindingDeathRecipient) {
@@ -327,7 +329,7 @@ object RemoteServiceManager {
                 }
                 ServiceBootLogger.event(
                     "CONNECT_TIMEOUT",
-                    "still CONNECTING after ${timeoutMs}ms (backend=$backend attempt=$attempt) — 服务进程疑似启动失败/未回投 binder，见 service_boot_debug.log"
+                    "still CONNECTING after ${timeoutMs}ms (backend=$backend attempt=$attempt) — 服务进程疑似启动失败/未回投 binder，见 launch_debug.log"
                 )
                 runCatching {
                     connectors.getValue(backend).disconnect(currentBinder.get())

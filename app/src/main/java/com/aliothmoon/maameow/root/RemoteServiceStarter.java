@@ -91,8 +91,10 @@ public final class RemoteServiceStarter {
     private static void attachRemoteLogRing(RootServiceBootstrapClient.BootstrapResult result) {
         ArrayList<ParcelFileDescriptor> logFds = result.logFds();
         if (logFds == null || logFds.isEmpty()) {
+            NativeLogLib.setMinPriority(android.util.Log.WARN);
             return;
         }
+        boolean attached = false;
         try {
             int[] rawFds = new int[logFds.size()];
             for (int i = 0; i < logFds.size(); i++) {
@@ -105,12 +107,16 @@ public final class RemoteServiceStarter {
                     result.logMinPriority(),
                     result.logTzOffsetSec()
             )) {
+                attached = true;
                 Ln.setNativeLogActive(true);
                 NativeLogLib.writeRaw("\n=== RemoteService Start pid=" + Process.myPid() + " ===\n");
             }
         } catch (Throwable tr) {
             Ln.w(TAG + ": attachRemoteLogRing failed", tr);
         } finally {
+            if (!attached) {
+                NativeLogLib.setMinPriority(android.util.Log.WARN);
+            }
             for (ParcelFileDescriptor pfd : logFds) {
                 if (pfd != null) {
                     try {

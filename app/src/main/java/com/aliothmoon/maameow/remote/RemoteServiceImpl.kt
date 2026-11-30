@@ -738,6 +738,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
         NativeLogLib.setMinPriority(priority)
     }
 
+    override fun setLogTzOffsetSeconds(offsetSec: Int) {
+        NativeLogLib.setTzOffsetSeconds(offsetSec)
+    }
+
     override fun dumpCrashLog(deadPid: Int, processName: String?, sinceMs: Long): String {
         return SystemLogDump.dumpCrashLog(deadPid, processName.orEmpty(), sinceMs)
     }

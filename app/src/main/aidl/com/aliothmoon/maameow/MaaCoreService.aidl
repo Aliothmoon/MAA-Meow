@@ -49,4 +49,6 @@ interface MaaCoreService {
     String GetVersion();
 
     oneway void setLogMinPriority(int priority);
+
+    oneway void setLogTzOffsetSeconds(int offsetSec);
 }

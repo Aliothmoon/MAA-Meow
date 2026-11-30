@@ -19,7 +19,7 @@ The setting is **Settings → Third-party services → Help improve this project
 | App not responding | The system reports an ANR because the main thread is blocked | Stack traces of the app's threads; the route template of the page on screen when it froze (as above); the timeout reason the system recorded (such as an input timeout, or which service or broadcast timed out, taken from `ApplicationExitInfo`, Android 11+) |
 | Activity | App goes to foreground or background | Session start and end, used for daily active users and crash rate |
 
-"Logs" means the MaaCore log (`asst.log`), the run log of that run and the app error log, plus the service connection diagnostics for start failures and service deaths. Only the part written around the incident is taken, with a little preceding context, 1 MiB in total at most.
+"Logs" means the MaaCore log (`asst.log`), the run log of that run and the app error log (on Android 11+, this also includes WARN-and-above logcat output from system frameworks and third-party libraries inside the app process, or all levels when debug mode is enabled, plus any recovered native crash stack for this process from the system crash buffer), plus the service connection diagnostics for start failures and service deaths. Only the part written around the incident is taken, with a little preceding context, 1 MiB in total at most.
 
 "Shizuku state" means whether the current app process ever got a Shizuku connection, how long ago it was lost, whether Shizuku last ran as root or adb, whether the official Shizuku app or Sui is installed, and how long the device has been up.
 

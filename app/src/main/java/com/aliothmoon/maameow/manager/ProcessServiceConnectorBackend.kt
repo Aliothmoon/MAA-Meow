@@ -281,48 +281,24 @@ abstract class ProcessServiceConnectorBackend(
         }
     }
 
-    /** 全量打进 Timber 并镜像到 App debug 目录，返回尾部几行供拼进错误信息 */
     private fun dumpSpawnDebugLog(log: File): String? {
         val rawText = spawner.readFileTail(log.path, LAUNCH_LOG_TAIL_BYTES)
-
-        val bootTailLines = if (log.name != BOOT_TRACE_LOG_NAME) {
-            val bootLogPath = log.parentFile?.let { File(it, BOOT_TRACE_LOG_NAME).path }
-            val bootText = bootLogPath?.let { spawner.readFileTail(it, LAUNCH_LOG_TAIL_BYTES) }
-            if (!bootText.isNullOrBlank()) {
-                ServiceBootLogger.mirrorRuntimeLog(BOOT_TRACE_LOG_NAME, bootText)
-                bootText.lineSequence().filter { it.isNotBlank() }.toList()
-            } else {
-                emptyList()
-            }
-        } else {
-            emptyList()
-        }
-
         val lines = rawText?.lineSequence()?.filter { it.isNotBlank() }?.toList().orEmpty()
         if (!rawText.isNullOrBlank()) {
             ServiceBootLogger.mirrorRuntimeLog(log.name, rawText)
         }
 
-        if (lines.isEmpty() && bootTailLines.isEmpty()) {
+        if (lines.isEmpty()) {
             Timber.e("%s launch debug log unavailable or empty: %s", processName, log.path)
             return null
         }
-        if (lines.isNotEmpty()) {
-            Timber.e(
-                "%s launch debug log (%s):\n%s",
-                processName,
-                log.path,
-                lines.joinToString("\n")
-            )
-        }
-        val parts = ArrayList<String>(2)
-        if (lines.isNotEmpty()) {
-            parts += lines.takeLast(LOG_TAIL_LINES).joinToString(" | ")
-        }
-        if (bootTailLines.isNotEmpty()) {
-            parts += "boot log tail: ${bootTailLines.takeLast(LOG_TAIL_LINES).joinToString(" | ")}"
-        }
-        return parts.joinToString("; ")
+        Timber.e(
+            "%s launch debug log (%s):\n%s",
+            processName,
+            log.path,
+            lines.joinToString("\n")
+        )
+        return lines.takeLast(LOG_TAIL_LINES).joinToString(" | ")
     }
 
     private data class ActiveLaunch(
@@ -336,7 +312,6 @@ abstract class ProcessServiceConnectorBackend(
         const val RESIDUAL_POLL_MS = 300L
         const val LOG_TAIL_LINES = 5
         const val LAUNCH_LOG_TAIL_BYTES = 65_536
-        const val BOOT_TRACE_LOG_NAME = RemoteRuntimePaths.BOOT_TRACE_LOG_NAME
     }
 }
 

@@ -305,7 +305,6 @@ class StorageRefactorIntegrationTest {
         ServiceBootLogger.event("CONNECT", "backend=SHIZUKU")
         val remoteSrv = mockk<RemoteService>(relaxed = true) {
             every { readRuntimeLogTail("shizuku_launch_debug.log", any()) } returns "spawn ok pid=9999\n"
-            every { readRuntimeLogTail("service_boot_debug.log", any()) } returns "boot ready\n"
             every { readRuntimeLogTail("root_launch_debug.log", any()) } returns ""
         }
         ServiceBootLogger.syncFromRemote(remoteSrv)
@@ -313,8 +312,8 @@ class StorageRefactorIntegrationTest {
         File(pathConfig.rootDir, MaaFiles.MAACORE_CRASH_LOG).writeText("=== FATAL ERROR ===\n")
 
         val evidenceStore = LocalEvidenceStore(File(pathConfig.debugDir))
-        val asstEvidence = EvidenceFile("service_boot_debug.log", "text/plain", core = true)
-        assertEquals("boot ready\n", String(evidenceStore.read(asstEvidence, 0, 64), Charsets.UTF_8))
+        val launchEvidence = EvidenceFile("shizuku_launch_debug.log", "text/plain", core = true)
+        assertEquals("spawn ok pid=9999\n", String(evidenceStore.read(launchEvidence, 0, 64), Charsets.UTF_8))
         val crashEvidence = EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, "maacore", core = true)
         assertEquals("=== FATAL ERROR ===\n", String(evidenceStore.read(crashEvidence, 0, 64), Charsets.UTF_8))
 
@@ -337,7 +336,6 @@ class StorageRefactorIntegrationTest {
             assertTrue(names.contains("device_info.txt"))
             assertTrue(names.contains("service_bind_debug.log"))
             assertTrue(names.contains("shizuku_launch_debug.log"))
-            assertTrue(names.contains("service_boot_debug.log"))
             assertTrue(names.contains("gui/meow.log"))
             assertTrue(names.contains(LogExportService.CORE_CRASH_ENTRY))
         }

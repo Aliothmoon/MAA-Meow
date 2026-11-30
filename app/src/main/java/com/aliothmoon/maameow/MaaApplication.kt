@@ -153,7 +153,10 @@ class MaaApplication : Application() {
     private fun registerTimezoneWatcher() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                NativeLogLib.setTzOffsetSeconds(NativeLogLib.currentTzOffsetSeconds())
+                val offset = NativeLogLib.currentTzOffsetSeconds()
+                NativeLogLib.setTzOffsetSeconds(offset)
+                runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogTzOffsetSeconds(offset) }
+                runCatching { get<MaaCoreProcessManager>().getOrNull()?.setLogTzOffsetSeconds(offset) }
             }
         }
         val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)

@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.remote
 
 import com.aliothmoon.maameow.BuildConfig
+import com.aliothmoon.maameow.domain.models.RemoteBackend
 import java.io.File
 
 /**
@@ -11,15 +12,18 @@ import java.io.File
 object RemoteRuntimePaths {
     private const val BASE_APPLICATION_ID = "com.aliothmoon.maameow"
 
-    const val BOOT_TRACE_LOG_NAME = "service_boot_debug.log"
     const val SHIZUKU_LAUNCH_LOG_NAME = "shizuku_launch_debug.log"
     const val ROOT_LAUNCH_LOG_NAME = "root_launch_debug.log"
 
     val RUNTIME_LOG_NAMES: List<String> = listOf(
-        BOOT_TRACE_LOG_NAME,
         SHIZUKU_LAUNCH_LOG_NAME,
         ROOT_LAUNCH_LOG_NAME,
     )
+
+    fun launchLogName(backend: RemoteBackend): String = when (backend) {
+        RemoteBackend.SHIZUKU -> SHIZUKU_LAUNCH_LOG_NAME
+        RemoteBackend.ROOT -> ROOT_LAUNCH_LOG_NAME
+    }
 
     val RUNTIME_DIR: String = runtimeDirFor(BuildConfig.APPLICATION_ID)
 

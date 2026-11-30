@@ -19,7 +19,7 @@ void SetMinPriority(int32_t priority);
 void SetTzOffsetSeconds(int32_t offset_sec);
 bool IsLiblogHooked();
 
-void WriteEntry(int32_t buffer_id, int32_t priority, const char *tag, const char *msg);
+void WriteEntry(int32_t buffer_id, int32_t priority, const char *tag, size_t tag_len, const char *msg, size_t msg_len);
 void WriteRaw(const char *text, size_t len);
 bool ClearPathFiles();
 

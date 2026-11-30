@@ -29,6 +29,7 @@ enum Mode : int {
 constexpr int kMaxPathFilesCap = 32;
 constexpr int kMaxRingSlots = 16;
 constexpr size_t kMaxTagBytes = 96;
+constexpr int64_t kStderrMaxBytes = 512 * 1024;
 
 using SetLoggerFn = void (*)(__android_logger_function);
 using LogdLoggerFn = void (*)(const struct __android_log_message *);
@@ -141,7 +142,7 @@ char buffer_char(int buf_id) {
     }
 }
 
-size_t format_header(char *out, size_t cap, int buf_id, int prio, const char *tag) {
+size_t format_header(char *out, size_t cap, int buf_id, int prio, const char *tag, size_t tag_len) {
     struct timespec ts{};
     clock_gettime(CLOCK_REALTIME, &ts);
     int64_t local_sec = static_cast<int64_t>(ts.tv_sec) +
@@ -195,10 +196,10 @@ size_t format_header(char *out, size_t cap, int buf_id, int prio, const char *ta
     w.put_int(static_cast<int64_t>(gettid()));
     w.put_cstr("] [");
 
-    const char *safe_tag = (tag && tag[0] != '\0') ? tag : "NoTag";
-    size_t tag_len = std::strlen(safe_tag);
-    if (tag_len > kMaxTagBytes) tag_len = kMaxTagBytes;
-    w.put_str(safe_tag, tag_len);
+    const char *safe_tag = (tag && tag_len > 0) ? tag : "NoTag";
+    size_t safe_len = (tag && tag_len > 0) ? tag_len : 5;
+    if (safe_len > kMaxTagBytes) safe_len = kMaxTagBytes;
+    w.put_str(safe_tag, safe_len);
     w.put_cstr("] ");
     return w.pos;
 }
@@ -314,24 +315,29 @@ void maybe_rotate() {
     g_rotating.store(false, std::memory_order_release);
 }
 
-void write_formatted(int buf_id, int prio, const char *tag, const char *msg) {
+void write_formatted(int buf_id, int prio, const char *tag, size_t tag_len, const char *msg, size_t msg_len) {
     int fd = g_log_fd.load(std::memory_order_acquire);
     if (fd < 0) return;
+    int64_t limit = g_max_segment_bytes.load(std::memory_order_relaxed);
+    if (g_mode.load(std::memory_order_acquire) == MODE_STDERR &&
+        limit > 0 && g_written.load(std::memory_order_relaxed) >= limit) {
+        return;
+    }
 
     char hdr[208];
-    size_t hdr_len = format_header(hdr, sizeof(hdr), buf_id, prio, tag);
+    size_t hdr_len = format_header(hdr, sizeof(hdr), buf_id, prio, tag, tag_len);
 
     const char *safe_msg = msg ? msg : "";
-    size_t msg_len = std::strlen(safe_msg);
+    size_t safe_len = msg ? msg_len : 0;
 
     struct iovec iov[3];
     int iov_cnt = 0;
     iov[iov_cnt++] = {hdr, hdr_len};
-    if (msg_len > 0) {
-        iov[iov_cnt++] = {const_cast<char *>(safe_msg), msg_len};
+    if (safe_len > 0) {
+        iov[iov_cnt++] = {const_cast<char *>(safe_msg), safe_len};
     }
     static const char kNewline = '\n';
-    if (msg_len == 0 || safe_msg[msg_len - 1] != '\n') {
+    if (safe_len == 0 || safe_msg[safe_len - 1] != '\n') {
         iov[iov_cnt++] = {const_cast<char *>(&kNewline), 1};
     }
 
@@ -342,7 +348,6 @@ void write_formatted(int buf_id, int prio, const char *tag, const char *msg) {
 
     if (n > 0) {
         int64_t total = g_written.fetch_add(n, std::memory_order_relaxed) + n;
-        int64_t limit = g_max_segment_bytes.load(std::memory_order_relaxed);
         if (limit > 0 && total >= limit) {
             maybe_rotate();
         }
@@ -354,7 +359,9 @@ void meow_liblog_callback(const struct __android_log_message *m) {
     int saved_errno = errno;
     if (m->priority >= g_min_prio.load(std::memory_order_relaxed) &&
         g_log_fd.load(std::memory_order_acquire) >= 0) {
-        write_formatted(m->buffer_id, m->priority, m->tag, m->message);
+        size_t tag_len = m->tag ? std::strlen(m->tag) : 0;
+        size_t msg_len = m->message ? std::strlen(m->message) : 0;
+        write_formatted(m->buffer_id, m->priority, m->tag, tag_len, m->message, msg_len);
     }
     errno = saved_errno;
 
@@ -466,10 +473,10 @@ bool InitFromStderr(int32_t min_priority, int32_t tz_offset_sec, bool install_ho
 
     acquire_rotation_barrier();
     close_ring_fds_locked();
-    g_max_segment_bytes.store(0, std::memory_order_relaxed);
+    g_max_segment_bytes.store(kStderrMaxBytes, std::memory_order_relaxed);
     g_min_prio.store(min_priority, std::memory_order_relaxed);
     g_tz_offset_sec.store(tz_offset_sec, std::memory_order_relaxed);
-    g_written.store(0, std::memory_order_relaxed);
+    g_written.store(fd_size(duped), std::memory_order_relaxed);
 
     int cur = g_log_fd.load(std::memory_order_acquire);
     if (cur >= 0) {
@@ -557,10 +564,12 @@ bool IsLiblogHooked() {
     return g_hooked.load(std::memory_order_acquire);
 }
 
-void WriteEntry(int32_t buffer_id, int32_t priority, const char *tag, const char *msg) {
+void WriteEntry(int32_t buffer_id, int32_t priority,
+                const char *tag, size_t tag_len,
+                const char *msg, size_t msg_len) {
     int saved_errno = errno;
     if (priority >= g_min_prio.load(std::memory_order_relaxed)) {
-        write_formatted(buffer_id, priority, tag, msg);
+        write_formatted(buffer_id, priority, tag, tag_len, msg, msg_len);
     }
     errno = saved_errno;
 }
@@ -570,13 +579,18 @@ void WriteRaw(const char *text, size_t len) {
     int saved_errno = errno;
     int fd = g_log_fd.load(std::memory_order_acquire);
     if (fd >= 0) {
+        int64_t limit = g_max_segment_bytes.load(std::memory_order_relaxed);
+        if (g_mode.load(std::memory_order_acquire) == MODE_STDERR &&
+            limit > 0 && g_written.load(std::memory_order_relaxed) >= limit) {
+            errno = saved_errno;
+            return;
+        }
         ssize_t n;
         do {
             n = write(fd, text, len);
         } while (n < 0 && errno == EINTR);
         if (n > 0) {
             int64_t total = g_written.fetch_add(n, std::memory_order_relaxed) + n;
-            int64_t limit = g_max_segment_bytes.load(std::memory_order_relaxed);
             if (limit > 0 && total >= limit) {
                 maybe_rotate();
             }
@@ -694,26 +708,33 @@ Java_com_aliothmoon_maameow_utils_log_NativeLogLib_nativeIsLiblogHooked(
 }
 
 JNIEXPORT void JNICALL
-Java_com_aliothmoon_maameow_utils_log_NativeLogLib_nativeWriteEntry(
+Java_com_aliothmoon_maameow_utils_log_NativeLogLib_nativeWriteEntryBytes(
     JNIEnv *env, jclass,
-    jint bufferId, jint priority, jstring jTag, jstring jMsg) {
-    const char *tag = jTag ? env->GetStringUTFChars(jTag, nullptr) : nullptr;
-    const char *msg = jMsg ? env->GetStringUTFChars(jMsg, nullptr) : nullptr;
+    jint bufferId, jint priority, jbyteArray jTagUtf8, jbyteArray jMsgUtf8) {
+    jsize tagLen = jTagUtf8 ? env->GetArrayLength(jTagUtf8) : 0;
+    jsize msgLen = jMsgUtf8 ? env->GetArrayLength(jMsgUtf8) : 0;
+    jbyte *tag = (jTagUtf8 && tagLen > 0) ? env->GetByteArrayElements(jTagUtf8, nullptr) : nullptr;
+    jbyte *msg = (jMsgUtf8 && msgLen > 0) ? env->GetByteArrayElements(jMsgUtf8, nullptr) : nullptr;
     meowlog::WriteEntry(static_cast<int32_t>(bufferId),
                         static_cast<int32_t>(priority),
-                        tag, msg);
-    if (tag) env->ReleaseStringUTFChars(jTag, tag);
-    if (msg) env->ReleaseStringUTFChars(jMsg, msg);
+                        reinterpret_cast<const char *>(tag),
+                        tag ? static_cast<size_t>(tagLen) : 0,
+                        reinterpret_cast<const char *>(msg),
+                        msg ? static_cast<size_t>(msgLen) : 0);
+    if (tag) env->ReleaseByteArrayElements(jTagUtf8, tag, JNI_ABORT);
+    if (msg) env->ReleaseByteArrayElements(jMsgUtf8, msg, JNI_ABORT);
 }
 
 JNIEXPORT void JNICALL
-Java_com_aliothmoon_maameow_utils_log_NativeLogLib_nativeWriteRaw(
-    JNIEnv *env, jclass, jstring jText) {
-    if (!jText) return;
-    const char *text = env->GetStringUTFChars(jText, nullptr);
+Java_com_aliothmoon_maameow_utils_log_NativeLogLib_nativeWriteRawBytes(
+    JNIEnv *env, jclass, jbyteArray jTextUtf8) {
+    if (!jTextUtf8) return;
+    jsize len = env->GetArrayLength(jTextUtf8);
+    if (len <= 0) return;
+    jbyte *text = env->GetByteArrayElements(jTextUtf8, nullptr);
     if (text) {
-        meowlog::WriteRaw(text, std::strlen(text));
-        env->ReleaseStringUTFChars(jText, text);
+        meowlog::WriteRaw(reinterpret_cast<const char *>(text), static_cast<size_t>(len));
+        env->ReleaseByteArrayElements(jTextUtf8, text, JNI_ABORT);
     }
 }
 

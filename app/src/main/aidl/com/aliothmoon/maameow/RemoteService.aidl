@@ -157,4 +157,6 @@ interface RemoteService {
     String dumpCrashLog(int deadPid, String processName, long sinceMs) = 78;
 
     String dumpAvcDenied(String packageName, in int[] pids) = 79;
+
+    oneway void setLogTzOffsetSeconds(int offsetSec) = 80;
 }

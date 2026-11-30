@@ -258,7 +258,7 @@ internal object AvcDeniedFilter {
         pids: IntArray,
         maxLines: Int = 50,
     ): String {
-        val pidMatchers = pids.filter { it > 0 }.map { Regex("""\b$it\b""") }
+        val pidMatchers = pids.filter { it > 0 }.map { Regex("""\bpid=$it\b""") }
         val seen = LinkedHashSet<String>()
         val kept = ArrayList<String>()
 

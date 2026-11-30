@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Collections
+import androidx.core.content.edit
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class CrashLogRecovery(
@@ -34,7 +34,9 @@ class CrashLogRecovery(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pendingQueue = ConcurrentLinkedQueue<PendingCrash>()
-    private val recoveredKeys = Collections.synchronizedSet(LinkedHashSet<String>())
+    private val dedupLock = Any()
+    private val prefs by lazy { appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    private val inFlightKeys = HashSet<String>()
 
     override fun recordUnexpectedCoreDeath(deadPid: Int, diedAtMs: Long) {
         if (deadPid <= 0) return
@@ -95,17 +97,18 @@ class CrashLogRecovery(
     }
 
     private fun recoverOne(service: RemoteService, item: PendingCrash): Boolean {
-        val dedupKey = "${item.target}:${item.deadPid}:${item.diedAtMs / 60_000L}"
-        if (!recoveredKeys.add(dedupKey)) return true
+        val dedupKey = "${item.target}:${item.deadPid}"
+        if (!tryClaimRecovery(dedupKey)) return true
 
         val sinceMs = (item.diedAtMs - LOOKBACK_MS).coerceAtLeast(0L)
         val dump = runCatching {
             service.dumpCrashLog(item.deadPid, item.processName, sinceMs)
         }.onFailure {
             Timber.w(it, "dumpCrashLog failed for %s pid=%d", item.target, item.deadPid)
-            recoveredKeys.remove(dedupKey)
+            releaseClaim(dedupKey)
         }.getOrNull() ?: return false
 
+        markRecovered(dedupKey)
         if (dump.isBlank()) return true
 
         val block = buildString {
@@ -149,7 +152,41 @@ class CrashLogRecovery(
         }.onFailure { Timber.w(it, "append recovered crash log failed: %s", file.absolutePath) }
     }
 
+    private fun tryClaimRecovery(key: String): Boolean = synchronized(dedupLock) {
+        if (key in inFlightKeys) return false
+        val persisted = loadPersistedKeys()
+        if (key in persisted) return false
+        inFlightKeys.add(key)
+        true
+    }
+
+    private fun markRecovered(key: String) = synchronized(dedupLock) {
+        inFlightKeys.remove(key)
+        val updated = LinkedHashSet(loadPersistedKeys())
+        updated.add(key)
+        while (updated.size > MAX_PERSISTED_KEYS) {
+            updated.remove(updated.first())
+        }
+        runCatching {
+            prefs.edit(commit = true) { putString(KEY_RECOVERED, updated.joinToString(",")) }
+        }
+    }
+
+    private fun releaseClaim(key: String) = synchronized(dedupLock) {
+        inFlightKeys.remove(key)
+    }
+
+    private fun loadPersistedKeys(): List<String> = runCatching {
+        prefs.getString(KEY_RECOVERED, null)
+            ?.split(',')
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+    }.getOrDefault(emptyList())
+
     private companion object {
+        const val PREFS = "crash_log_recovery"
+        const val KEY_RECOVERED = "recovered_keys"
+        const val MAX_PERSISTED_KEYS = 24
         const val LOOKBACK_MS = 10_000L
     }
 }

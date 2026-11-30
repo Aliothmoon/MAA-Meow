@@ -10,7 +10,7 @@ import com.aliothmoon.maameow.utils.log.NativeLogLib
 import java.io.File
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.atomic.AtomicBoolean
+import android.os.SystemClock
 
 class ApplicationLogWriter(
     private val pathConfig: MaaPathConfig,
@@ -21,21 +21,38 @@ class ApplicationLogWriter(
         private const val LOG_DIR_NAME = "error_logs"
         private const val BASE_NAME = "error"
         private const val EXT = "log"
+        private const val RETRY_INTERVAL_MS = 3_000L
     }
 
     private val logDir: File by lazy {
         File(pathConfig.debugDir, LOG_DIR_NAME)
     }
 
-    private val initialized = AtomicBoolean(false)
+    private val initLock = Any()
+
+    @Volatile
+    private var initialized = false
+
+    @Volatile
+    private var lastAttemptMs = 0L
+
     private val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS (Z)")
 
     fun initNative() {
-        if (!initialized.compareAndSet(false, true)) return
-        val minPrio = if (appSettings.debugMode.value) Log.VERBOSE else Log.WARN
-        runCatching {
-            logDir.mkdirs()
-            if (NativeLogLib.initPath(
+        ensureInitialized(force = true)
+    }
+
+    fun ensureInitialized(force: Boolean = false): Boolean {
+        if (initialized) return true
+        val now = runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.currentTimeMillis() }
+        if (!force && lastAttemptMs > 0L && now - lastAttemptMs < RETRY_INTERVAL_MS) return false
+        synchronized(initLock) {
+            if (initialized) return true
+            lastAttemptMs = now
+            val minPrio = if (appSettings.debugMode.value) Log.VERBOSE else Log.WARN
+            val ok = runCatching {
+                logDir.mkdirs()
+                NativeLogLib.initPath(
                     logDir.absolutePath,
                     BASE_NAME,
                     EXT,
@@ -43,13 +60,17 @@ class ApplicationLogWriter(
                     LogConfig.MAX_ERROR_LOG_FILES,
                     minPrio,
                 )
-            ) {
+            }.getOrDefault(false)
+            if (ok) {
+                initialized = true
                 NativeLogLib.writeRaw(buildAppInfoHeader())
             }
+            return ok
         }
     }
 
     fun setDebugMode(enabled: Boolean) {
+        ensureInitialized()
         NativeLogLib.setMinPriority(if (enabled) Log.VERBOSE else Log.WARN)
     }
 

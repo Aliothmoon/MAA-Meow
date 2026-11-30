@@ -342,9 +342,7 @@ class ProcessServiceConnectorBehaviorTest {
         val registry = FakeRegistry()
         val callbacks = RecordingCallbacks()
         val privilegedLog = File("/data/local/tmp/maameow_runtime_dev/shizuku_launch_debug.log")
-        val privilegedBootLog = File("/data/local/tmp/maameow_runtime_dev/service_boot_debug.log")
-        spawner.remoteFiles[privilegedLog.path] = "[I] launcher fork\n[E] app_process died\n"
-        spawner.remoteFiles[privilegedBootLog.path] = "1700000000  STARTER_ENTER\n"
+        spawner.remoteFiles[privilegedLog.path] = "[I] launcher fork\n[BOOT] 1700000000 CTOR_START\n[E] app_process died\n"
 
         val mirrorDir = File.createTempFile("boot_mirror", "").apply {
             delete()
@@ -359,10 +357,8 @@ class ProcessServiceConnectorBehaviorTest {
             assertTrue(callbacks.awaitError())
 
             val msg = callbacks.errors.single().message!!
-            assertTrue(msg, msg.contains("launcher log tail: [I] launcher fork | [E] app_process died"))
-            assertTrue(msg, msg.contains("boot log tail: 1700000000  STARTER_ENTER"))
+            assertTrue(msg, msg.contains("launcher log tail: [I] launcher fork | [BOOT] 1700000000 CTOR_START | [E] app_process died"))
             assertTrue(File(mirrorDir, "shizuku_launch_debug.log").readText().contains("app_process died"))
-            assertTrue(File(mirrorDir, "service_boot_debug.log").readText().contains("STARTER_ENTER"))
         } finally {
             mirrorDir.deleteRecursively()
         }
