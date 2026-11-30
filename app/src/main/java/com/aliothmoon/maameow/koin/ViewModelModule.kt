@@ -32,7 +32,7 @@ val viewModelModule = module {
     viewModelOf(::AppEventsViewModel)
     viewModelOf(::SettingsViewModel)
     // ioDispatcher 走构造默认值
-    viewModel { UpdateViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { UpdateViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::LogHistoryViewModel)
     viewModelOf(::ErrorLogViewModel)
     viewModelOf(::BackgroundTaskViewModel)

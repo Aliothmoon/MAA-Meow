@@ -54,14 +54,12 @@ class AppSettingsSnapshotTest {
             AppSettings(
                 operBoxUseYituliuApi = "true",
                 customBackgroundEnabled = "true",
-                coreDataLocation = "LOCAL_TMP",
                 runMode = "FOREGROUND",
                 tasksOverrideEnabled = "true",
             )
         )
         assertTrue(map.getValue("operBoxUseYituliuApi") == "true")
         assertTrue(map.getValue("customBackgroundEnabled") == "true")
-        assertTrue(map.getValue("coreDataLocation") == "LOCAL_TMP")
         assertTrue(map.getValue("runMode") == "FOREGROUND")
         assertTrue(map.getValue("tasksOverrideEnabled") == "true")
     }

@@ -44,7 +44,7 @@ internal object TaskEvidence {
     fun captureStart(store: EvidenceStore, files: List<EvidenceFile>): EvidenceStart = EvidenceStart(
         files = files,
         lengths = buildMap { files.forEach { file -> store.length(file)?.let { put(file.path, it) } } },
-        images = store.list(IMAGE_DIR, core = true)?.toSet(),
+        images = store.list(IMAGE_DIR)?.toSet(),
     )
 
     /** 都取尾巴：失败的细节通常写在最后；读不了的跳过并留一条 warning */
@@ -111,7 +111,7 @@ internal object TaskEvidence {
         // 开跑时没列到目录就分不出新旧，宁可不带
         val existing = start.images
             ?: return AttachmentOutcome.Omitted("no_baseline", "screenshot directory was unreadable at task start")
-        val current = store.list(IMAGE_DIR, core = true)
+        val current = store.list(IMAGE_DIR)
             ?: return AttachmentOutcome.Omitted("unavailable", "screenshot directory is unreadable")
         val fresh = current
             .filter { it !in existing && it.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS }
@@ -158,7 +158,7 @@ internal interface EvidenceStore {
     fun read(file: EvidenceFile, from: Long, length: Int): ByteArray
 
     /** 目录下的文件名；目录不存在返回空，读不了返回 null */
-    fun list(dir: String, core: Boolean): List<String>?
+    fun list(dir: String): List<String>?
 }
 
 internal class EvidenceStart(

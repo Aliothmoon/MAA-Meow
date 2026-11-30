@@ -6,9 +6,11 @@ import android.os.Build
 import android.provider.Settings
 import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
+import java.util.concurrent.atomic.AtomicBoolean
 
 object PermissionGrantHelper {
     private const val TAG = "PermissionGrantHelper"
+    private val phantomKillerDisabled = AtomicBoolean(false)
 
     // UserHandle.PER_USER_RANGE，隐藏常量
     private const val PER_USER_RANGE = 100_000
@@ -91,13 +93,15 @@ object PermissionGrantHelper {
         val opsAllowed =
             allow(packageName, uid, AppOps.RUN_IN_BACKGROUND, AppOps.RUN_ANY_IN_BACKGROUND)
         return try {
-            RemoteUtils.shellExec("am set-standby-bucket $packageName active")
-            RemoteUtils.shellExec("am set-inactive $packageName false")
-
-            // set-bg-restriction-level 仅 Android 14+ 可用
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                RemoteUtils.shellExec("am set-bg-restriction-level $packageName unrestricted")
+            // 合并为单次 shell 调用，减少 fork/exec 开销
+            val cmds = buildString {
+                append("am set-standby-bucket ").append(packageName).append(" active; ")
+                append("am set-inactive ").append(packageName).append(" false")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    append("; am set-bg-restriction-level ").append(packageName).append(" unrestricted")
+                }
             }
+            RemoteUtils.shellExec(cmds)
 
             disablePhantomProcessKiller()
 
@@ -128,16 +132,18 @@ object PermissionGrantHelper {
      * 禁用 Android 12+ 的 Phantom Process Killer
      */
     fun disablePhantomProcessKiller(): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || try {
-            // Android 12L & 13+
-            RemoteUtils.shellExec("device_config put activity_manager max_phantom_processes 2147483647")
-            // Android 12 Beta
-            RemoteUtils.shellExec("settings put global settings_config_disable_monitor_phantom_procs true")
-            // Android 11+
-            RemoteUtils.shellExec("settings put global phantom_process_killer_enable false")
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        if (!phantomKillerDisabled.compareAndSet(false, true)) return true
+        return try {
+            RemoteUtils.shellExec(
+                "device_config put activity_manager max_phantom_processes 2147483647; " +
+                    "settings put global settings_config_disable_monitor_phantom_procs true; " +
+                    "settings put global phantom_process_killer_enable false"
+            )
             Ln.i("$TAG: Phantom process killer disabled")
             true
         } catch (e: Exception) {
+            phantomKillerDisabled.set(false)
             Ln.e("$TAG: Failed to disable phantom process killer: $e")
             false
         }

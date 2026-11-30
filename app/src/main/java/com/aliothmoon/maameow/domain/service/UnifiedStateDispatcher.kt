@@ -2,14 +2,14 @@ package com.aliothmoon.maameow.domain.service
 
 import android.os.RemoteException
 import com.aliothmoon.maameow.RemoteService
+import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
-import com.aliothmoon.maameow.domain.state.MaaExecutionState
-import com.aliothmoon.maameow.domain.state.ResourceInitState
 import com.aliothmoon.maameow.domain.state.isIdle
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.manager.ServiceBootLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +17,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -32,7 +31,7 @@ class UnifiedStateDispatcher(
     private val resourceLoader: MaaResourceLoader,
     private val permissionManager: PermissionManager,
     private val chainState: TaskChainState,
-    private val resourceInitService: ResourceInitService,
+    private val coreProcessManager: MaaCoreProcessManager,
     private val processExitJournal: ProcessExitJournal,
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
@@ -78,44 +77,69 @@ class UnifiedStateDispatcher(
         }
         Timber.i("Started observing unified state")
 
-        // 资源初始化检查不依赖首页组合，进程启动即执行 —
-        // 定时任务/开机自启/锁屏拉起的进程同样能走通资源加载门
+        // 监听 :maacore 进程意外退出：任务运行中时补发死亡事件并重置资源状态
         scope.launch {
-            resourceInitService.checkAndInit()
+            var hadCore = false
+            coreProcessManager.service.collect { svc ->
+                if (svc != null) {
+                    hadCore = true
+                } else if (hadCore) {
+                    hadCore = false
+                    Timber.w(":maacore process disconnected/died")
+                    // 只在加载成功过的进程死掉时自动重载一次；加载中就崩说明会稳定复现，交给下次启动任务再试
+                    val wasReady = resourceLoader.state.value is MaaResourceLoader.State.Ready
+                    resourceLoader.reset()
+                    if (!compositionService.state.value.isIdle) {
+                        _serviceDiedEvent.tryEmit(Unit)
+                    } else if (wasReady &&
+                        RemoteServiceManager.state.value is RemoteServiceManager.ServiceState.Connected &&
+                        resourceLoader.state.value is MaaResourceLoader.State.NotLoaded
+                    ) {
+                        scope.launch(Dispatchers.IO) {
+                            compositionService.whenIdle { resourceLoader.ensureLoaded(chainState.clientType) }
+                        }
+                    }
+                }
+            }
         }
 
-        // 服务已连接 + 资源已初始化 → 触发资源加载
+        // 连接中即并行预热 :maacore + VFS 资源；连上后直接复用预热结果完成重绑
         scope.launch {
-            combine(
-                RemoteServiceManager.state,
-                resourceInitService.state
-            ) { serviceState, initState ->
-                serviceState to initState
-            }
-                .distinctUntilChanged()
-                .collect { (serviceState, initState) ->
-                    if (serviceState is RemoteServiceManager.ServiceState.Connected
-                        && initState is ResourceInitState.Ready
-                    ) {
-                        if (resourceLoader.resetIfStale(serviceState.service)) {
-                            onServiceReplaced()
-                        }
-                        val loaderState = resourceLoader.state.value
-                        // 永久失败要不要重试由 ensureLoaded 按文件版本判断
-                        val shouldLoad = loaderState is MaaResourceLoader.State.NotLoaded
+            RemoteServiceManager.state
+                .collect { serviceState ->
+                    when (serviceState) {
+                        is RemoteServiceManager.ServiceState.Connecting -> {
+                            val loaderState = resourceLoader.state.value
+                            if (loaderState is MaaResourceLoader.State.NotLoaded
                                 || loaderState is MaaResourceLoader.State.Failed
-                        if (shouldLoad) {
-                            Timber.i("Service connected and resource initialized, loading resources")
-                            // 另起协程，不能挡住本收集器判断换进程
-                            scope.launch(Dispatchers.IO) {
-                                compositionService.whenIdle { resourceLoader.ensureLoaded(chainState.clientType) }
+                            ) {
+                                scope.launch(Dispatchers.IO) {
+                                    compositionService.whenIdle {
+                                        resourceLoader.prewarmCore(chainState.clientType)
+                                    }
+                                }
                             }
                         }
+
+                        is RemoteServiceManager.ServiceState.Connected -> {
+                            if (resourceLoader.resetIfStale(serviceState.service)) {
+                                onServiceReplaced()
+                            }
+                            if (resourceLoader.state.value !is MaaResourceLoader.State.Ready) {
+                                Timber.i("Service connected, loading resources via VFS")
+                                // 另起协程，不能挡住本收集器判断换进程
+                                scope.launch(Dispatchers.IO) {
+                                    compositionService.whenIdle { resourceLoader.ensureLoaded(chainState.clientType) }
+                                }
+                            }
+                        }
+
+                        else -> Unit
                     }
                 }
         }
 
-        // 切换客户端时就要重新加载资源
+        // 切换客户端时重新加载资源（只重启 :maacore）
         scope.launch {
             chainState.firstEnabledConfigFlow<WakeUpConfig>()
                 .map { it?.clientType }
@@ -126,7 +150,6 @@ class UnifiedStateDispatcher(
                         return@collect
                     }
                     Timber.i("Client type changed to $newClientType, preparing resources")
-                    // prepareResources 持 startMutex 并复查执行状态，任务在跑时自动推迟
                     withContext(Dispatchers.IO) {
                         compositionService.prepareResources(newClientType)
                     }
@@ -137,11 +160,17 @@ class UnifiedStateDispatcher(
     suspend fun onServiceConnected(srv: RemoteService) {
         withContext(Dispatchers.IO) {
             try {
+                // 先跑幂等 setup，与可能仍在收尾的 :maacore 预热并行推进
+                srv.setup()
+                ServiceBootLogger.syncFromRemoteAsync(srv)
                 permissionManager.grantRequiredPermissions(srv)
                 val mode = appSettingsManager.runMode.value
                 srv.setVirtualDisplayMode(mode.displayMode)
+                // 特权进程重连后通知存活中的 :maacore 重绑 SHM + BridgeClientDriver
+                runCatching {
+                    coreProcessManager.getOrNull()?.rebindRemoteService(srv.asBinder())
+                }.onFailure { Timber.w(it, "rebindRemoteService on reconnect failed") }
             } catch (e: RemoteException) {
-                // 刚连上就死了，下次连上会重做
                 Timber.w(e, "onServiceConnected: remote call failed")
             }
         }
@@ -149,7 +178,7 @@ class UnifiedStateDispatcher(
     }
 
     fun onServiceDied() {
-        resourceLoader.reset()
+        resourceLoader.onRemoteServiceDisconnected()
         _serviceDiedEvent.tryEmit(Unit)
     }
 
@@ -162,12 +191,10 @@ class UnifiedStateDispatcher(
     }
 
     fun onServiceDisconnected() {
-        resourceLoader.reset()
+        resourceLoader.onRemoteServiceDisconnected()
     }
-
 
     fun onServiceError(exception: Throwable) {
         _serviceDiedEvent.tryEmit(Unit)
     }
-
 }

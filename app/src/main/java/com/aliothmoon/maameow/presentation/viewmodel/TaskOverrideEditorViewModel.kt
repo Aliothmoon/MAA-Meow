@@ -54,6 +54,7 @@ class TaskOverrideEditorViewModel(
     fun load() {
         viewModelScope.launch(Dispatchers.IO) {
             val text = runCatching {
+                pathConfig.ensureOverridesTemplate()
                 pathConfig.overrideTasksFile.readText()
             }.getOrElse {
                 Timber.w(it, "读取覆盖文件失败，使用默认值")

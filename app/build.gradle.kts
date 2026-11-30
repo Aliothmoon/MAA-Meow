@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.ksp)
-    id("com.aliothmoon.maameow.asset-manifest")
+    id("com.aliothmoon.maameow.resource-pack")
     id("com.aliothmoon.maameow.i18n-verify")
 }
 
@@ -170,6 +170,7 @@ android {
         buildConfig = true
         aidl = true
         compose = true
+        prefab = true
     }
 
     externalNativeBuild {
@@ -194,6 +195,13 @@ android {
     androidResources {
         @Suppress("UnstableApiUsage")
         localeFilters += listOf("zh", "en", "ko")
+        noCompress += listOf("pak")
+    }
+
+    testOptions {
+        unitTests.all {
+            it.maxHeapSize = "1536m"
+        }
     }
 }
 
@@ -206,6 +214,7 @@ kotlin {
 dependencies {
     compileOnly(project(":hidden-api"))
     implementation(project(":annotation-api"))
+    implementation(project(":pack-format"))
     ksp(project(":ksp-processor"))
 
     implementation(libs.androidx.core.ktx)
@@ -248,6 +257,11 @@ dependencies {
     implementation(libs.angus.activation)
     implementation(libs.jakarta.activation.api)
     implementation(libs.sentry.android.core)
+    // shadowhook 仅 arm/arm64 运行时需要且缺 x86_64 Prefab，改走 runtimeOnly 避免阻塞 x86_64 CMake
+    implementation(libs.bytehook) {
+        exclude(group = "com.bytedance.android", module = "shadowhook")
+    }
+    runtimeOnly(libs.shadowhook)
     implementation(libs.reorderable)
     implementation(libs.compose.markdown)
 

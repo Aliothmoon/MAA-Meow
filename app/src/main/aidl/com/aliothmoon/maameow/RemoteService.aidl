@@ -3,8 +3,8 @@ package com.aliothmoon.maameow;
 import android.content.Intent;
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
+import com.aliothmoon.maameow.IBridgeShmCallback;
 import com.aliothmoon.maameow.ITouchEventCallback;
-import com.aliothmoon.maameow.MaaCoreService;
 import com.aliothmoon.maameow.remote.PermissionGrantRequest;
 import com.aliothmoon.maameow.remote.PermissionStateInfo;
 import com.aliothmoon.maameow.remote.ProcessExitRecord;
@@ -27,9 +27,7 @@ interface RemoteService {
 
     boolean clearForcedDisplaySize() = 7;
 
-    MaaCoreService getMaaCoreService() = 9;
-
-    int setup(String userDir,boolean isDebug) = 10;
+    void setup() = 10;
 
     PermissionStateInfo grantPermissions(in PermissionGrantRequest request) = 11;
 
@@ -74,9 +72,8 @@ interface RemoteService {
 
     oneway void setForceFullscreenOnVirtualDisplay(boolean enabled) = 30;
 
-    // 调试用：抓取当前帧缓冲，编码为 PNG 写入 dirPath 目录（由远端 shell 进程直接落盘，
-    // 避免跨进程读取 ashmem 被 SELinux 拒绝）。返回保存的绝对路径，失败返回 null。仅调试模式 UI 调用。
-    String captureFramePng(String dirPath) = 31;
+    // 调试用：抓取当前帧缓冲，编码为 PNG 写入 App 传入的 ParcelFileDescriptor
+    boolean captureFramePngToFd(in ParcelFileDescriptor fd) = 31;
 
     // 把漂移到其它 display 的应用任务拉回虚拟显示器，成功返回 true
     boolean moveAppToVirtualDisplay(String packageName) = 32;
@@ -95,23 +92,6 @@ interface RemoteService {
     // HyperOS 发岛时短断 com.xiaomi.xmsf 网络
     boolean setPackageNetworkingEnabled(String packageName, boolean enabled) = 41;
 
-    // ---- MaaCore 独立数据目录（/data/local/tmp，见 CoreDataDir）----
-    // 内置资源与 stamp 不符时从 apkPath 重解
-    boolean ensureCoreResources(String apkPath, String stamp) = 44;
-
-    boolean applyCoreHotUpdate(in ParcelFileDescriptor zip) = 45;
-
-    String getCoreResourceVersion() = 46;
-
-    boolean putCoreFile(String relPath, in ParcelFileDescriptor src) = 47;
-
-    // 独立目录 debug/ 下的文件相对路径，导出日志时拉取
-    List<String> listCoreDebugFiles() = 48;
-
-    ParcelFileDescriptor openCoreDebugFile(String relPath) = 49;
-
-    boolean clearCoreData() = 50;
-
     // 当前帧编码为 JPEG 直接回传，无帧或失败返回 null；外部通知附图用
     byte[] captureFrameJpeg(int quality) = 51;
 
@@ -126,8 +106,6 @@ interface RemoteService {
 
     // 系统记下的进程退出（含被杀、崩溃），只返回不早于 sinceMs 的；查别的包靠 shell 自带的 DUMP 权限
     List<ProcessExitRecord> getProcessExitRecords(String packageName, long sinceMs, int maxNum) = 56;
-
-    // 57、58 已废弃
 
     // 卡死诊断用，不能加锁
     String dumpThreads() = 59;
@@ -155,4 +133,19 @@ interface RemoteService {
     int injectText(String text) = 67;
 
     boolean sendKey(int keyCode, int metaState) = 68;
+
+    // ---- :maacore 跨进程桥接（通道 1：只读 SHM + linkToDeath；通道 2：统一同步控制面）----
+    void attachBridgeSession(IBinder clientToken, IBridgeShmCallback shmCallback) = 69;
+
+    void detachBridgeSession(IBinder clientToken) = 70;
+
+    boolean dispatchTouch(int action, int x, int y, int contact, int displayId) = 71;
+
+    boolean dispatchKey(int action, int keyCode, int displayId) = 72;
+
+    boolean startGameOnDisplay(String packageName, int displayId, boolean forceStop) = 73;
+
+    void setStaleFrameGuardActive(boolean active) = 74;
+
+    String readRuntimeLogTail(String fileName, int maxBytes) = 75;
 }

@@ -290,7 +290,6 @@
     <string name="search_keywords_theme">테마 다크 야간 어두운 블랙 모네 배색 색상</string>
     <string name="search_keywords_font_size">글꼴 글자 크기 텍스트 크기 배율 확대</string>
     <string name="search_keywords_backend">권한 상승 Shizuku Root 권한</string>
-    <string name="search_keywords_data_location">데이터 디렉터리 저장소 경로 위치</string>
     <string name="search_keywords_resolution">해상도 가상 디스플레이 가상 화면 1080 720 화질</string>
     <string name="search_keywords_pip">화면 속 화면 작은 창 플로팅 PiP</string>
     <string name="search_keywords_wake_unlock">잠금 화면 잠금 해제 화면 깨우기 비밀번호 PIN 제스처 예약</string>
@@ -304,7 +303,7 @@
     <!-- settings: update section -->
     <string name="settings_section_update">업데이트 관리</string>
     <string name="settings_reinit_resource_title">리소스 재초기화</string>
-    <string name="settings_reinit_resource_desc">내장 리소스 팩에서 다시 압축 해제</string>
+    <string name="settings_reinit_resource_desc">다운로드한 리소스 업데이트를 지우고 내장 리소스로 복원</string>
     <string name="settings_auto_check_update_title">시작 시 업데이트 확인</string>
     <string name="settings_auto_check_update_desc">앱 시작 시 앱 및 리소스 업데이트를 자동으로 확인</string>
     <string name="settings_auto_download_update_title">업데이트 자동 다운로드</string>
@@ -341,21 +340,8 @@
     <string name="settings_section_task">작업 설정</string>
     <string name="settings_startup_backend_title">시작 모드</string>
     <string name="settings_startup_backend_desc">앱이 시스템 권한을 얻는 방식 선택</string>
-    <string name="settings_core_data_location_title">MAA 리소스 디렉터리</string>
-    <string name="settings_core_data_location_app_dir">앱 디렉터리</string>
-    <string name="settings_core_data_location_local_tmp">별도 디렉터리</string>
-    <string name="dialog_core_data_location_switch_title">MAA 리소스 디렉터리 전환</string>
-    <string name="dialog_core_data_location_switch_message">「%1$s」(으)로 전환하려면 앱을 재시작해야 합니다. 계속하시겠습니까?</string>
-    <string name="dialog_core_data_location_switch_confirm">전환 후 재시작</string>
-    <string name="settings_core_data_clear_title">별도 디렉터리 데이터 지우기</string>
-    <string name="dialog_core_data_clear_message">별도 디렉터리의 모든 리소스와 로그가 삭제되며, 다음 연결 시 다시 압축 해제됩니다. 계속하시겠습니까?</string>
-    <string name="settings_core_data_clear_done">별도 디렉터리 데이터를 지웠습니다</string>
-    <string name="settings_core_data_clear_failed">지우기 실패. Shizuku / Root 서비스가 연결되어 있는지 확인하세요</string>
-    <string name="settings_core_data_clear_busy">작업이 실행 중입니다. 먼저 중지한 후 지우세요</string>
     <string name="settings_reinit_resource_busy">작업이 실행 중입니다. 먼저 중지한 후 재초기화하세요</string>
-    <string name="dialog_core_dir_inaccessible_title">리소스 디렉터리에 접근할 수 없음</string>
-    <string name="dialog_core_dir_inaccessible_message">현재 시스템이 앱 디렉터리 접근을 제한하고 있습니다. 별도 디렉터리로 전환하고 재시작하면 정상적으로 사용할 수 있습니다.</string>
-    <string name="dialog_core_dir_local_tmp_inaccessible_message">별도 디렉터리에 쓸 수 없습니다. Root 방식으로 생성된 디렉터리가 root 소유이기 때문일 가능성이 큽니다. Root 방식으로 한 번 시작하면 자동으로 복구되며, 또는 앱 디렉터리로 되돌린 후 재시작하세요.</string>
+    <string name="settings_reinit_resource_done">핫업데이트 리소스를 지우고 내장 버전으로 복원했습니다</string>
     <!-- settings: monet theme color (system Material You toggle, Android 12+) -->
     <string name="settings_monet_color_title">모네 테마 색상</string>
     <string name="settings_monet_color_desc">배경화면에서 색상을 동적으로 추출하며, 끄면 내장 파란색 테마를 사용합니다</string>
@@ -1857,18 +1843,9 @@
     <string name="common_enumeration_separator">, </string>
 
     <!-- i18n: resource init -->
-    <string name="resource_init_in_progress_title">리소스 초기화 중</string>
-    <string name="resource_init_in_progress_message">처음 실행 시 리소스 파일 압축을 해제해야 합니다. 잠시 기다려 주세요…</string>
-    <string name="resource_init_failed_title">초기화 실패</string>
-    <string name="resource_init_failed_message">리소스 초기화 실패: %1$s\n\n저장 공간이 충분한지 확인한 후 다시 시도하세요.</string>
-    <string name="resource_init_retry">다시 시도</string>
     <string name="resource_init_reinitialize_title">리소스 재초기화</string>
-    <string name="resource_init_reinitialize_message">리소스를 재초기화할까요?\n\n기존 리소스를 삭제하고 내장 리소스 팩에서 다시 압축 해제합니다. 리소스를 업데이트한 적이 있다면 업데이트된 내용은 덮어쓰기됩니다.</string>
-    <string name="resource_init_reinitialize_confirm">재초기화</string>
-    <string name="resource_init_preparing">준비 중…</string>
-    <string name="resource_init_error_copy_failed">복사 실패</string>
-    <string name="resource_init_error_unknown">알 수 없는 오류</string>
-    <string name="resource_extract_failed">파일 %1$s: %2$d회 시도 후에도 실패했습니다</string>
+    <string name="resource_init_reinitialize_message">리소스를 초기화할까요?\n\n다운로드한 리소스 업데이트 팩을 지우고 앱에 내장된 기본 리소스로 복원합니다.</string>
+    <string name="resource_init_reinitialize_confirm">초기화</string>
 
     <!-- i18n: notifications -->
     <string name="notification_settings_title">알림 설정</string>

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.datasource.AppDownloader
+import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
@@ -12,6 +13,7 @@ import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
 import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.data.resource.GameMetadataLoader
 import com.aliothmoon.maameow.data.resource.HotUpdateSync
+import com.aliothmoon.maameow.data.storage.LegacyStorageCleanup
 import com.aliothmoon.maameow.domain.service.GameMuteCoordinator
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
@@ -22,6 +24,7 @@ import com.aliothmoon.maameow.koin.useCaseModule
 import com.aliothmoon.maameow.koin.viewModelModule
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.overlay.OverlayController
+import com.aliothmoon.maameow.remote.internal.LogcatRetention
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.schedule.service.ScheduleFailureReporter
@@ -32,6 +35,7 @@ import com.aliothmoon.maameow.utils.NightModeBootstrap
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +51,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
+import timber.log.Timber
 
 class MaaApplication : Application() {
 
@@ -120,6 +125,11 @@ class MaaApplication : Application() {
         cleanCachedUpdateApks()
         get<ShizukuDownMonitor>().start(applicationScope)
         applicationScope.launch {
+            get<LegacyStorageCleanup>().cleanupExternalResourcesIfNeeded()
+            get<ResourcePackRepacker>().deleteStaleStaging(pathConfig.overlayPackFile)
+            // 关掉调试模式后不再抓 logcat，旧文件只能在这里收
+            runCatching { LogcatRetention.prune(File(pathConfig.debugDir, "logcat")) }
+                .onFailure { Timber.w(it, "prune logcat captures failed") }
             crashHandler.cleanOldCrashLogs()
             get<MaaSessionLogger>().cleanupOldLogs()
         }

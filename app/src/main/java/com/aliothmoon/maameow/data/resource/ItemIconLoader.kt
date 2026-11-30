@@ -5,9 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.aliothmoon.maameow.data.config.MaaPathConfig
 import timber.log.Timber
-import java.io.File
 
 /**
  * 仓库物品图标加载器（ItemListHelper.GetItemImage / ProcessBlackToTransparent）
@@ -16,22 +14,21 @@ import java.io.File
  */
 @Stable
 class ItemIconLoader(
-    pathConfig: MaaPathConfig
-) : TemplateImageLoader(pathConfig, "template/items", cacheSize = 512) {
+    fileSystem: MaaFileSystem,
+) : TemplateImageLoader(fileSystem, "template/items", cacheSize = 512) {
 
-    override fun decode(file: File): ImageBitmap? {
+    override fun decode(bytes: ByteArray): ImageBitmap? {
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inMutable = true
         }
 
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
 
         return try {
             processBlackToTransparentInPlace(bitmap)
             // 提前上传纹理
             bitmap.prepareToDraw()
-
             bitmap.asImageBitmap()
         } catch (e: Exception) {
             bitmap.recycle()

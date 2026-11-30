@@ -1,9 +1,6 @@
 package com.aliothmoon.maameow.data.resource
 
-import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.domain.models.GameMetadataKey
-import io.mockk.every
-import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,9 +20,7 @@ class ResourceDataManagerLoadTest {
     private val resourceDir by lazy { tempFolder.newFolder("resource") }
 
     private val manager by lazy {
-        ResourceDataManager(mockk<MaaPathConfig> {
-            every { this@mockk.resourceDir } returns this@ResourceDataManagerLoadTest.resourceDir.absolutePath
-        })
+        ResourceDataManager(dirBackedFileSystem(resourceDir))
     }
 
     private fun writeBattleData(vararg names: Pair<String, String>) {

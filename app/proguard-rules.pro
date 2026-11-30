@@ -4,13 +4,22 @@
 -renamesourcefileattribute SourceFile
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# JNI RegisterNatives
+# JNI RegisterNatives & native callbacks
 -keep class com.aliothmoon.maameow.bridge.NativeBridgeLib {
+    native <methods>;
+    private static int[] allocateShmFromClient(long, int);
+    private static void onShmChanged(int, int);
+    private static void onShmDetached(int);
+}
+-keep class com.aliothmoon.maameow.bridge.BridgeClientLib {
+    native <methods>;
+}
+-keep class com.aliothmoon.maameow.vfs.NativeVfsLib {
     native <methods>;
 }
 
-# libbridge FindClass + GetStaticMethodID
--keep class com.aliothmoon.maameow.maa.DriverClass {
+# libbridge_client FindClass + GetStaticMethodID
+-keep class com.aliothmoon.maameow.core.BridgeClientDriver {
     public static boolean startApp(java.lang.String, int, boolean);
     public static boolean touchDown(int, int, int, int);
     public static boolean touchMove(int, int, int, int);
@@ -50,6 +59,8 @@
 -keep class com.aliothmoon.maameow.ILogcatService$Stub { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback$Stub { *; }
+-keep class com.aliothmoon.maameow.IBridgeShmCallback { *; }
+-keep class com.aliothmoon.maameow.IBridgeShmCallback$Stub { *; }
 -keep class com.aliothmoon.maameow.remote.PermissionGrantRequest { *; }
 -keep class com.aliothmoon.maameow.remote.PermissionStateInfo { *; }
 

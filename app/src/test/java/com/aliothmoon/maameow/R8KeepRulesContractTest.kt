@@ -25,7 +25,10 @@ class R8KeepRulesContractTest {
         assertFalse(activeRules.any { it.contains("com.sun.jna.**") })
         listOf(
             "com.aliothmoon.maameow.bridge.NativeBridgeLib",
-            "com.aliothmoon.maameow.maa.DriverClass",
+            "com.aliothmoon.maameow.bridge.BridgeClientLib",
+            "com.aliothmoon.maameow.vfs.NativeVfsLib",
+            "com.aliothmoon.maameow.core.BridgeClientDriver",
+            "com.aliothmoon.maameow.IBridgeShmCallback",
             "com.aliothmoon.maameow.maa.**",
             "com.sun.jna.*",
             "com.sun.jna.Structure",

@@ -2,7 +2,6 @@ package com.aliothmoon.maameow.presentation.state
 
 import com.aliothmoon.maameow.domain.models.OverlayControlMode
 import com.aliothmoon.maameow.domain.models.RunMode
-import com.aliothmoon.maameow.domain.state.ResourceInitState
 import com.aliothmoon.maameow.utils.i18n.UiText
 
 data class HomeUiState(
@@ -12,7 +11,6 @@ data class HomeUiState(
     val serviceStatusColor: StatusColorType = StatusColorType.NEUTRAL,
     val serviceStatusLoading: Boolean = false,
     val remoteServiceActive: Boolean = false,
-    val resourceInitState: ResourceInitState = ResourceInitState.NotChecked,
     val runMode: RunMode = RunMode.BACKGROUND,
     val overlayControlMode: OverlayControlMode = OverlayControlMode.FLOAT_BALL,
     val isGranting: Boolean = false,

@@ -1,11 +1,9 @@
 package com.aliothmoon.maameow.koin
 
-import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.resource.HotUpdateSync
 import com.aliothmoon.maameow.domain.usecase.AnalyzeTaskChainUseCase
 import com.aliothmoon.maameow.domain.usecase.CheckGameReadinessUseCase
 import com.aliothmoon.maameow.domain.usecase.PrepareTaskStartUseCase
-import com.aliothmoon.maameow.domain.usecase.SwitchCoreDataLocationUseCase
 import com.aliothmoon.maameow.manager.ColorOsPermissionMonitorProbe
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.utils.EyeProtectionDetector
@@ -18,8 +16,6 @@ import timber.log.Timber
 
 
 val useCaseModule = module {
-    factory { SwitchCoreDataLocationUseCase(get(), get()) }
-
     factory {
         val hotUpdate = get<HotUpdateSync>()
         AnalyzeTaskChainUseCase(
@@ -32,7 +28,7 @@ val useCaseModule = module {
             dropsRefresher = get(),
             appSettingsManager = get(),
             metadataGate = get(),
-            relocatePath = get<MaaPathConfig>()::toCorePath,
+            vfs = get(),
             awaitHotUpdate = { hotUpdate.awaitFresh(it) },
         )
     }

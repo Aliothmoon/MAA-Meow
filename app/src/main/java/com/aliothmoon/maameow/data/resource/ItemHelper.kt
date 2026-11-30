@@ -1,18 +1,16 @@
 package com.aliothmoon.maameow.data.resource
 
-import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.utils.JsonUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
-import java.io.File
 
 /**
  * see ItemListHelper
  */
 class ItemHelper(
-    private val pathConfig: MaaPathConfig
+    private val fileSystem: MaaFileSystem
 ) {
     private val json = JsonUtils.common
 
@@ -90,22 +88,23 @@ class ItemHelper(
     }
 
     /** 先根目录、后客户端资源档；后读的覆盖先读的 */
-    private fun indexFiles(clientType: String): List<File> = buildList {
-        add(File(pathConfig.resourceDir, INDEX_JSON))
+    private fun indexRelPaths(clientType: String): List<String> = buildList {
+        add(INDEX_JSON)
         if (clientType in GLOBAL_CLIENTS) {
-            add(File(pathConfig.globalResourceDir(clientType), INDEX_JSON))
+            add("global/$clientType/resource/$INDEX_JSON")
         }
     }
 
     /** 缺文件的那层直接跳过，不影响另一层 */
     private fun doParseItemsJson(clientType: String): Map<String, ItemInfo> =
-        indexFiles(clientType).fold(emptyMap<String, ItemInfo>()) { acc, file ->
-            if (file.isFile) acc + parseItemsJson(file) else acc
+        indexRelPaths(clientType).fold(emptyMap<String, ItemInfo>()) { acc, relPath ->
+            val content = fileSystem.readUtf8(relPath)
+            if (content != null) acc + parseItemsJson(relPath, content) else acc
         }
 
-    private fun parseItemsJson(file: File): Map<String, ItemInfo> {
+    private fun parseItemsJson(relPath: String, content: String): Map<String, ItemInfo> {
         return try {
-            val entries: Map<String, ItemJsonEntry> = json.decodeFromString(file.readText())
+            val entries: Map<String, ItemJsonEntry> = json.decodeFromString(content)
             entries.mapValues { (id, entry) ->
                 ItemInfo(
                     id = id,
@@ -116,7 +115,7 @@ class ItemHelper(
                 )
             }
         } catch (e: Exception) {
-            Timber.e(e, "解析物品索引失败: %s", file.absolutePath)
+            Timber.e(e, "解析物品索引失败: %s", relPath)
             emptyMap()
         }
     }

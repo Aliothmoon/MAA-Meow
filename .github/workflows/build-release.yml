@@ -97,7 +97,7 @@ jobs:
           fi
 
       - name: Print MAA Resource version
-        run: cat app/src/main/assets/MaaSync/MaaResource/version.json
+        run: cat app/maa-resources/version.json
 
       - name: Print MaaFramework control unit version
         run: python scripts/print_maafw_version.py

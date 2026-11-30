@@ -127,8 +127,6 @@ object SettingSearchIndex {
         SettingSearchEntry(R.string.settings_background_title, display, R.string.settings_background_desc),
 
         SettingSearchEntry(R.string.settings_startup_backend_title, runtime, keywordsRes = R.string.search_keywords_backend),
-        SettingSearchEntry(R.string.settings_core_data_location_title, runtime, keywordsRes = R.string.search_keywords_data_location),
-        SettingSearchEntry(R.string.settings_core_data_clear_title, runtime),
         SettingSearchEntry(R.string.settings_skip_shizuku_check, runtime),
 
         SettingSearchEntry(R.string.settings_background_resolution_title, backgroundRun, keywordsRes = R.string.search_keywords_resolution),

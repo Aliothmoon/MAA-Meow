@@ -42,6 +42,8 @@ angusMail = "2.0.5"
 angusActivation = "2.0.3"
 jakartaActivationApi = "2.1.4"
 sentry = "8.66.0"
+bytehook = "1.1.2"
+shadowhook = "2.0.1"
 
 # GitHub libraries
 composeMarkdown = "0.7.3"
@@ -114,6 +116,9 @@ angus-mail = { group = "org.eclipse.angus", name = "jakarta.mail", version.ref =
 angus-activation = { group = "org.eclipse.angus", name = "angus-activation", version.ref = "angusActivation" }
 jakarta-activation-api = { group = "jakarta.activation", name = "jakarta.activation-api", version.ref = "jakartaActivationApi" }
 sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
+bytehook = { group = "com.bytedance", name = "bytehook", version.ref = "bytehook" }
+shadowhook = { group = "com.bytedance.android", name = "shadowhook", version.ref = "shadowhook" }
+android-gradle-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp" }
 compose-markdown = { group = "com.github.jeziellago", name = "compose-markdown", version.ref = "composeMarkdown" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }

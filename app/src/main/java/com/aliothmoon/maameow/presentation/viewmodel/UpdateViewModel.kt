@@ -3,13 +3,12 @@ package com.aliothmoon.maameow.presentation.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.alibaba.fastjson2.JSON
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.constant.MaaFiles.VERSION_FILE
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.datasource.ResourceDownloader
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.model.update.StartupUpdateResult
 import com.aliothmoon.maameow.data.model.update.UpdateChannel
 import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
@@ -37,10 +36,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okio.buffer
-import okio.source
 import timber.log.Timber
-import java.io.File
 
 @OptIn(FlowPreview::class)
 class UpdateViewModel(
@@ -48,6 +44,7 @@ class UpdateViewModel(
     private val updateService: UpdateService,
     private val appSettingsManager: AppSettingsManager,
     private val pathConfig: MaaPathConfig,
+    private val fileSystem: MaaFileSystem,
     private val cdkStatus: MirrorChyanCdkStatus,
     private val unmeteredNetworkChecker: UnmeteredNetworkChecker,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -107,19 +104,14 @@ class UpdateViewModel(
         _currentResourceVersion.value = ResourceDownloader.formatVersionForDisplay(raw)
     }
 
-    private suspend fun loadResourceVersion(): String {
-        val dir = pathConfig.resourceDir
-        return runCatching {
+    private suspend fun loadResourceVersion(): String =
+        runCatching {
             withContext(ioDispatcher) {
-                File(dir, VERSION_FILE).takeIf { it.exists() }?.source()?.buffer()
-                    ?.readUtf8()
-                    ?.let { JSON.parseObject(it).getString("last_updated") }.orEmpty()
+                fileSystem.version().orEmpty()
             }
         }.onFailure {
             Timber.w(it, "读取资源版本失败")
         }.getOrDefault("")
-
-    }
 
     fun setUpdateSource(source: UpdateSource) {
         viewModelScope.launch {
@@ -154,7 +146,7 @@ class UpdateViewModel(
 
     fun confirmResourceDownload(source: UpdateSource = updateSource.value) {
         viewModelScope.launch {
-            val file = File(pathConfig.resourceDir)
+            val file = pathConfig.overlayPackFile
 
             val currentVersion = loadResourceVersion()
             val result = updateService.downloadResource(
@@ -243,7 +235,7 @@ class UpdateViewModel(
                 }
                 // 仅资源更新
                 resAvailable != null -> {
-                    val file = File(pathConfig.resourceDir)
+                    val file = pathConfig.overlayPackFile
                     val currentVersion = loadResourceVersion()
                     val result = updateService.downloadResource(
                         source = updateSource.value,

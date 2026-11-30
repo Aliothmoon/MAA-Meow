@@ -1,8 +1,6 @@
 package com.aliothmoon.maameow.data.resource
 
-import com.aliothmoon.maameow.data.config.MaaPathConfig
-import io.mockk.every
-import io.mockk.mockk
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -22,10 +20,7 @@ class ResourceDataManagerAmiyaTest {
     private fun managerWith(battleData: String): ResourceDataManager {
         val resourceDir = tempFolder.newFolder("resource")
         File(resourceDir, "battle_data.json").writeText(battleData)
-        val pathConfig = mockk<MaaPathConfig> {
-            every { this@mockk.resourceDir } returns resourceDir.absolutePath
-        }
-        return ResourceDataManager(pathConfig).also { runBlocking { it.load() } }
+        return ResourceDataManager(dirBackedFileSystem(resourceDir)).also { runBlocking { it.load() } }
     }
 
     private val battleData = """

@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.domain.enums.InfrastRoomType
 import com.aliothmoon.maameow.domain.enums.UiUsageConstants
 import com.aliothmoon.maameow.maa.task.MaaTaskParams
 import com.aliothmoon.maameow.maa.task.MaaTaskType
+import com.aliothmoon.maameow.domain.service.MaaVfs
 import com.aliothmoon.maameow.utils.JsonUtils
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -15,7 +16,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import timber.log.Timber
-import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -269,8 +269,8 @@ data class InfrastConfig(
             put("use_abyssal_hunter", useAbyssalHunter)
             put("mode", mode.value)
             if (mode == InfrastMode.Custom) {
-                put("filename", ctx.relocatePath(customInfrastFile))
-                put("plan_index", resolveCustomPlanIndex(customInfrastFile))
+                put("filename", ctx.vfs.canonicalize(customInfrastFile))
+                put("plan_index", resolveCustomPlanIndex(customInfrastFile, ctx.vfs))
             }
         }
 
@@ -316,13 +316,13 @@ data class InfrastConfig(
      * - customInfrastPlanSelect >= 0: 直接使用指定索引
      * - customInfrastPlanSelect == -1: 时间轮换，匹配当前时间所在的 period
      */
-    private fun resolveCustomPlanIndex(file: String): Int {
+    private fun resolveCustomPlanIndex(file: String, vfs: MaaVfs): Int {
         if (customInfrastPlanSelect >= 0) return customInfrastPlanSelect
 
         // customPlanPeriods 由 UI 面板解析后填充, 但它是 @Transient 不持久化。
         // 定时冷启动等未经过配置面板的场景下它为空, 此时直接读文件兜底,
         // 否则时间轮换会恒定回退到班次 0。
-        val effectivePeriods = customPlanPeriods.ifEmpty { loadPeriodsFromFile(file) }
+        val effectivePeriods = customPlanPeriods.ifEmpty { loadPeriodsFromFile(file, vfs) }
         if (effectivePeriods.isEmpty()) return 0
 
         val now = LocalTime.now()
@@ -355,11 +355,12 @@ data class InfrastConfig(
      * 对齐上游 WPF InfrastTask.OnDeserialized: 计划时间段始终以文件为准, 用时即时解析。
      * 文件缺失或解析失败时返回空, 由调用方回退到班次 0。
      */
-    private fun loadPeriodsFromFile(file: String): List<List<List<String>>> {
+    private fun loadPeriodsFromFile(file: String, vfs: MaaVfs): List<List<List<String>>> {
         if (file.isBlank()) return emptyList()
         return runCatching {
+            val content = vfs.readUtf8(file) ?: return emptyList()
             JsonUtils.common
-                .decodeFromString<CustomInfrastConfig>(File(file).readText())
+                .decodeFromString<CustomInfrastConfig>(content)
                 .plans.map { it.period }
         }.getOrElse {
             Timber.w(it, "读取自定义基建时间段失败: %s", file)

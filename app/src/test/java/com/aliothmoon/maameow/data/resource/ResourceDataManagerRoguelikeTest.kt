@@ -1,8 +1,6 @@
 package com.aliothmoon.maameow.data.resource
 
-import com.aliothmoon.maameow.data.config.MaaPathConfig
-import io.mockk.every
-import io.mockk.mockk
+
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -43,10 +41,7 @@ class ResourceDataManagerRoguelikeTest {
                 """.trimIndent()
             )
         }
-        val pathConfig = mockk<MaaPathConfig> {
-            every { this@mockk.resourceDir } returns resourceDir.absolutePath
-        }
-        return ResourceDataManager(pathConfig)
+        return ResourceDataManager(dirBackedFileSystem(resourceDir))
     }
 
     @Test

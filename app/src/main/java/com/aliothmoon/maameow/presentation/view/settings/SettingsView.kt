@@ -127,13 +127,10 @@ import com.aliothmoon.maameow.constant.OFFICIAL_SHIZUKU_PACKAGE
 import com.aliothmoon.maameow.constant.Routes
 import com.aliothmoon.maameow.data.model.update.UpdateChannel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
-import com.aliothmoon.maameow.domain.models.CoreDataLocation
 import com.aliothmoon.maameow.domain.models.AutoDownloadPolicy
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.domain.service.AchievementReporter
-import com.aliothmoon.maameow.domain.service.ResourceInitService
-import com.aliothmoon.maameow.domain.state.ResourceInitState
 import com.aliothmoon.maameow.manager.ShizukuInstallHelper
 import com.aliothmoon.maameow.presentation.StaySober
 import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
@@ -143,8 +140,6 @@ import com.aliothmoon.maameow.presentation.components.LocalSettingRowBleed
 import com.aliothmoon.maameow.presentation.components.LogExportController
 import com.aliothmoon.maameow.presentation.components.SettingInfoText
 import com.aliothmoon.maameow.presentation.components.SettingInfoToggle
-import com.aliothmoon.maameow.presentation.components.ReInitializeConfirmDialog
-import com.aliothmoon.maameow.presentation.components.ResourceInitDialog
 import com.aliothmoon.maameow.presentation.components.SettingRow
 import com.aliothmoon.maameow.presentation.components.TopAppBar
 import com.aliothmoon.maameow.presentation.components.horizontalBleed
@@ -192,19 +187,14 @@ fun SettingsView(
     onViewOnboarding: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
     achievementViewModel: AchievementViewModel = koinViewModel(),
-    resourceInitService: ResourceInitService = koinInject(),
     achievementReporter: AchievementReporter = koinInject(),
 ) {
-    val resourceInitState by resourceInitService.state.collectAsStateWithLifecycle()
     val showChangelog by viewModel.showChangelog.collectAsStateWithLifecycle()
     val currentChangelog by viewModel.currentChangelog.collectAsStateWithLifecycle()
     val debugMode by viewModel.debugMode.collectAsStateWithLifecycle()
     val autoCheckUpdate by viewModel.autoCheckUpdate.collectAsStateWithLifecycle()
     val autoDownloadPolicy by viewModel.autoDownloadPolicy.collectAsStateWithLifecycle()
     val startupBackend by viewModel.startupBackend.collectAsStateWithLifecycle()
-    val coreDataLocation by viewModel.coreDataLocation.collectAsStateWithLifecycle()
-    val pendingCoreDataLocation by viewModel.pendingCoreDataLocation.collectAsStateWithLifecycle()
-    val showClearCoreDataDialog by viewModel.showClearCoreDataDialog.collectAsStateWithLifecycle()
     val skipShizukuCheck by viewModel.skipShizukuCheck.collectAsStateWithLifecycle()
     val shizukuShortcutEnabled by viewModel.shizukuShortcutEnabled.collectAsStateWithLifecycle()
     val shizukuLaunchPackage by viewModel.shizukuLaunchPackage.collectAsStateWithLifecycle()
@@ -330,34 +320,6 @@ fun SettingsView(
         sheetVisible = showExportSheet,
         onSheetDismiss = { showExportSheet = false },
     )
-    pendingCoreDataLocation?.let { target ->
-        AdaptiveTaskPromptDialog(
-            visible = true,
-            title = stringResource(R.string.dialog_core_data_location_switch_title),
-            message = stringResource(
-                R.string.dialog_core_data_location_switch_message,
-                stringResource(target.labelRes())
-            ),
-            icon = Icons.Rounded.Build,
-            confirmText = stringResource(R.string.dialog_core_data_location_switch_confirm),
-            dismissText = stringResource(R.string.common_cancel),
-            onConfirm = { viewModel.confirmCoreDataLocationChange() },
-            onDismissRequest = { viewModel.dismissCoreDataLocationChange() }
-        )
-    }
-    if (showClearCoreDataDialog) {
-        AdaptiveTaskPromptDialog(
-            visible = true,
-            title = stringResource(R.string.settings_core_data_clear_title),
-            message = stringResource(R.string.dialog_core_data_clear_message),
-            icon = Icons.Rounded.Warning,
-            confirmText = stringResource(R.string.common_delete),
-            dismissText = stringResource(R.string.common_cancel),
-            confirmColor = MaterialTheme.colorScheme.error,
-            onConfirm = { viewModel.confirmClearCoreData() },
-            onDismissRequest = { viewModel.dismissClearCoreData() }
-        )
-    }
     if (showRestartDialog) {
         AdaptiveTaskPromptDialog(
             visible = true,
@@ -381,12 +343,19 @@ fun SettingsView(
     }
 
     if (showReInitConfirm) {
-        ReInitializeConfirmDialog(
+        AdaptiveTaskPromptDialog(
+            visible = true,
+            title = stringResource(R.string.resource_init_reinitialize_title),
+            message = stringResource(R.string.resource_init_reinitialize_message),
             onConfirm = {
                 showReInitConfirm = false
                 viewModel.reInitializeResources()
             },
-            onDismiss = { showReInitConfirm = false }
+            onDismissRequest = { showReInitConfirm = false },
+            confirmText = stringResource(R.string.resource_init_reinitialize_confirm),
+            dismissText = stringResource(R.string.common_cancel),
+            icon = Icons.Rounded.RestartAlt,
+            confirmColor = MaterialTheme.colorScheme.error,
         )
     }
 
@@ -419,13 +388,6 @@ fun SettingsView(
             confirmText = stringResource(R.string.common_confirm),
             dismissText = stringResource(R.string.common_cancel),
             icon = Icons.Rounded.Build
-        )
-    }
-
-    if (resourceInitState is ResourceInitState.Extracting) {
-        ResourceInitDialog(
-            state = resourceInitState,
-            onRetry = {}
         )
     }
 
@@ -738,29 +700,6 @@ fun SettingsView(
                                     icon = Icons.AutoMirrored.Rounded.FactCheck,
                                     onCheckedChange = { viewModel.setSkipShizukuCheck(it) }
                                 )
-                            }
-                        }
-                        SettingsSegment {
-                            SettingSearchTarget(R.string.settings_core_data_location_title) {
-                                SettingChoiceItem(
-                                    title = stringResource(R.string.settings_core_data_location_title),
-                                    icon = Icons.Rounded.FolderOpen,
-                                    entries = CoreDataLocation.entries,
-                                    selected = coreDataLocation,
-                                    label = { stringResource(it.labelRes()) },
-                                    onSelected = { viewModel.requestCoreDataLocationChange(it) },
-                                )
-                            }
-                        }
-                        SettingsSegment {
-                            SettingSearchTarget(R.string.settings_core_data_clear_title) {
-                                SettingClickItem(
-                                    title = stringResource(R.string.settings_core_data_clear_title),
-                                    icon = Icons.Rounded.DeleteSweep,
-                                    trailing = RowTrailing.NONE,
-                                ) {
-                                    viewModel.requestClearCoreData()
-                                }
                             }
                         }
                     }
@@ -1509,9 +1448,4 @@ private fun AppSettingsManager.AppLanguage.label(): String = stringResource(
     }
 )
 
-@StringRes
-private fun CoreDataLocation.labelRes(): Int = when (this) {
-    CoreDataLocation.APP_DIR -> R.string.settings_core_data_location_app_dir
-    CoreDataLocation.LOCAL_TMP -> R.string.settings_core_data_location_local_tmp
-}
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.nio.ByteBuffer
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import java.nio.ByteOrder
 import java.security.MessageDigest
 
@@ -189,7 +190,7 @@ internal class IncidentReporter(
     )
 
     private fun latestSessionLog(store: EvidenceStore): EvidenceFile? =
-        store.list(SESSION_LOG_DIR, core = false).orEmpty()
+        store.list(SESSION_LOG_DIR).orEmpty()
             .filter { it.startsWith(SESSION_LOG_PREFIX) }
             // 文件名里是 yyyyMMdd_HHmmss，字典序即时间序
             .maxOrNull()
@@ -221,9 +222,9 @@ internal class IncidentReporter(
         /** 不分轮次，只取最近一段 */
         val BOOT_LOGS = listOf(
             EvidenceFile("service_bind_debug.log", kind = "boot", core = false),
-            EvidenceFile("shizuku_launch_debug.log", kind = "boot", core = true),
-            EvidenceFile("root_launch_debug.log", kind = "boot", core = true),
-        )
+        ) + RemoteRuntimePaths.RUNTIME_LOG_NAMES.map {
+            EvidenceFile(it, kind = "boot", core = true)
+        }
         const val BOOT_LOG_TAIL_BYTES = 8L * 1024
         const val RESOURCE_INIT_LOG_SOURCE = "resource_init_diag.txt"
         const val MAX_INLINE_DIAG_BYTES = 128 * 1024
@@ -244,11 +245,7 @@ internal class IncidentReporter(
         /** Core 的崩溃现场与启动诊断日志体积小却最要紧，排在前面免得被大日志挤掉 */
         fun runFiles(session: EvidenceFile?): List<EvidenceFile> = listOf(
             EvidenceFile("crash.log", kind = "maacore", core = true),
-            EvidenceFile("service_bind_debug.log", kind = "boot", core = false),
-            EvidenceFile("service_boot_debug.log", kind = "boot", core = true),
-            EvidenceFile("shizuku_launch_debug.log", kind = "boot", core = true),
-            EvidenceFile("root_launch_debug.log", kind = "boot", core = true),
-        ) + taskFiles(session)
+        ) + BOOT_LOGS + taskFiles(session)
     }
 }
 

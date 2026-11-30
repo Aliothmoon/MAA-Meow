@@ -34,7 +34,6 @@
     <string name="search_keywords_theme">theme dark night black monet color colour</string>
     <string name="search_keywords_font_size">font text size scale zoom</string>
     <string name="search_keywords_backend">elevation shizuku root permission backend</string>
-    <string name="search_keywords_data_location">data directory folder storage path location</string>
     <string name="search_keywords_resolution">resolution virtual display 1080 720 quality</string>
     <string name="search_keywords_pip">picture in picture pip floating window</string>
     <string name="search_keywords_wake_unlock">lock screen unlock wake password pin gesture schedule</string>
@@ -46,7 +45,7 @@
     <string name="search_keywords_auto_download_update">Wi-Fi wifi cellular mobile data metered network</string>
     <string name="settings_section_update">Updates</string>
     <string name="settings_reinit_resource_title">Reinitialize Resources</string>
-    <string name="settings_reinit_resource_desc">Re-extract from the bundled resource pack</string>
+    <string name="settings_reinit_resource_desc">Clear downloaded resource updates to restore bundled resources</string>
     <string name="settings_auto_check_update_title">Check for updates on startup</string>
     <string name="settings_auto_check_update_desc">Automatically check for app and resource updates at launch</string>
     <string name="settings_auto_download_update_title">Auto-download updates</string>
@@ -79,21 +78,8 @@
     <string name="settings_section_task">Task Settings</string>
     <string name="settings_startup_backend_title">Startup Mode</string>
     <string name="settings_startup_backend_desc">Choose how the app obtains system permissions</string>
-    <string name="settings_core_data_location_title">MAA resource directory</string>
-    <string name="settings_core_data_location_app_dir">App directory</string>
-    <string name="settings_core_data_location_local_tmp">Separate directory</string>
-    <string name="dialog_core_data_location_switch_title">Switch MAA resource directory</string>
-    <string name="dialog_core_data_location_switch_message">Switching to "%1$s" requires an app restart. Continue?</string>
-    <string name="dialog_core_data_location_switch_confirm">Switch and restart</string>
-    <string name="settings_core_data_clear_title">Clear separate directory</string>
-    <string name="dialog_core_data_clear_message">All resources and logs in the separate directory will be deleted and re-extracted on the next connection. Continue?</string>
-    <string name="settings_core_data_clear_done">Separate directory cleared</string>
-    <string name="settings_core_data_clear_failed">Clear failed. Make sure the Shizuku / Root service is connected</string>
-    <string name="settings_core_data_clear_busy">A task is running. Stop it before clearing</string>
     <string name="settings_reinit_resource_busy">A task is running. Stop it before re-initializing</string>
-    <string name="dialog_core_dir_inaccessible_title">Resource directory inaccessible</string>
-    <string name="dialog_core_dir_inaccessible_message">This system restricts access to the app directory. Switch to the separate directory and restart to continue.</string>
-    <string name="dialog_core_dir_local_tmp_inaccessible_message">The separate directory is not writable, most likely because the Root backend created it as root. Starting once with the Root backend repairs it automatically, or switch back to the app directory and restart.</string>
+    <string name="settings_reinit_resource_done">Hot-update resources cleared; restored to bundled version</string>
     <!-- settings: monet theme color (system Material You toggle, Android 12+) -->
     <string name="settings_monet_color_title">Monet Theme Color</string>
     <string name="settings_monet_color_desc">Generate colors from your wallpaper; off uses the built-in blue theme.</string>
@@ -1820,18 +1806,9 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="common_enumeration_separator">, </string>
 
     <!-- i18n: resource init -->
-    <string name="resource_init_in_progress_title">Initializing resources</string>
-    <string name="resource_init_in_progress_message">First launch needs to extract resource files. Please wait…</string>
-    <string name="resource_init_failed_title">Initialization failed</string>
-    <string name="resource_init_failed_message">Resource initialization failed: %1$s\n\nCheck available storage space and try again.</string>
-    <string name="resource_init_retry">Retry</string>
     <string name="resource_init_reinitialize_title">Reinitialize resources</string>
-    <string name="resource_init_reinitialize_message">Reinitialize resources now?\n\nThis deletes existing resources and extracts them again from the bundled package. If you previously updated resources, those updates will be overwritten.</string>
-    <string name="resource_init_reinitialize_confirm">Reinitialize</string>
-    <string name="resource_init_preparing">Preparing…</string>
-    <string name="resource_init_error_copy_failed">Copy failed</string>
-    <string name="resource_init_error_unknown">Unknown error</string>
-    <string name="resource_extract_failed">File %1$s still failed after %2$d attempts</string>
+    <string name="resource_init_reinitialize_message">Reset resources now?\n\nThis clears downloaded resource update packages and restores the bundled baseline resources.</string>
+    <string name="resource_init_reinitialize_confirm">Reset</string>
 
     <!-- i18n: notifications -->
     <string name="notification_settings_title">Notifications</string>

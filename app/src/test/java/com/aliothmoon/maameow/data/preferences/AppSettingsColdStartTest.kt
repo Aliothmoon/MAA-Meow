@@ -7,7 +7,6 @@ import androidx.datastore.preferences.core.edit
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager.Companion.dataStore
 import com.aliothmoon.maameow.data.repository.FakePreferencesDataStore
 import com.aliothmoon.maameow.domain.models.AppSettingsSchema
-import com.aliothmoon.maameow.domain.models.CoreDataLocation
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
 import io.mockk.every
@@ -49,7 +48,6 @@ class AppSettingsColdStartTest {
             it[AppSettingsSchema.wakeUnlockType] = "pin"
             it[AppSettingsSchema.wakeCredential] = "1234"
             it[AppSettingsSchema.startupBackend] = "ROOT"
-            it[AppSettingsSchema.coreDataLocation] = "LOCAL_TMP"
             it[AppSettingsSchema.runMode] = "FOREGROUND"
             it[AppSettingsSchema.language] = "EN"
             it[AppSettingsSchema.themeMode] = "DARK"
@@ -73,7 +71,6 @@ class AppSettingsColdStartTest {
         assertEquals("pin", settings.wakeUnlockType.value)
         assertEquals("1234", settings.wakeCredential.value)
         assertEquals(RemoteBackend.ROOT, settings.startupBackend.value)
-        assertEquals(CoreDataLocation.LOCAL_TMP, settings.coreDataLocation.value)
         assertEquals(RunMode.FOREGROUND, settings.runMode.value)
         assertEquals(AppSettingsManager.AppLanguage.EN, settings.language.value)
         assertEquals(AppSettingsManager.ThemeMode.DARK, settings.themeMode.value)

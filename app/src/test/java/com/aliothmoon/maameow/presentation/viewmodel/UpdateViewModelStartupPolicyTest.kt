@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.presentation.viewmodel
 import android.content.Context
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.model.update.UpdateChannel
 import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
 import com.aliothmoon.maameow.data.model.update.UpdateInfo
@@ -81,7 +82,10 @@ class UpdateViewModelStartupPolicyTest {
     private fun createViewModel(isUnmetered: Boolean): UpdateViewModel {
         val context = mockk<Context>(relaxed = true)
         val pathConfig = mockk<MaaPathConfig> {
-            every { resourceDir } returns File(System.getProperty("java.io.tmpdir"), "maameow-test-nonexistent").path
+            every { overlayPackFile } returns File(System.getProperty("java.io.tmpdir"), "maameow-test-maa_overlay.pak")
+        }
+        val fileSystem = mockk<MaaFileSystem> {
+            every { version() } returns "2026-01-01"
         }
         val cdkStatus = mockk<MirrorChyanCdkStatus> {
             every { state } returns MutableStateFlow(MirrorChyanCdkStatus.State.Unknown)
@@ -91,7 +95,7 @@ class UpdateViewModelStartupPolicyTest {
             networkCheckedCount++
             isUnmetered
         }
-        return UpdateViewModel(context, updateService, settings, pathConfig, cdkStatus, checker, ioDispatcher = dispatcher)
+        return UpdateViewModel(context, updateService, settings, pathConfig, fileSystem, cdkStatus, checker, ioDispatcher = dispatcher)
     }
 
     @Test

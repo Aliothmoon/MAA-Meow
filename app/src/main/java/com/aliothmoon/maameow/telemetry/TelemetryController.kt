@@ -12,6 +12,7 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
 import com.aliothmoon.maameow.data.resource.MaaCoreVersion
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
@@ -68,6 +69,7 @@ class TelemetryController(
     private val settings: AppSettingsManager,
     private val notificationSettings: NotificationSettingsManager,
     private val pathConfig: MaaPathConfig,
+    private val fileSystem: MaaFileSystem,
     private val taskChainState: TaskChainState,
     private val screenPower: ScreenPowerController,
     private val yituliuTokens: YituliuTokenRepository,
@@ -109,11 +111,7 @@ class TelemetryController(
     )
 
     private val evidenceStore: EvidenceStore by lazy {
-        RoutingEvidenceStore(
-            local = LocalEvidenceStore(File(pathConfig.debugDir), File(pathConfig.coreDebugDir)),
-            remote = RemoteEvidenceStore { RemoteServiceManager.getInstanceOrNull() },
-            coreSeparated = pathConfig.isCoreSeparated,
-        )
+        LocalEvidenceStore(File(pathConfig.debugDir))
     }
 
     private val forensics by lazy { ServiceDeathForensics(ServiceDeathForensics.PrefsStore(context)) }
@@ -513,7 +511,7 @@ class TelemetryController(
     }
 
     private fun refreshRunTags() {
-        TelemetryRunTags.collect(context, settings, taskChainState, pathConfig, screenPower.poweredOff)
+        TelemetryRunTags.collect(context, settings, taskChainState, pathConfig, fileSystem, screenPower.poweredOff)
             .forEach { (key, value) -> setEnvTag(key, value) }
     }
 
