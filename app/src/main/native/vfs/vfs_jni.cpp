@@ -92,9 +92,7 @@ jboolean nativeInit(JNIEnv *env, jclass,
                     jint baseApkFd,
                     jlong basePackOffset,
                     jlong basePackSize,
-                    jstring jOverlayPackPath,
-                    jstring jDebugDir,
-                    jstring jCacheDir) {
+                    jstring jOverlayPackPath) {
     if (baseApkFd < 0 || basePackOffset < 0 || basePackSize <= 0) {
         return JNI_FALSE;
     }
@@ -102,9 +100,7 @@ jboolean nativeInit(JNIEnv *env, jclass,
             static_cast<int>(baseApkFd),
             static_cast<uint64_t>(basePackOffset),
             static_cast<uint64_t>(basePackSize),
-            FromJString(env, jOverlayPackPath),
-            FromJString(env, jDebugDir),
-            FromJString(env, jCacheDir));
+            FromJString(env, jOverlayPackPath));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -232,7 +228,7 @@ jbyteArray nativePackWhiteouts(JNIEnv *env, jclass, jlong handle) {
 }
 
 static JNINativeMethod gVfsMethods[] = {
-        {"nativeInit",      "(IJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", reinterpret_cast<void *>(nativeInit)},
+        {"nativeInit",      "(IJJLjava/lang/String;)Z", reinterpret_cast<void *>(nativeInit)},
         {"packOpenFd",      "(IJJ)J",                                                       reinterpret_cast<void *>(nativePackOpenFd)},
         {"packOpenFile",    "([B)J",                                                        reinterpret_cast<void *>(nativePackOpenFile)},
         {"packClose",       "(J)V",                                                         reinterpret_cast<void *>(nativePackClose)},

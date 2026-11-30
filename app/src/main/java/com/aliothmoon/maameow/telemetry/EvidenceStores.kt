@@ -8,11 +8,15 @@ internal class LocalEvidenceStore(
     private val debugDir: File,
 ) : EvidenceStore {
 
+    // release 版 MaaCore 把 crash.log 写在 UserDir 根，即 debug/ 的上一级
+    private fun resolve(file: EvidenceFile): File =
+        if (file.path == MAACORE_CRASH_LOG) File(debugDir.parentFile, file.path) else File(debugDir, file.path)
+
     override fun length(file: EvidenceFile): Long? =
-        File(debugDir, file.path).takeIf { it.isFile && it.canRead() }?.length()
+        resolve(file).takeIf { it.isFile && it.canRead() }?.length()
 
     override fun read(file: EvidenceFile, from: Long, length: Int): ByteArray =
-        RandomAccessFile(File(debugDir, file.path), "r").use { raf ->
+        RandomAccessFile(resolve(file), "r").use { raf ->
             raf.seek(from)
             readUpTo(length, raf::read)
         }
@@ -21,6 +25,10 @@ internal class LocalEvidenceStore(
         val directory = File(debugDir, dir)
         if (!directory.exists()) return emptyList()
         return directory.listFiles()?.filter { it.isFile }?.map { it.name }
+    }
+
+    companion object {
+        const val MAACORE_CRASH_LOG = "crash.log"
     }
 }
 

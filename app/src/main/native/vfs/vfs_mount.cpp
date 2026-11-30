@@ -7,21 +7,6 @@ namespace maavfs {
 
 namespace {
 
-std::string StripTrailingSlash(std::string s) {
-    while (s.size() > 1 && s.back() == '/') s.pop_back();
-    return s;
-}
-
-std::string JoinReal(const std::string &base, std::string_view rel) {
-    if (rel.empty()) return base;
-    std::string out;
-    out.reserve(base.size() + 1 + rel.size());
-    out.append(base);
-    if (!base.empty() && base.back() != '/') out.push_back('/');
-    out.append(rel);
-    return out;
-}
-
 // 已规整（无 "//"、"."、".."、尾部 "/"）的路径直接切片，免分配
 bool IsCleanCanonicalVfsPath(std::string_view sv) {
     if (sv.size() < kVfsRoot.size()) return false;
@@ -58,10 +43,7 @@ bool MatchPrefix(std::string_view norm, std::string_view mount, std::string_view
 
 } // namespace
 
-void VfsMountTable::Configure(std::string debug_dir, std::string cache_dir,
-                              const PackOverlay *overlay) {
-    debug_dir_ = StripTrailingSlash(std::move(debug_dir));
-    cache_dir_ = StripTrailingSlash(std::move(cache_dir));
+void VfsMountTable::Configure(const PackOverlay *overlay) {
     overlay_ = overlay;
 }
 
@@ -127,7 +109,7 @@ VfsRoute VfsMountTable::Resolve(const char *path) const {
     // 1. 合成父级虚拟目录
     if (norm == "/maa_vfs") {
         route.kind = RouteKind::VIRTUAL_DIR;
-        route.virtual_children = {"base", "global", "work"};
+        route.virtual_children = {"base", "global"};
         return route;
     }
     if (norm == "/maa_vfs/base") {
@@ -135,17 +117,12 @@ VfsRoute VfsMountTable::Resolve(const char *path) const {
         route.virtual_children = {"resource"};
         return route;
     }
-    if (norm == "/maa_vfs/work") {
-        route.kind = RouteKind::VIRTUAL_DIR;
-        route.virtual_children = {"cache", "debug"};
-        return route;
-    }
     if (norm == "/maa_vfs/global") {
         route.kind = RouteKind::VIRTUAL_DIR;
         return route;
     }
 
-    // 2. /maa_vfs/base/resource -> PACK_OVERLAY（热路径，零锁且不拷贝 debug_dir_/cache_dir_）
+    // 2. /maa_vfs/base/resource -> PACK_OVERLAY（热路径）
     std::string_view rel_sv;
     if (MatchPrefix(norm, "/maa_vfs/base/resource", rel_sv)) {
         route.kind = RouteKind::PACK_OVERLAY;
@@ -180,22 +157,6 @@ VfsRoute VfsMountTable::Resolve(const char *path) const {
             return route;
         }
         route.kind = RouteKind::NOT_FOUND;
-        return route;
-    }
-
-    // 4. /maa_vfs/work/debug -> BIND_RW（仅命中时拼接真实路径）
-    if (MatchPrefix(norm, "/maa_vfs/work/debug", rel_sv)) {
-        route.kind = RouteKind::BIND_RW;
-        route.rel_path.assign(rel_sv);
-        route.real_path = JoinReal(debug_dir_, rel_sv);
-        return route;
-    }
-
-    // 5. /maa_vfs/work/cache -> BIND_RW
-    if (MatchPrefix(norm, "/maa_vfs/work/cache", rel_sv)) {
-        route.kind = RouteKind::BIND_RW;
-        route.rel_path.assign(rel_sv);
-        route.real_path = JoinReal(cache_dir_, rel_sv);
         return route;
     }
 

@@ -17,8 +17,8 @@ import java.io.File
 /**
  * 三层分治存储布局：
  * - Layer 0：base.apk!assets/maa_base.pak（零解压只读基线）
- * - Layer 1：内部 ext4 /data/user/<uId>/<pkg>/files/maa/{ro,sync,cache}
- * - Layer 2：外置 /sdcard/Android/data/<pkg>/files/Maa（用户数据与可导出日志，进程内固定解析一次）
+ * - Layer 1：内部 ext4 /data/user/<uId>/<pkg>/files/maa/{ro,sync}
+ * - Layer 2：外置 /sdcard/Android/data/<pkg>/files/Maa（MaaCore 的 UserDir，用户数据与可导出日志，进程内固定解析一次）
  */
 class MaaPathConfig(
     private val context: Context,
@@ -44,11 +44,6 @@ class MaaPathConfig(
     val syncResourceDir: File
         get() = File(syncRootDir, RESOURCE)
 
-    /** MaaCore 内部缓存目录（挂载到 /maa_vfs/work/cache） */
-    val coreCacheDir: File by lazy {
-        File(internalMaaDir, "cache").apply { mkdirs() }
-    }
-
     /** 日志导出等临时压缩包缓存目录 */
     val exportCacheDir: File by lazy {
         File(context.cacheDir, "exports").apply { mkdirs() }
@@ -70,7 +65,7 @@ class MaaPathConfig(
         File("/storage/emulated/0/Android/data/${context.packageName}/files")
     }
 
-    /** 调试日志目录（挂载到 /maa_vfs/work/debug） */
+    /** 调试日志目录，即 MaaCore 的 UserDir/debug */
     val debugDir: String by lazy {
         File(rootDir, DEBUG).absolutePath
     }
@@ -133,7 +128,6 @@ class MaaPathConfig(
     fun ensureDirectories(): Boolean = runCatching {
         roDir.mkdirs()
         syncRootDir.mkdirs()
-        coreCacheDir.mkdirs()
         val root = File(rootDir)
         root.mkdirs()
         File(debugDir).mkdirs()

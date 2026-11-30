@@ -12,11 +12,11 @@ class PackOverlay;
 inline constexpr std::string_view kVfsRoot = "/maa_vfs";
 inline constexpr std::string_view kVfsPrefix = "/maa_vfs/";
 
+// /maa_vfs 整体只读，只承载资源；MaaCore 的 UserDir 是真实目录，不经过这里
 enum class RouteKind {
     PASSTHROUGH = 0, // 非 /maa_vfs 路径，直通原生 libc
-    VIRTUAL_DIR,     // 合成目录节点（/maa_vfs, /maa_vfs/base, /maa_vfs/work 等）
-    PACK_OVERLAY,     // 只读 .pak Overlay（base 与 global/<c> 子树投影）
-    BIND_RW,         // 可写路径前缀替换（work/debug 与 work/cache）
+    VIRTUAL_DIR,     // 合成目录节点（/maa_vfs、/maa_vfs/base 等）
+    PACK_OVERLAY,    // .pak Overlay（base 与 global/<c> 子树投影）
     NOT_FOUND,       // /maa_vfs 下未挂载的无效路径
 };
 
@@ -24,15 +24,13 @@ struct VfsRoute {
     RouteKind kind = RouteKind::PASSTHROUGH;
     std::string norm_vfs_path; // 规整后的 /maa_vfs/... 路径
     std::string rel_path;      // 相对挂载点的路径（"" 表示挂载点根目录本身）
-    std::string real_path;     // BIND_RW 改写后的真实物理路径
     std::vector<std::string> virtual_children;
 };
 
 // InitVfs 初始化后只读不可变，Resolve 全路径零锁
 class VfsMountTable {
 public:
-    void Configure(std::string debug_dir, std::string cache_dir,
-                   const PackOverlay *overlay = nullptr);
+    void Configure(const PackOverlay *overlay);
 
     static bool IsVfsPath(const char *path);
     static bool NormalizeVfsPath(std::string_view raw, std::string &out);
@@ -40,8 +38,6 @@ public:
     VfsRoute Resolve(const char *path) const;
 
 private:
-    std::string debug_dir_; // 外置 Maa/debug
-    std::string cache_dir_; // 内部 ext4 files/maa/cache
     const PackOverlay *overlay_ = nullptr;
 };
 

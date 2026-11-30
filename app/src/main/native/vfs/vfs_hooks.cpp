@@ -391,9 +391,6 @@ int HandleStatRoute(const VfsRoute &route, struct stat *st, bool follow_links) {
             errno = ENOENT;
             return -1;
         }
-        case RouteKind::BIND_RW:
-            return follow_links ? stat(route.real_path.c_str(), st)
-                                : lstat(route.real_path.c_str(), st);
         case RouteKind::NOT_FOUND:
         case RouteKind::PASSTHROUGH:
             errno = ENOENT;
@@ -443,8 +440,6 @@ int HandleAccessRoute(const VfsRoute &route, int mode) {
             errno = ENOENT;
             return -1;
         }
-        case RouteKind::BIND_RW:
-            return access(route.real_path.c_str(), mode);
         default:
             errno = ENOENT;
             return -1;
@@ -473,9 +468,6 @@ char *HookRealpath(const char *path, char *resolved) {
         return BYTEHOOK_CALL_PREV(HookRealpath, path, resolved);
     }
     VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return realpath(route.real_path.c_str(), resolved);
-    }
     struct stat st{};
     if (HandleStatRoute(route, &st, true) != 0) {
         return nullptr;
@@ -499,9 +491,6 @@ ssize_t HookReadlink(const char *path, char *buf, size_t bufsiz) {
         return BYTEHOOK_CALL_PREV(HookReadlink, path, buf, bufsiz);
     }
     VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return readlink(route.real_path.c_str(), buf, bufsiz);
-    }
     struct stat st{};
     if (HandleStatRoute(route, &st, false) != 0) {
         return -1;
@@ -532,9 +521,6 @@ DIR *HookOpendir(const char *path) {
         return BYTEHOOK_CALL_PREV(HookOpendir, path);
     }
     VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return opendir(route.real_path.c_str());
-    }
     auto vd = std::make_unique<VfsDir>();
     if (CollectRouteDirEntries(route, vd->items)) {
         return RegisterVfsDir(std::move(vd));
@@ -597,8 +583,6 @@ FILE *HookFopen(const char *path, const char *mode) {
             }
             return OpenPackEntryAsStream(res);
         }
-        case RouteKind::BIND_RW:
-            return fopen(route.real_path.c_str(), mode);
         case RouteKind::VIRTUAL_DIR:
             errno = IsWriteFopenMode(mode) ? EROFS : EISDIR;
             return nullptr;
@@ -608,7 +592,7 @@ FILE *HookFopen(const char *path, const char *mode) {
     }
 }
 
-int HandleOpenRoute(const VfsRoute &route, int flags, mode_t mode) {
+int HandleOpenRoute(const VfsRoute &route, int flags) {
     switch (route.kind) {
         case RouteKind::VIRTUAL_DIR: {
             if (IsWriteOpenFlags(flags)) {
@@ -639,8 +623,6 @@ int HandleOpenRoute(const VfsRoute &route, int flags, mode_t mode) {
             }
             return OpenPackEntryAsFd(res, flags);
         }
-        case RouteKind::BIND_RW:
-            return open(route.real_path.c_str(), flags, mode);
         default:
             errno = ENOENT;
             return -1;
@@ -662,7 +644,7 @@ int HookOpen(const char *path, int flags, ...) {
                 bytehook_get_prev_func(reinterpret_cast<void *>(&HookOpen)));
         return has_mode ? prev(path, flags, mode) : prev(path, flags);
     }
-    return HandleOpenRoute(g_mounts.Resolve(path), flags, mode);
+    return HandleOpenRoute(g_mounts.Resolve(path), flags);
 }
 
 int HookOpen2(const char *path, int flags) {
@@ -670,7 +652,7 @@ int HookOpen2(const char *path, int flags) {
     if (!VfsMountTable::IsVfsPath(path)) {
         return BYTEHOOK_CALL_PREV(HookOpen2, path, flags);
     }
-    return HandleOpenRoute(g_mounts.Resolve(path), flags, 0);
+    return HandleOpenRoute(g_mounts.Resolve(path), flags);
 }
 
 int HookOpenat(int dirfd, const char *path, int flags, ...) {
@@ -688,7 +670,7 @@ int HookOpenat(int dirfd, const char *path, int flags, ...) {
                 bytehook_get_prev_func(reinterpret_cast<void *>(&HookOpenat)));
         return has_mode ? prev(dirfd, path, flags, mode) : prev(dirfd, path, flags);
     }
-    return HandleOpenRoute(g_mounts.Resolve(path), flags, mode);
+    return HandleOpenRoute(g_mounts.Resolve(path), flags);
 }
 
 int HookOpenat2(int dirfd, const char *path, int flags) {
@@ -696,7 +678,7 @@ int HookOpenat2(int dirfd, const char *path, int flags) {
     if (!VfsMountTable::IsVfsPath(path)) {
         return BYTEHOOK_CALL_PREV(HookOpenat2, dirfd, path, flags);
     }
-    return HandleOpenRoute(g_mounts.Resolve(path), flags, 0);
+    return HandleOpenRoute(g_mounts.Resolve(path), flags);
 }
 
 FILE *HookFdopen(int fd, const char *mode) {
@@ -1012,94 +994,6 @@ int HookFcntl(int fd, int cmd, ...) {
     return res;
 }
 
-int HookMkdir(const char *path, mode_t mode) {
-    BYTEHOOK_STACK_SCOPE();
-    if (!VfsMountTable::IsVfsPath(path)) {
-        return BYTEHOOK_CALL_PREV(HookMkdir, path, mode);
-    }
-    VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return mkdir(route.real_path.c_str(), mode);
-    }
-    if (route.kind == RouteKind::VIRTUAL_DIR) {
-        errno = EEXIST;
-        return -1;
-    }
-    errno = EROFS;
-    return -1;
-}
-
-int HookRename(const char *oldpath, const char *newpath) {
-    BYTEHOOK_STACK_SCOPE();
-    if (!oldpath || !newpath) {
-        errno = EFAULT;
-        return -1;
-    }
-    const bool old_vfs = VfsMountTable::IsVfsPath(oldpath);
-    const bool new_vfs = VfsMountTable::IsVfsPath(newpath);
-    if (!old_vfs && !new_vfs) {
-        return BYTEHOOK_CALL_PREV(HookRename, oldpath, newpath);
-    }
-    std::string real_old = oldpath;
-    std::string real_new = newpath;
-    if (old_vfs) {
-        VfsRoute r = g_mounts.Resolve(oldpath);
-        if (r.kind != RouteKind::BIND_RW) {
-            errno = EROFS;
-            return -1;
-        }
-        real_old = std::move(r.real_path);
-    }
-    if (new_vfs) {
-        VfsRoute r = g_mounts.Resolve(newpath);
-        if (r.kind != RouteKind::BIND_RW) {
-            errno = EROFS;
-            return -1;
-        }
-        real_new = std::move(r.real_path);
-    }
-    return rename(real_old.c_str(), real_new.c_str());
-}
-
-int HookRemove(const char *path) {
-    BYTEHOOK_STACK_SCOPE();
-    if (!VfsMountTable::IsVfsPath(path)) {
-        return BYTEHOOK_CALL_PREV(HookRemove, path);
-    }
-    VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return remove(route.real_path.c_str());
-    }
-    errno = EROFS;
-    return -1;
-}
-
-int HookUnlink(const char *path) {
-    BYTEHOOK_STACK_SCOPE();
-    if (!VfsMountTable::IsVfsPath(path)) {
-        return BYTEHOOK_CALL_PREV(HookUnlink, path);
-    }
-    VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return unlink(route.real_path.c_str());
-    }
-    errno = EROFS;
-    return -1;
-}
-
-int HookUnlinkat(int dirfd, const char *path, int flags) {
-    BYTEHOOK_STACK_SCOPE();
-    if (!VfsMountTable::IsVfsPath(path)) {
-        return BYTEHOOK_CALL_PREV(HookUnlinkat, dirfd, path, flags);
-    }
-    VfsRoute route = g_mounts.Resolve(path);
-    if (route.kind == RouteKind::BIND_RW) {
-        return unlinkat(AT_FDCWD, route.real_path.c_str(), flags);
-    }
-    errno = EROFS;
-    return -1;
-}
-
 std::vector<bytehook_stub_t> g_stubs;
 std::atomic<int> g_hook_init_err{0};
 
@@ -1179,11 +1073,6 @@ bool InstallHooksOnce() {
             {"dup2", reinterpret_cast<void *>(&HookDup2)},
             {"dup3", reinterpret_cast<void *>(&HookDup3)},
             {"fcntl", reinterpret_cast<void *>(&HookFcntl)},
-            {"mkdir", reinterpret_cast<void *>(&HookMkdir)},
-            {"rename", reinterpret_cast<void *>(&HookRename)},
-            {"remove", reinterpret_cast<void *>(&HookRemove)},
-            {"unlink", reinterpret_cast<void *>(&HookUnlink)},
-            {"unlinkat", reinterpret_cast<void *>(&HookUnlinkat)},
     };
 
     g_stubs.reserve(sizeof(specs) / sizeof(specs[0]));
@@ -1217,9 +1106,7 @@ bool InstallHooksOnce() {
 bool InitVfs(int base_apk_fd,
              uint64_t base_pack_offset,
              uint64_t base_pack_size,
-             const std::string &overlay_pack_path,
-             const std::string &debug_dir,
-             const std::string &cache_dir) {
+             const std::string &overlay_pack_path) {
     std::lock_guard lock(g_init_mu);
     auto base = PackArchive::OpenFromFd(base_apk_fd, base_pack_offset, base_pack_size);
     if (!base) {
@@ -1238,7 +1125,7 @@ bool InitVfs(int base_apk_fd,
         }
     }
     g_overlay.SetArchives(std::move(base), std::move(upper));
-    g_mounts.Configure(debug_dir, cache_dir, &g_overlay);
+    g_mounts.Configure(&g_overlay);
     return InstallHooksOnce();
 }
 

@@ -226,7 +226,8 @@ class IncidentReporterTest {
         reporter.onTaskStarted()
         advanceUntilIdle()
         write("asst.log", "boot\nrunning\ndied\n")
-        write("crash.log", "SIGSEGV\n")
+        // release 版 MaaCore 写在 UserDir 根
+        File(debugDir.parentFile, "crash.log").writeText("SIGSEGV\n")
         write("service_bind_debug.log", "bind\nbinder died\n")
         write("interface/shot.png", "image")
         reporter.report(

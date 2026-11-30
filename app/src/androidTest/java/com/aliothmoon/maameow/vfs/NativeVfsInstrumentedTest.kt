@@ -48,8 +48,8 @@ class NativeVfsInstrumentedTest {
         val composition = koin.get<MaaCompositionService>()
 
         val syncRoot = tempFolder.newFolder("sync")
-        val debugDir = tempFolder.newFolder("debug")
-        val cacheDir = tempFolder.newFolder("cache")
+        val userDir = tempFolder.newFolder("user")
+        val debugDir = File(userDir, "debug")
 
         // 模拟 MaaApiService.DiskCache 直接落盘标准 tasks/tasks.json 布局
         val diskCache = MaaApiService.DiskCache(syncRoot)
@@ -59,14 +59,8 @@ class NativeVfsInstrumentedTest {
         composition.whenIdle {
             coreMgr.restartProcess()
             val maa = coreMgr.ensureConnected()
-            val envOk = maa.initCoreEnv(
-                null,
-                debugDir.absolutePath,
-                cacheDir.absolutePath,
-                coreMgr.mainProcessToken,
-                null,
-            )
-            assertTrue("initCoreEnv + AsstSetUserDir(/maa_vfs/work) 应成功", envOk)
+            val envOk = maa.initCoreEnv(null, userDir.absolutePath, coreMgr.mainProcessToken, null)
+            assertTrue("initCoreEnv + AsstSetUserDir 应成功", envOk)
 
             // 按生产分层顺序由真实 libMaaCore.so 执行 AsstLoadResource
             assertTrue(maa.LoadResource(MaaVfsPaths.BASE_ROOT))
@@ -96,21 +90,16 @@ class NativeVfsInstrumentedTest {
             coreMgr.restartProcess()
             val maa2 = coreMgr.ensureConnected()
             assertTrue(
-                maa2.initCoreEnv(
-                    overlayPack.absolutePath,
-                    debugDir.absolutePath,
-                    cacheDir.absolutePath,
-                    coreMgr.mainProcessToken,
-                    null,
-                )
+                maa2.initCoreEnv(overlayPack.absolutePath, userDir.absolutePath, coreMgr.mainProcessToken, null)
             )
             val loadedWithOverlay = maa2.LoadResource(MaaVfsPaths.BASE_ROOT)
             val asstLogTail = File(debugDir, "asst.log").takeIf { it.isFile }?.readText()?.takeLast(1200).orEmpty()
             assertTrue("LoadResource with overlay failed; asst.log tail:\n$asstLogTail", loadedWithOverlay)
 
-            // 验证 /maa_vfs/work/debug BIND_RW 已将 C++ asst.log 真实写入 debugDir
+            // UserDir 是真实目录：日志与头像缓存目录都应直接落在这里
             val asstLog = File(debugDir, "asst.log")
-            assertTrue("libMaaCore.so 应通过 /maa_vfs/work/debug 落盘 asst.log", asstLog.isFile && asstLog.length() > 0L)
+            assertTrue("libMaaCore.so 应把 asst.log 写进 UserDir/debug", asstLog.isFile && asstLog.length() > 0L)
+            assertTrue("LoadResource 应建出 UserDir/cache/avatars", File(userDir, "cache/avatars").isDirectory)
 
             coreMgr.restartProcess()
         }

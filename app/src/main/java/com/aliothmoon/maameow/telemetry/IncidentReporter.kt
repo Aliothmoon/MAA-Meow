@@ -244,7 +244,7 @@ internal class IncidentReporter(
 
         /** Core 的崩溃现场与启动诊断日志体积小却最要紧，排在前面免得被大日志挤掉 */
         fun runFiles(session: EvidenceFile?): List<EvidenceFile> = listOf(
-            EvidenceFile("crash.log", kind = "maacore", core = true),
+            EvidenceFile(LocalEvidenceStore.MAACORE_CRASH_LOG, kind = "maacore", core = true),
         ) + BOOT_LOGS + taskFiles(session)
     }
 }

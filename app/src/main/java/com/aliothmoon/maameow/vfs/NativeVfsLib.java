@@ -36,9 +36,7 @@ public final class NativeVfsLib {
             int baseApkFd,
             long basePackOffset,
             long basePackSize,
-            @Nullable String overlayPackPath,
-            String debugDir,
-            String cacheDir
+            @Nullable String overlayPackPath
     ) {
         if (!loaded) {
             return false;
@@ -49,16 +47,14 @@ public final class NativeVfsLib {
             Log.e(TAG, "ByteHook.init failed: rc=" + bhRc);
             return false;
         }
-        return nativeInit(baseApkFd, basePackOffset, basePackSize, overlayPackPath, debugDir, cacheDir);
+        return nativeInit(baseApkFd, basePackOffset, basePackSize, overlayPackPath);
     }
 
     private static native boolean nativeInit(
             int baseApkFd,
             long basePackOffset,
             long basePackSize,
-            @Nullable String overlayPackPath,
-            String debugDir,
-            String cacheDir
+            @Nullable String overlayPackPath
     );
 
     public static native long packOpenFd(int fd, long offset, long size);

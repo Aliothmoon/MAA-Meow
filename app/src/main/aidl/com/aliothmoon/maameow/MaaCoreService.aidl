@@ -9,8 +9,7 @@ interface MaaCoreService {
 
     boolean initCoreEnv(
         String overlayPackPath,
-        String debugDir,
-        String cacheDir,
+        String userDir,
         IBinder mainProcessToken,
         IBinder remoteServiceBinder
     );

@@ -166,13 +166,12 @@ class MaaResourceLoader(
         val maa = coreProcessManager.ensureConnected()
         val envOk = maa.initCoreEnv(
             fileSystem.overlayPackPath(),
-            pathConfig.debugDir,
-            pathConfig.coreCacheDir.absolutePath,
+            pathConfig.rootDir,
             coreProcessManager.mainProcessToken,
             remoteBinder,
         )
         if (!envOk) {
-            return maa to "Failed to initialize :maacore VFS environment"
+            return maa to "Failed to initialize :maacore environment"
         }
 
         // 下发 LoadResource 即视为污染，中途失败下次也会走重启

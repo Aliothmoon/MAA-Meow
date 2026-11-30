@@ -12,7 +12,7 @@ import java.io.File
  * 升级到纯零落盘 .pak 架构后的一次性旧目录清理（释放 261–522 MB）
  *
  * 用户目录（copilot/、custom_infrast/、overrides/、operbox/、debug/）原地保留不动，
- * 仅删除已废弃的 Android/data/.../Maa/resource/、cache/、last_resource_update.zip、.version
+ * 仅删除已废弃的 Android/data/.../Maa/resource/、cache/resource/、last_resource_update.zip、.version
  */
 class LegacyStorageCleanup(
     private val context: Context,
@@ -32,7 +32,8 @@ class LegacyStorageCleanup(
         if (extRoot.isDirectory) {
             val targets = listOf(
                 File(extRoot, MaaFiles.RESOURCE),
-                File(extRoot, MaaFiles.CACHE),
+                // 只删旧 maa.plus 缓存，cache/avatars 是 MaaCore 的头像缓存，要保留
+                File(extRoot, "${MaaFiles.CACHE}/${MaaFiles.RESOURCE}"),
                 File(extRoot, MaaFiles.LAST_RESOURCE_UPDATE_ZIP),
                 File(extRoot, MaaFiles.APP_VERSION_FILE),
             )

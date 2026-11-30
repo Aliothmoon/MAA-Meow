@@ -36,6 +36,7 @@ class LegacyStorageCleanupTest {
         val overrides = File(extMaa, "overrides/resource/tasks/tasks.json").apply { parentFile!!.mkdirs(); writeText("keep3") }
         val operbox = File(extMaa, "operbox/OperBoxData.json").apply { parentFile!!.mkdirs(); writeText("keep4") }
         val debugLog = File(extMaa, "debug/gui/meow.log").apply { parentFile!!.mkdirs(); writeText("keep5") }
+        val avatar = File(extMaa, "cache/avatars/char_002_amiya.png").apply { parentFile!!.mkdirs(); writeText("keep6") }
 
         val context = mockk<Context> {
             every { filesDir } returns internalFiles
@@ -60,6 +61,7 @@ class LegacyStorageCleanupTest {
         assertEquals("keep3", overrides.readText())
         assertEquals("keep4", operbox.readText())
         assertEquals("keep5", debugLog.readText())
+        assertEquals("keep6", avatar.readText())
 
         val recreated = File(extMaa, MaaFiles.APP_VERSION_FILE).apply { writeText("new") }
         cleanup.cleanupExternalResourcesIfNeeded()

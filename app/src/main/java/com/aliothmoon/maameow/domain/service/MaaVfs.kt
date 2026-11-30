@@ -8,7 +8,6 @@ object MaaVfsPaths {
     const val BASE_ROOT = "$ROOT/base"
     const val BASE_RESOURCE_DIR = "$BASE_ROOT/resource"
     const val BASE_RESOURCE_PREFIX = "$BASE_RESOURCE_DIR/"
-    const val WORK_ROOT = "$ROOT/work"
 
     fun baseResourcePath(relPath: String): String =
         "$BASE_RESOURCE_DIR/${relPath.trimStart('/')}"

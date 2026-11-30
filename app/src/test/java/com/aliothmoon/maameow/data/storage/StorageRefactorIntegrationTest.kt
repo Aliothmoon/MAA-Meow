@@ -144,7 +144,7 @@ class StorageRefactorIntegrationTest {
         var coreBinder = mockk<IBinder>(relaxed = true)
         fun newCoreService(): MaaCoreService = mockk(relaxed = true) {
             every { asBinder() } returns coreBinder
-            every { initCoreEnv(any(), any(), any(), any(), any()) } returns true
+            every { initCoreEnv(any(), any(), any(), any()) } returns true
             justRun { rebindRemoteService(any()) }
             every { LoadResource(any()) } answers {
                 loadedLayers += firstArg<String>()

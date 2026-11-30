@@ -142,6 +142,16 @@ class MaaResourceLoaderTest {
     }
 
     @Test
+    fun load_usesExternalMaaRootAsCoreUserDir() = runBlocking {
+        withEnv { env ->
+            assertTrue(env.loader.load("Official").isSuccess)
+            val core = env.coreProcessManager.getOrNull()
+            assertNotNull(core)
+            verify(exactly = 1) { core!!.initCoreEnv(null, env.rootDir.absolutePath, any(), any()) }
+        }
+    }
+
+    @Test
     fun loadedCoreOrNull_rejectsFreshCoreThatNeverLoadedResources() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("Official").isSuccess)
@@ -401,7 +411,6 @@ class MaaResourceLoaderTest {
         try {
             val syncRoot = File(rootDir, "internal/sync").apply { mkdirs() }
             val syncRes = File(syncRoot, "resource").apply { mkdirs() }
-            val coreCache = File(rootDir, "internal/cache").apply { mkdirs() }
             listOf("YoStarJP", "YoStarEN").forEach {
                 File(syncRes, "global/$it/resource").mkdirs()
             }
@@ -413,7 +422,6 @@ class MaaResourceLoaderTest {
                 every { debugDir } returns File(rootDir, "debug").absolutePath
                 every { syncRootDir } returns syncRoot
                 every { syncResourceDir } returns syncRes
-                every { coreCacheDir } returns coreCache
                 every { overridesDir } returns File(rootDir, "overrides").absolutePath
                 every { gamePackageDir } returns File(rootDir, "game_package").absolutePath
                 every { ensureDirectories() } returns true
@@ -451,7 +459,7 @@ class MaaResourceLoaderTest {
                     every { asBinder() } returns binder
                     every { pid() } returns 4321
                     every {
-                        initCoreEnv(any(), any(), any(), any(), any())
+                        initCoreEnv(any(), any(), any(), any())
                     } returns true
                     justRun { rebindRemoteService(any()) }
                     every { LoadResource(any()) } answers {

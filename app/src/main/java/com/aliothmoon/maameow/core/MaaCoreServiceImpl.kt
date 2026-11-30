@@ -10,7 +10,7 @@ import com.aliothmoon.maameow.MaaCoreCallback
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.bridge.BridgeClientLib
-import com.aliothmoon.maameow.domain.service.MaaVfsPaths
+import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.maa.AsstApiCallback
 import com.aliothmoon.maameow.maa.AsstMsg
 import com.aliothmoon.maameow.maa.CallbackJsonAbbreviator
@@ -92,12 +92,11 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
 
     override fun initCoreEnv(
         overlayPackPath: String?,
-        debugDir: String?,
-        cacheDir: String?,
+        userDir: String?,
         mainProcessToken: IBinder?,
         remoteServiceBinder: IBinder?,
     ): Boolean = synchronized(envLock) {
-        if (debugDir.isNullOrBlank() || cacheDir.isNullOrBlank() || mainProcessToken == null) {
+        if (userDir.isNullOrBlank() || mainProcessToken == null) {
             Log.e(TAG, "initCoreEnv: invalid args")
             return false
         }
@@ -105,8 +104,13 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
             return false
         }
 
-        runCatching { File(debugDir).mkdirs() }
-        runCatching { File(cacheDir).mkdirs() }
+        val debugDir = File(userDir, MaaFiles.DEBUG)
+        runCatching { debugDir.mkdirs() }
+        // 不可访问的路径进 AsstSetUserDir 会 abort 整个进程（#227），先自己判掉
+        if (!File(userDir).let { it.isDirectory && it.canWrite() }) {
+            Log.e(TAG, "initCoreEnv: userDir not writable: $userDir")
+            return false
+        }
 
         installCoreCrashHandler(File(debugDir, CrashHandler.CRASH_LOG_DIR))
 
@@ -132,8 +136,6 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
                 offset,
                 length,
                 overlayPackPath.orEmpty(),
-                debugDir,
-                cacheDir,
             )
         } ?: false
         if (!vfsOk) {
@@ -147,11 +149,11 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
         }
 
         val core = requireMaaCore() ?: return false
-        if (!core.AsstSetUserDir(MaaVfsPaths.WORK_ROOT)) {
-            Log.e(TAG, "initCoreEnv: AsstSetUserDir(${MaaVfsPaths.WORK_ROOT}) failed")
+        if (!core.AsstSetUserDir(userDir)) {
+            Log.e(TAG, "initCoreEnv: AsstSetUserDir($userDir) failed")
             return false
         }
-        Log.i(TAG, "initCoreEnv ok: MaaCore=${core.AsstGetVersion()} debug=$debugDir")
+        Log.i(TAG, "initCoreEnv ok: MaaCore=${core.AsstGetVersion()} userDir=$userDir")
         envInitialized.set(true)
         return true
     }
