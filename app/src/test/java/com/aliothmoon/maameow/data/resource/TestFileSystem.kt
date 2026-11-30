@@ -22,7 +22,7 @@ internal fun dirBackedFileSystem(
 ): MaaFileSystem {
     val rev = MutableStateFlow(0)
     fun canonical(path: String): String = pathConfig?.normalizeResourcePath(path) ?: path
-    fun read(path: String, includeSync: Boolean): ByteArray? {
+    fun read(path: String): ByteArray? {
         val norm = canonical(path)
         val rel = when {
             norm.startsWith(MaaVfsPaths.BASE_RESOURCE_PREFIX) ->
@@ -32,10 +32,6 @@ internal fun dirBackedFileSystem(
                 return if (f.isFile) f.readBytes() else null
             }
             else -> norm.replace('\\', '/').trim('/')
-        }
-        if (includeSync && pathConfig != null) {
-            val syncFile = File(pathConfig.syncResourceDir, rel)
-            if (syncFile.isFile) return syncFile.readBytes()
         }
         val f = File(resourceDir, rel)
         return if (f.isFile) f.readBytes() else null
@@ -47,9 +43,8 @@ internal fun dirBackedFileSystem(
         every { overlayPackPath() } returns null
         every { canonicalize(any()) } answers { canonical(firstArg()) }
         every { isReadOnlyPath(any()) } answers { MaaVfsPaths.isVfsPath(canonical(firstArg())) }
-        every { readBytes(any(), any()) } answers { read(firstArg(), secondArg()) }
-        every { readUtf8(any()) } answers { read(firstArg(), includeSync = false)?.toString(Charsets.UTF_8) }
-        every { readUtf8(any(), any()) } answers { read(firstArg(), secondArg())?.toString(Charsets.UTF_8) }
+        every { readBytes(any()) } answers { read(firstArg()) }
+        every { readUtf8(any()) } answers { read(firstArg())?.toString(Charsets.UTF_8) }
         every { list(any()) } answers {
             val rel = firstArg<String>().replace('\\', '/').trim('/')
             val dir = if (rel.isEmpty()) resourceDir else File(resourceDir, rel)

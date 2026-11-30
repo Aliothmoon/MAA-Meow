@@ -451,7 +451,7 @@ class PackEngineInstrumentedTest {
     }
 
     @Test
-    fun maaFileSystem_bundledBase_overlayReload_staleAndCorruptFallback_syncPrecedence_andConcurrentStress() = runBlocking {
+    fun maaFileSystem_bundledBase_overlayReload_staleAndCorruptFallback_syncIgnored_andConcurrentStress() = runBlocking {
         val ctx = TempDirContext(targetContext, tempFolder.newFolder("mfs_ctx"))
         val pathConfig = MaaPathConfig(ctx)
         val repacker = ResourcePackRepacker()
@@ -466,13 +466,12 @@ class PackEngineInstrumentedTest {
             assertNotNull(fs.readUtf8("version.json"))
             assertTrue(fs.list("").any { it.name == "version.json" && !it.isDir })
 
-            // 1. sync/resource/ 仅在 includeSync=true 时优先生效
+            // 1. sync/ 只作为 LoadResource 的一层交给 MaaCore，App 侧读资源不受它影响
             val syncTaskFile = File(pathConfig.syncResourceDir, "tasks/tasks.json").apply {
                 parentFile!!.mkdirs()
                 writeText("""{"FromSync":true}""")
             }
-            assertEquals("""{"FromSync":true}""", fs.readUtf8("tasks/tasks.json", includeSync = true))
-            assertNotEquals("""{"FromSync":true}""", fs.readUtf8("tasks/tasks.json", includeSync = false))
+            assertNotEquals("""{"FromSync":true}""", fs.readUtf8("tasks/tasks.json"))
             syncTaskFile.delete()
 
             // 2. 过期叠加包（版本号早于内置基线）在 reloadOverlay 时自动删除并回落基线

@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * 按 id 取 template 子目录下的图：内存 LRU + 缺失记忆，解码在 IO 线程
  *
- * 从 [MaaFileSystem] 按 sync > maa_overlay.pak > maa_base.pak 优先级读取原始字节
+ * 从 [MaaFileSystem] 按 maa_overlay.pak > maa_base.pak 优先级读取原始字节
  */
 abstract class TemplateImageLoader(
     private val fileSystem: MaaFileSystem,
@@ -51,7 +51,7 @@ abstract class TemplateImageLoader(
             if (id in missing) return@withContext null
 
             val bytes = listOfNotNull(id, fallbackOf(id)).asSequence()
-                .mapNotNull { name -> fileSystem.readBytes("$subDir/$name.png", includeSync = true) }
+                .mapNotNull { name -> fileSystem.readBytes("$subDir/$name.png") }
                 .firstOrNull()
             val bitmap = try {
                 bytes?.let(::decode)

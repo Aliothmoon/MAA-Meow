@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * App 主进程侧资源文件系统，底层复用 libmaavfs.so 的 PackArchive / PackOverlay 读引擎：
- *   sync/resource/（仅当 includeSync=true） > files/maa/ro/maa_overlay.pak (+ whiteout) > base.apk!assets/maa_base.pak
+ *   files/maa/ro/maa_overlay.pak (+ whiteout) > base.apk!assets/maa_base.pak
  *
  * 读路径持有带引用计数的不可变 [Snapshot]，无锁并发；
  * [reloadOverlay] 换包后由最后一个在途读者释放旧 native 句柄
@@ -169,7 +169,7 @@ class MaaFileSystem(
             if (overlayHandle != 0L && overlayFile.isFile) overlayFile.absolutePath else null
         val version = readPackVersion(overlayHandle).ifBlank { null }
             ?: readPackVersion(baseHandle).ifBlank { null }
-            ?: readFromHandles(baseHandle, overlayHandle, PackFormat.VERSION_FILE, includeSync = false)
+            ?: readFromHandles(baseHandle, overlayHandle, PackFormat.VERSION_FILE)
                 ?.toString(Charsets.UTF_8)
                 ?.let(PackFormat::readLastUpdated)
         return Snapshot(
@@ -233,23 +233,20 @@ class MaaFileSystem(
     override fun canonicalize(path: String): String = pathConfig.normalizeResourcePath(path)
 
     /** 读取字节：自动路由相对资源路径、/maa_vfs/base/resource/...、旧版路径与普通磁盘路径 */
-    fun readBytes(path: String, includeSync: Boolean = false): ByteArray? {
+    fun readBytes(path: String): ByteArray? {
         val canonical = canonicalize(path)
         if (canonical.startsWith(MaaVfsPaths.BASE_RESOURCE_PREFIX)) {
             val rel = canonical.removePrefix(MaaVfsPaths.BASE_RESOURCE_PREFIX)
-            return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, rel, includeSync) }
+            return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, rel) }
         }
         if (canonical.startsWith("/") || File(canonical).isAbsolute) {
             val file = File(canonical)
             return if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
         }
-        return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, canonical, includeSync) }
+        return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, canonical) }
     }
 
-    override fun readUtf8(path: String): String? = readUtf8(path, includeSync = false)
-
-    fun readUtf8(path: String, includeSync: Boolean): String? =
-        readBytes(path, includeSync)?.toString(Charsets.UTF_8)
+    override fun readUtf8(path: String): String? = readBytes(path)?.toString(Charsets.UTF_8)
 
     /** 列出合并后的直接子项（由 C++ PackOverlay 归并并过滤 whiteout，按 UTF-8 字节序有序） */
     fun list(dir: String): List<DirEntry> = withSnapshot { snap ->
@@ -266,16 +263,9 @@ class MaaFileSystem(
         baseHandle: Long,
         overlayHandle: Long,
         relPath: String,
-        includeSync: Boolean,
     ): ByteArray? {
-        val norm = normalizeRel(relPath)
-        if (includeSync) {
-            val syncFile = File(pathConfig.syncResourceDir, norm)
-            if (syncFile.isFile) {
-                return runCatching { syncFile.readBytes() }.getOrNull()
-            }
-        }
         if (baseHandle == 0L && overlayHandle == 0L) return null
+        val norm = normalizeRel(relPath)
         return NativeVfsLib.packOverlayRead(baseHandle, overlayHandle, norm.toByteArray(Charsets.UTF_8))
     }
 
