@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
 import com.aliothmoon.maameow.data.resource.PackFormat
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,6 +68,9 @@ class NativeVfsInstrumentedTest {
             assertTrue(maa.LoadResource(syncRoot.absolutePath))
             assertTrue(maa.LoadResource(MaaVfsPaths.globalRoot("YoStarEN")))
             assertTrue(maa.LoadResource(File(syncRoot, "resource/global/YoStarEN").absolutePath))
+            // 与 WpfGui 一致，每层都按 tasks/ 目录加载，不能落到 MaaCore 已弃用的根级 tasks.json 分支
+            val coreLog = File(debugDir, "asst.log").readText()
+            assertFalse("MaaCore 走了已弃用的 resource/tasks.json", coreLog.contains("resource/tasks.json has been deprecated"))
 
             // 模拟资源更新包构建后重启 :maacore 从干净进程加载 Overlay
             val updateZip = File(tempFolder.root, "res_update.zip")
