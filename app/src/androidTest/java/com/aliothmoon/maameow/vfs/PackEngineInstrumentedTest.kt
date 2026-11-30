@@ -292,8 +292,8 @@ class PackEngineInstrumentedTest {
             baseMeta = baseMeta,
         )
         assertEquals("2026-06-01 00:00:00.000", res.version)
-        // version.json + tasks.json + 派生 tasks/tasks.json + new_only.json = 4
-        assertEquals(4, res.writtenEntries)
+        // version.json + tasks.json + new_only.json；和 WpfGui 一样原样合并，不派生 tasks/tasks.json
+        assertEquals(3, res.writtenEntries)
         assertEquals(2, res.skippedUnchanged)
 
         val bh = NativeVfsLib.packOpenFile(basePackFile.absolutePath.toByteArray(Charsets.UTF_8))
@@ -302,6 +302,7 @@ class PackEngineInstrumentedTest {
         assertNotEquals(0L, oh)
         try {
             assertEquals("""{"ver":"overlay"}""", NativeVfsLib.packOverlayRead(bh, oh, "tasks.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertNull(NativeVfsLib.packOverlayRead(0L, oh, "tasks/tasks.json".toByteArray()))
             assertEquals("""{"added":true}""", NativeVfsLib.packOverlayRead(bh, oh, "new_only.json".toByteArray())!!.toString(Charsets.UTF_8))
             assertArrayEquals(ncnnBytes, NativeVfsLib.packOverlayRead(bh, oh, "model/ocr/det.ncnn.bin".toByteArray()))
             assertEquals("""[{"code":"1-7"}]""", NativeVfsLib.packOverlayRead(bh, oh, "stages.json".toByteArray())!!.toString(Charsets.UTF_8))
@@ -465,8 +466,7 @@ class PackEngineInstrumentedTest {
         assertFalse("stageFromZip 不应提前替换正式目标包", outPack.exists())
         assertTrue(staged.stagedFile.isFile)
         assertEquals(1, staged.result.skippedUnchanged)
-        // tasks.json + 派生 tasks/tasks.json = 2
-        assertEquals(2, staged.result.writtenEntries)
+        assertEquals(1, staged.result.writtenEntries)
 
         repacker.commitStagedPack(staged.stagedFile, outPack, staged.result)
         assertTrue(outPack.isFile)
@@ -476,6 +476,7 @@ class PackEngineInstrumentedTest {
         assertNotEquals(0L, oh)
         try {
             assertEquals("""{"ver":"2"}""", NativeVfsLib.packOverlayRead(0L, oh, "tasks.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertNull(NativeVfsLib.packOverlayRead(0L, oh, "tasks/tasks.json".toByteArray()))
             assertNull(NativeVfsLib.packOverlayRead(0L, oh, "unchanged.bin".toByteArray()))
         } finally {
             NativeVfsLib.packClose(oh)

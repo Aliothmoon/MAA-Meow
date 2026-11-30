@@ -7,7 +7,6 @@ import com.aliothmoon.maameow.data.resource.PackFormat
 import com.aliothmoon.maameow.data.resource.PackIndexSerializer
 import com.aliothmoon.maameow.data.resource.PackStreamWriter
 import com.aliothmoon.maameow.data.resource.PackWrittenEntry
-import com.aliothmoon.maameow.data.resource.TasksJsonLayout
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.vfs.NativeVfsLib
 import kotlinx.coroutines.Dispatchers
@@ -110,7 +109,6 @@ class ResourcePackRepacker {
                         var versionStr = ""
                         val seenInZip = HashSet<String>()
                         val written = LinkedHashMap<String, PackWrittenEntry>()
-                        val candidatePaths = candidates.mapTo(HashSet(candidates.size * 2)) { it.first }
                         val crc = CRC32()
 
                         fun matchesBase(targetRel: String, size: Long, crcVal: Int): Boolean {
@@ -128,18 +126,14 @@ class ResourcePackRepacker {
 
                         candidates.forEachIndexed { idx, (rel, ze) ->
                             val isVersionFile = rel == PackFormat.VERSION_FILE
-                            val derivedRel = TasksJsonLayout.nestedPath(rel)?.takeIf { it !in candidatePaths }
                             seenInZip.add(rel)
-                            if (derivedRel != null) seenInZip.add(derivedRel)
 
                             val zeSize = ze.size
                             val zeCrc = ze.crc
                             if (!isVersionFile && zeSize >= 0L && zeCrc >= 0L) {
                                 val crcVal = zeCrc.toInt()
-                                val primarySame = matchesBase(rel, zeSize, crcVal)
-                                val derivedSame = derivedRel == null || matchesBase(derivedRel, zeSize, crcVal)
-                                if (primarySame && derivedSame) {
-                                    skippedUnchanged += if (derivedRel != null) 2 else 1
+                                if (matchesBase(rel, zeSize, crcVal)) {
+                                    skippedUnchanged++
                                     if (onProgress != null && (idx % 32 == 0 || idx == candidates.lastIndex)) {
                                         val pct = (((idx + 1) * 90L) / total).toInt().coerceIn(0, 90)
                                         onProgress(RepackProgress(pct, idx + 1, total))
@@ -162,9 +156,6 @@ class ResourcePackRepacker {
                             }
 
                             writeIfChanged(rel, raw, crcVal, isVersionFile)
-                            if (derivedRel != null) {
-                                writeIfChanged(derivedRel, raw, crcVal, isVersionFile = false)
-                            }
 
                             if (onProgress != null && (idx % 32 == 0 || idx == candidates.lastIndex)) {
                                 val pct = (((idx + 1) * 90L) / total).toInt().coerceIn(0, 90)

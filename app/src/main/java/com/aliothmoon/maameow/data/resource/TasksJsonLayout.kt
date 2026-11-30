@@ -1,6 +1,6 @@
 package com.aliothmoon.maameow.data.resource
 
-/** MaaCore 按 tasks/tasks.json 读取；资源更新包与 maa.plus 下发的根级 tasks.json 统一在这里换路径 */
+/** maa.plus 下发根级 tasks.json，落盘时换到 tasks/tasks.json，对应 WpfGui 的 CopyTasksJson；MaaCore 见到 tasks/ 目录就不再读根级文件 */
 internal object TasksJsonLayout {
 
     private val GLOBAL_ROOT_TASKS_RE = Regex("""^global/([^/]+)/resource/tasks\.json$""")
