@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.data.api.MaaApiService.FetchResult
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.domain.service.CoreFilesGate
+import com.aliothmoon.maameow.domain.service.HotUpdateGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -34,7 +35,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.Duration.Companion.seconds
 
 /** 热更唯一联网入口：只落盘并递增 [revision]，读方按 revision 从磁盘重载 */
 class HotUpdateSync(
@@ -44,9 +44,12 @@ class HotUpdateSync(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** 计入深睡的时钟，息屏挂机时单调时钟不走 */
     private val now: () -> Long = SystemClock::elapsedRealtime,
-) {
+) : HotUpdateGate {
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
+
+    private val _coreRevision = MutableStateFlow(0)
+    override val coreRevision: StateFlow<Int> = _coreRevision.asStateFlow()
 
     private val inFlight = HashMap<String, Deferred<Unit>>()
     private val checkedAt = ConcurrentHashMap<String, Long>()
@@ -77,8 +80,7 @@ class HotUpdateSync(
             ?: scope.async { refresh(client) }.also { inFlight[client] = it }
     }
 
-    /** 超时不取消请求，先用磁盘上的 */
-    suspend fun awaitFresh(clientType: String, budget: Duration = AWAIT_BUDGET) {
+    override suspend fun awaitFresh(clientType: String, budget: Duration) {
         val client = ClientResourceProfile.metadataClient(clientType)
         if (checkedAt[client]?.let { now() - it < MAX_AGE.inWholeMilliseconds } == true) return
         withTimeoutOrNull(budget) { refreshAsync(client).await() }
@@ -99,6 +101,10 @@ class HotUpdateSync(
                     committed = changed.map { (path, r) -> api.commit(path, r) }.all { it }
                     // 写失败也可能已改了一部分，照样让读的一方重载
                     _revision.update { it + 1 }
+                    // gui/ 只给界面用，不该让 :maacore 重启
+                    if (changed.any { (path, _) -> path.startsWith(CORE_PREFIX) }) {
+                        _coreRevision.update { it + 1 }
+                    }
                 }
                 Timber.i("Hot update committed: %s ok=%s", changed.map { it.first }, committed)
             }
@@ -125,7 +131,7 @@ class HotUpdateSync(
 
     companion object {
         private const val OFFICIAL = "Official"
-        val AWAIT_BUDGET = 5.seconds
+        private const val CORE_PREFIX = "resource/"
         private val MAX_AGE = 1.minutes
     }
 }

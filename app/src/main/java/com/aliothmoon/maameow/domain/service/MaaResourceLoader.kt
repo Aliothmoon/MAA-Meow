@@ -7,7 +7,6 @@ import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
-import com.aliothmoon.maameow.data.resource.HotUpdateSync
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.manager.RemoteServiceManager
@@ -32,7 +31,7 @@ class MaaResourceLoader(
     private val pathConfig: MaaPathConfig,
     private val appSettings: AppSettingsManager,
     private val chainState: TaskChainState,
-    private val hotUpdateSync: HotUpdateSync,
+    private val hotUpdate: HotUpdateGate,
     private val fileSystem: MaaFileSystem,
     private val coreProcessManager: MaaCoreProcessManager,
 ) {
@@ -71,7 +70,7 @@ class MaaResourceLoader(
     private fun currentSignature(clientType: String) = CoreSignature(
         profile = ClientResourceProfile.of(clientType),
         resourceRev = fileSystem.revision.value,
-        hotUpdateRev = hotUpdateSync.revision.value,
+        hotUpdateRev = hotUpdate.coreRevision.value,
         gamePackages = appSettings.gamePackages.value,
         overridesEnabled = appSettings.tasksOverrideEnabled.value,
         invalidateSeq = invalidateCounter.get(),

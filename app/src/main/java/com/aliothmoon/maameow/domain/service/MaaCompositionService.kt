@@ -101,6 +101,7 @@ class MaaCompositionService(
     private val telemetry: RunTelemetry,
     private val screenGate: ForegroundScreenGate,
     private val processExitJournal: ProcessExitJournal,
+    private val hotUpdate: HotUpdateGate,
 ) : MaaExecutionStateHolder, CoreFilesGate {
 
     private val _state = MutableStateFlow(MaaExecutionState.IDLE)
@@ -430,8 +431,25 @@ class MaaCompositionService(
      * 启动前对齐资源档，必须早于 mute——换进程会让旧进程收尾时解除游戏静音
      * 持 [startMutex] 挡住并发启动，加锁顺序与 [executeStart] 一致
      * 失败交给 [checkPreconditions] 统一报错
+     *
+     * @param awaitHotUpdate 调用方刚按 [HotUpdateGate.AWAIT_BUDGET] 等过热更时传 false，免得弱网下再叠一轮
      */
-    suspend fun prepareResources(clientType: String) = startMutex.withLock {
+    suspend fun prepareResources(clientType: String, awaitHotUpdate: Boolean = true) {
+        // 锁外快判：busy 时热更落盘要等任务结束，等了也白等
+        if (!_state.value.isIdle) {
+            Timber.i("Skip resource prepare while busy: %s", _state.value)
+            return
+        }
+        if (awaitHotUpdate) {
+            // 必须在锁外等：热更落盘走 whenIdle，与这里共用 startMutex
+            hotUpdate.awaitFresh(clientType, HotUpdateGate.PRELOAD_BUDGET)
+            // 连切多服时这一档已过期，交给后面那次
+            if (taskChainState.clientType != clientType) return
+        }
+        prepareResourcesLocked(clientType)
+    }
+
+    private suspend fun prepareResourcesLocked(clientType: String) = startMutex.withLock {
         // 换进程会杀掉虚拟显示器
         if (!_state.value.isIdle) {
             Timber.i("Skip resource prepare while busy: %s", _state.value)

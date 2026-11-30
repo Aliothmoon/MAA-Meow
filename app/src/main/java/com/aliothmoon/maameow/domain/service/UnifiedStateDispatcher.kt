@@ -34,6 +34,7 @@ class UnifiedStateDispatcher(
     private val coreProcessManager: MaaCoreProcessManager,
     private val processExitJournal: ProcessExitJournal,
     private val crashRecovery: CrashRecoveryRecorder,
+    private val hotUpdate: HotUpdateGate,
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -103,7 +104,7 @@ class UnifiedStateDispatcher(
                         resourceLoader.state.value is MaaResourceLoader.State.NotLoaded
                     ) {
                         scope.launch(Dispatchers.IO) {
-                            compositionService.whenIdle { resourceLoader.ensureLoaded(chainState.clientType) }
+                            loadWhenIdle { resourceLoader.ensureLoaded(it) }
                         }
                     }
                 }
@@ -121,9 +122,7 @@ class UnifiedStateDispatcher(
                                 || loaderState is MaaResourceLoader.State.Failed
                             ) {
                                 scope.launch(Dispatchers.IO) {
-                                    compositionService.whenIdle {
-                                        resourceLoader.prewarmCore(chainState.clientType)
-                                    }
+                                    loadWhenIdle { resourceLoader.prewarmCore(it) }
                                 }
                             }
                         }
@@ -136,7 +135,7 @@ class UnifiedStateDispatcher(
                                 Timber.i("Service connected, loading resources via VFS")
                                 // 另起协程，不能挡住本收集器判断换进程
                                 scope.launch(Dispatchers.IO) {
-                                    compositionService.whenIdle { resourceLoader.ensureLoaded(chainState.clientType) }
+                                    loadWhenIdle { resourceLoader.ensureLoaded(it) }
                                 }
                             }
                         }
@@ -162,6 +161,19 @@ class UnifiedStateDispatcher(
                     }
                 }
         }
+    }
+
+    /**
+     * 后台预加载：先在锁外等热更落盘（落盘与加载共用 startMutex），免得刚装完又因热更重启 :maacore
+     * 客户端只取一次快照，等热更与加载用同一档
+     */
+    private suspend fun loadWhenIdle(block: suspend (clientType: String) -> Unit) {
+        val clientType = chainState.clientType
+        // busy 时落盘要等任务结束，等了也白等
+        if (compositionService.state.value.isIdle) {
+            hotUpdate.awaitFresh(clientType, HotUpdateGate.PRELOAD_BUDGET)
+        }
+        compositionService.whenIdle { block(clientType) }
     }
 
     suspend fun onServiceConnected(srv: RemoteService) {

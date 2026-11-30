@@ -93,6 +93,7 @@ import com.aliothmoon.maameow.domain.service.GameDataReporter
 import com.aliothmoon.maameow.domain.service.GameFpsReader
 import com.aliothmoon.maameow.domain.service.GameFpsWatcher
 import com.aliothmoon.maameow.domain.service.GameMetadataGate
+import com.aliothmoon.maameow.domain.service.HotUpdateGate
 import com.aliothmoon.maameow.domain.service.MaaVfs
 import com.aliothmoon.maameow.domain.service.GameMuteCoordinator
 import com.aliothmoon.maameow.domain.service.LogExportService
@@ -196,7 +197,7 @@ val appModule = module {
     singleOf(::ETagCacheManager)
     singleOf(::MaaApiService)
     // 与 MaaCompositionService 循环依赖，只能懒取
-    single { HotUpdateSync(get(), get(), inject()) }
+    single { HotUpdateSync(get(), get(), inject()) } bind HotUpdateGate::class
     singleOf(::YituliuApiService)
     singleOf(::AnnouncementManager)
     singleOf(::PermissionManager)

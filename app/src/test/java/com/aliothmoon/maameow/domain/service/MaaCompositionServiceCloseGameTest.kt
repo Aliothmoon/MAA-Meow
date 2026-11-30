@@ -174,6 +174,7 @@ class MaaCompositionServiceCloseGameTest {
             telemetry = mockk<RunTelemetry>(relaxed = true),
             screenGate = mockk<ForegroundScreenGate>(relaxed = true),
             processExitJournal = mockk<ProcessExitJournal>(relaxed = true),
+            hotUpdate = mockk<HotUpdateGate>(relaxed = true),
         )
         return Env(service)
     }

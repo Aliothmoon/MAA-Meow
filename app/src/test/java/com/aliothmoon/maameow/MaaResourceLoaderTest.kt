@@ -5,10 +5,10 @@ import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
-import com.aliothmoon.maameow.data.resource.HotUpdateSync
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
+import com.aliothmoon.maameow.domain.service.HotUpdateGate
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import com.aliothmoon.maameow.manager.RemoteServiceManager
@@ -483,7 +483,7 @@ class MaaResourceLoaderTest {
                 every { clientType } returns "Official"
             }
             val hotUpdateRevision = MutableStateFlow(0)
-            val hotUpdateSync = mockk<HotUpdateSync> { every { revision } returns hotUpdateRevision }
+            val hotUpdate = mockk<HotUpdateGate> { every { coreRevision } returns hotUpdateRevision }
             val resourceRevision = MutableStateFlow(0)
             val fileSystem = mockk<MaaFileSystem> {
                 every { revision } returns resourceRevision
@@ -558,7 +558,7 @@ class MaaResourceLoaderTest {
                         pathConfig = pathConfig,
                         appSettings = appSettings,
                         chainState = chainState,
-                        hotUpdateSync = hotUpdateSync,
+                        hotUpdate = hotUpdate,
                         fileSystem = fileSystem,
                         coreProcessManager = coreProcessManager,
                     ),

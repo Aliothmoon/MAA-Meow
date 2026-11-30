@@ -22,11 +22,11 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.repository.CopilotRepository
 import com.aliothmoon.maameow.data.resource.CopilotResourceProvider
-import com.aliothmoon.maameow.data.resource.HotUpdateSync
 import com.aliothmoon.maameow.data.resource.ItemHelper
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.data.resource.dirBackedFileSystem
 import com.aliothmoon.maameow.domain.enums.InfrastMode
+import com.aliothmoon.maameow.domain.service.HotUpdateGate
 import com.aliothmoon.maameow.domain.service.LogExportService
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
@@ -183,13 +183,13 @@ class StorageRefactorIntegrationTest {
             every { forceFullscreenOnVirtualDisplay } returns MutableStateFlow(false)
         }
         val chainState = mockk<TaskChainState>(relaxed = true) { every { clientType } returns "Official" }
-        val hotUpdateSync = mockk<HotUpdateSync>(relaxed = true) { every { revision } returns MutableStateFlow(1) }
+        val hotUpdate = mockk<HotUpdateGate>(relaxed = true) { every { coreRevision } returns MutableStateFlow(1) }
 
         val loader = MaaResourceLoader(
             pathConfig = pathConfig,
             appSettings = appSettings,
             chainState = chainState,
-            hotUpdateSync = hotUpdateSync,
+            hotUpdate = hotUpdate,
             fileSystem = fileSystem,
             coreProcessManager = coreProcessManager,
         )
