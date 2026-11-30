@@ -1,21 +1,25 @@
 package com.aliothmoon.maameow;
 
+import android.os.IBinder;
 import com.aliothmoon.maameow.MaaCoreCallback;
-import android.os.ParcelFileDescriptor;
-
 
 interface MaaCoreService {
 
-
     oneway void destroy();
 
+    boolean initCoreEnv(
+        String overlayPackPath,
+        String debugDir,
+        String cacheDir,
+        IBinder mainProcessToken,
+        IBinder remoteServiceBinder
+    );
 
-    boolean SetUserDir(String path);
+    void rebindRemoteService(IBinder remoteServiceBinder);
+
+    int pid();
 
     boolean LoadResource(String path);
-
-    boolean SetStaticOption(int key, String value);
-
 
     boolean CreateInstance(MaaCoreCallback callback);
 
@@ -43,17 +47,5 @@ interface MaaCoreService {
 
     boolean Running();
 
-    boolean BackToHome();
-
-    int AsyncClick(int x, int y, boolean block);
-
-    int AsyncScreencap(boolean block);
-
-    ParcelFileDescriptor GetImage();
-
-    ParcelFileDescriptor GetImageBgr();
-
     String GetVersion();
-
-    String GetUUID();
 }

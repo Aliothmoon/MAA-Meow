@@ -152,6 +152,12 @@
                 android:value="Scheduled MAA task execution via Shizuku privileged service" />
         </service>
 
+        <!-- 独立 :maacore 进程（与主进程同 UID，承载 libMaaCore 与 VFS） -->
+        <service
+            android:name=".core.MaaCoreProcessService"
+            android:exported="false"
+            android:process=":maacore" />
+
         <!-- 后台任务执行进度通知服务 -->
         <service
             android:name=".domain.service.TaskExecutionService"

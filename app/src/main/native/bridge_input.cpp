@@ -103,33 +103,9 @@ void ReleaseInputBridge(JNIEnv *env) {
     g_jvm = nullptr;
 }
 
-struct JniThreadAttacher {
-    JNIEnv *env = nullptr;
-    bool needs_detach = false;
-
-    JniThreadAttacher() {
-        if (!g_jvm) return;
-        if (g_jvm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) {
-            if (g_jvm->AttachCurrentThreadAsDaemon(&env, nullptr) == JNI_OK) {
-                needs_detach = true;
-                LOGI("JniThreadAttacher: attached thread %d", gettid());
-            } else {
-                LOGE("JniThreadAttacher: attach failed for thread %d", gettid());
-            }
-        }
-    }
-
-    ~JniThreadAttacher() {
-        if (needs_detach && g_jvm) {
-            LOGI("JniThreadAttacher: detaching thread %d", gettid());
-            g_jvm->DetachCurrentThread();
-        }
-    }
-};
-
 static JNIEnv *GetJNIEnv() {
-    thread_local JniThreadAttacher attacher;
-    return attacher.env;
+    thread_local ThreadLocalJniEnv attacher;
+    return attacher.Get(g_jvm);
 }
 
 BRIDGE_API int DispatchInputMessage(MethodParam param) {
