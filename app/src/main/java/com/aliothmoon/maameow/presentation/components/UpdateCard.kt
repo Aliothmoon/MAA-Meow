@@ -344,7 +344,7 @@ fun UpdateCard(
                     Text(
                         text = stringResource(R.string.update_card_resource),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -396,7 +396,7 @@ fun UpdateCard(
                 Text(
                     text = stringResource(R.string.update_card_source_label),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 UpdateSourceButtonGroup(
@@ -530,7 +530,6 @@ private fun CdkInputField(
         value = cdk,
         onValueChange = onCdkChange,
         placeholder = stringResource(R.string.update_cdk_placeholder),
-        titleColor = MaterialTheme.colorScheme.onTertiaryContainer,
         status = status,
         footer = {
             TextButton(
@@ -608,13 +607,13 @@ private fun AppUpdateProgress(
                             appUpdateState.progress.toString()
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = appUpdateState.speed,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     CancelDownloadButton(onCancel = onCancel)
                 }
@@ -639,7 +638,7 @@ private fun AppUpdateProgress(
                 Text(
                     text = stringResource(R.string.update_progress_app_installing),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -663,7 +662,7 @@ private fun CancelDownloadButton(onCancel: () -> Unit) {
                 imageVector = Icons.Default.Close,
                 contentDescription = stringResource(R.string.update_cancel_download_cd),
                 modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -691,13 +690,13 @@ private fun ResourceUpdateProgress(
                             resourceUpdateState.progress.toString()
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = resourceUpdateState.speed,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     CancelDownloadButton(onCancel = onCancel)
                 }
@@ -721,12 +720,12 @@ private fun ResourceUpdateProgress(
                             resourceUpdateState.progress.toString()
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
                         text = "${resourceUpdateState.current}/${resourceUpdateState.total}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 LinearProgressIndicator(
@@ -741,7 +740,7 @@ private fun ResourceUpdateProgress(
             Text(
                 text = stringResource(R.string.update_progress_resource_deferred),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
 

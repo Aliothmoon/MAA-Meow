@@ -1323,17 +1323,19 @@ private fun BackgroundMoreActionsOverlay(
     }
 
     pendingMuteAction?.let { action ->
+        // 不鼓励开启实验性静音：高亮「取消」，把「仍要静音」降为文字按钮，点外面仍按取消处理
         AdaptiveTaskPromptDialog(
             visible = true,
             title = stringResource(R.string.dialog_mute_game_title),
             message = AnnotatedString(stringResource(R.string.dialog_mute_game_message)),
             onDismissRequest = { pendingMuteAction = null },
-            onConfirm = {
+            onConfirm = { pendingMuteAction = null },
+            confirmText = stringResource(R.string.common_cancel),
+            dismissText = stringResource(R.string.dialog_mute_game_confirm),
+            onDismissClick = {
                 pendingMuteAction = null
                 action()
             },
-            confirmText = stringResource(R.string.dialog_mute_game_confirm),
-            dismissText = stringResource(R.string.common_cancel),
             icon = Icons.AutoMirrored.Filled.VolumeOff,
             iconTint = MaterialTheme.colorScheme.primary,
             confirmColor = MaterialTheme.colorScheme.primary,

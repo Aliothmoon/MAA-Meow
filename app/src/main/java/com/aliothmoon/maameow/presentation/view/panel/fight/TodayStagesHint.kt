@@ -82,8 +82,8 @@ fun TodayStagesHint(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     activityTips.forEach { tip ->
                         val color = when {
-                            tip.startsWith("｢") -> MaterialTheme.colorScheme.tertiary // 活动提示用橙色
-                            else -> MaterialTheme.colorScheme.onTertiaryContainer // 活动关卡掉落用深橙色
+                            tip.startsWith("｢") -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.onSecondaryContainer
                         }
                         Text(
                             text = "· $tip",
