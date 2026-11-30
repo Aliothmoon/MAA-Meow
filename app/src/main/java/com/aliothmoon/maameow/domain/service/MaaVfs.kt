@@ -12,8 +12,17 @@ object MaaVfsPaths {
     fun baseResourcePath(relPath: String): String =
         "$BASE_RESOURCE_DIR/${relPath.trimStart('/')}"
 
+    private const val GLOBAL_PREFIX = "$ROOT/global/"
+
     fun globalRoot(clientType: String): String =
-        "$ROOT/global/$clientType"
+        "$GLOBAL_PREFIX$clientType"
+
+    /** /maa_vfs 下的资源路径换成 pak 内相对路径，路由同 vfs_mount.cpp；不是资源路径返回 null */
+    fun packRelPath(path: String): String? = when {
+        path.startsWith(BASE_RESOURCE_PREFIX) -> path.removePrefix(BASE_RESOURCE_PREFIX)
+        path.startsWith(GLOBAL_PREFIX) -> path.removePrefix("$ROOT/")
+        else -> null
+    }
 
     fun isVfsPath(path: String): Boolean =
         path == ROOT || path.startsWith("$ROOT/")

@@ -65,8 +65,8 @@ import androidx.compose.ui.unit.dp
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.constant.MaaApi
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.domain.service.MaaVfs
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
-import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.model.CustomInfrastConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.domain.enums.InfrastMode
@@ -347,7 +347,7 @@ private fun CustomInfrastSection(
     config: InfrastConfig, onConfigChange: (InfrastConfig) -> Unit
 ) {
     val pathConfig: MaaPathConfig = koinInject()
-    val fileSystem: MaaFileSystem = koinInject()
+    val vfs: MaaVfs = koinInject()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isInFloatingWindow = LocalFloatingWindowContext.current
@@ -398,7 +398,7 @@ private fun CustomInfrastSection(
         }
         withContext(Dispatchers.IO) {
             try {
-                val content = fileSystem.readUtf8(config.customInfrastFile)
+                val content = vfs.readUtf8(config.customInfrastFile)
                 if (content != null) {
                     val parsed = JsonUtils.common.decodeFromString<CustomInfrastConfig>(content)
                     setCustom(parsed)

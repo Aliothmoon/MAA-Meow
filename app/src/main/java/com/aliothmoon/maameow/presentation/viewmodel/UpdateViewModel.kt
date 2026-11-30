@@ -8,7 +8,6 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.datasource.ResourceDownloader
-import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.model.update.StartupUpdateResult
 import com.aliothmoon.maameow.data.model.update.UpdateChannel
 import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
@@ -44,7 +43,6 @@ class UpdateViewModel(
     private val updateService: UpdateService,
     private val appSettingsManager: AppSettingsManager,
     private val pathConfig: MaaPathConfig,
-    private val fileSystem: MaaFileSystem,
     private val cdkStatus: MirrorChyanCdkStatus,
     private val unmeteredNetworkChecker: UnmeteredNetworkChecker,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -107,7 +105,7 @@ class UpdateViewModel(
     private suspend fun loadResourceVersion(): String =
         runCatching {
             withContext(ioDispatcher) {
-                fileSystem.version().orEmpty()
+                updateService.currentResourceVersion().orEmpty()
             }
         }.onFailure {
             Timber.w(it, "读取资源版本失败")

@@ -18,6 +18,11 @@ namespace maavfs {
 
 namespace {
 
+// deflate 理论压缩比上限约 1032:1
+constexpr uint64_t kMaxDeflateRatio = 1032;
+// 单个解压条目上限，资源里最大的 JSON 远小于此
+constexpr uint64_t kMaxInflatedSize = 256ull << 20;
+
 inline bool RangeWithin(uint64_t off, uint64_t len, uint64_t total) {
     return off <= total && len <= total - off;
 }
@@ -233,7 +238,10 @@ bool PackArchive::ValidateIndexTables() const {
             return false;
         }
         if (e.raw_size > 0) {
-            if (e.codec == kPackCodecDeflate && e.comp_size == 0) {
+            // 损坏的 raw_size 会在解压前按它分配内存，得先卡住，否则 bad_alloc 直接 abort
+            if (e.codec == kPackCodecDeflate &&
+                (e.comp_size == 0 || e.raw_size > kMaxInflatedSize ||
+                 e.raw_size > static_cast<uint64_t>(e.comp_size) * kMaxDeflateRatio)) {
                 return false;
             }
             const uint64_t payload_size = (e.codec == kPackCodecStored)

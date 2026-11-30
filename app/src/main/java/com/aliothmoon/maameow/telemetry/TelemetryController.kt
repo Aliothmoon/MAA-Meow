@@ -18,7 +18,6 @@ import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.LaunchOutcome
-import com.aliothmoon.maameow.domain.service.ResourceInitFailureReport
 import com.aliothmoon.maameow.domain.service.RunKind
 import com.aliothmoon.maameow.domain.service.RunTelemetry
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
@@ -309,28 +308,6 @@ class TelemetryController(
         }
     }
 
-    override fun onResourceInitFailed(report: ResourceInitFailureReport) {
-        if (BuildConfig.SENTRY_DSN.isBlank()) return
-        // 冷启动资源初始化可能早于 SentryAndroid.init 完成，等配置就绪后再按开关决定是否上报
-        if (!configured.isCompleted) {
-            scope.launch {
-                withTimeoutOrNull(CONFIGURE_WAIT_TIMEOUT_MS) { configured.await() }
-                reportResourceInitFailure(report)
-            }
-            return
-        }
-        reportResourceInitFailure(report)
-    }
-
-    private fun reportResourceInitFailure(report: ResourceInitFailureReport) {
-        if (!active) return
-        scope.launch { runCatching { refreshRunTags() } }
-        guarded {
-            if (!active) return@guarded
-            reporter.report(ResourceInitFailure(report = report))
-        }
-    }
-
     override suspend fun onAppExit() {
         if (!active) return
         reporter.awaitIdle(INCIDENT_FLUSH_TIMEOUT_MS)
@@ -511,7 +488,7 @@ class TelemetryController(
     }
 
     private fun refreshRunTags() {
-        TelemetryRunTags.collect(context, settings, taskChainState, pathConfig, fileSystem, screenPower.poweredOff)
+        TelemetryRunTags.collect(context, settings, taskChainState, fileSystem, screenPower.poweredOff)
             .forEach { (key, value) -> setEnvTag(key, value) }
     }
 
@@ -570,7 +547,6 @@ class TelemetryController(
         const val TRACES_SAMPLE_RATE = 1.0
 
         const val INCIDENT_FLUSH_TIMEOUT_MS = 10_000L
-        const val CONFIGURE_WAIT_TIMEOUT_MS = 5_000L
 
         val TRACKED_MESSAGES = setOf(
             AsstMsg.TaskChainStart,
@@ -608,7 +584,7 @@ class TelemetryController(
          */
         val REPORTED_START_FAILURES = setOf(
             "RESOURCE_ERROR",
-            "CORE_DATA_PUSH_ERROR",
+            "CORE_NOT_LOADED",
             "REMOTE_ACCESS_UNAVAILABLE",
             "CREATE_INSTANCE_ERROR",
             "SET_TOUCH_MODE_ERROR",

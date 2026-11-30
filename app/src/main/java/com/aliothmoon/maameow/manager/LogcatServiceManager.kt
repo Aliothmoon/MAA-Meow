@@ -8,8 +8,6 @@ import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.remote.LogcatCaptureServiceImpl
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
-import com.aliothmoon.maameow.remote.internal.LogcatRetention
-import com.aliothmoon.maameow.remote.internal.RollingLogFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout

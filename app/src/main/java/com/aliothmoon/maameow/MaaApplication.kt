@@ -22,9 +22,9 @@ import com.aliothmoon.maameow.koin.appModule
 import com.aliothmoon.maameow.koin.floatingWindowModule
 import com.aliothmoon.maameow.koin.useCaseModule
 import com.aliothmoon.maameow.koin.viewModelModule
+import com.aliothmoon.maameow.manager.LogcatRetention
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.overlay.OverlayController
-import com.aliothmoon.maameow.remote.internal.LogcatRetention
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.schedule.service.ScheduleFailureReporter

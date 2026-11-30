@@ -1,4 +1,4 @@
-package com.aliothmoon.maameow.remote.internal
+package com.aliothmoon.maameow.manager
 
 import java.io.BufferedOutputStream
 import java.io.Closeable

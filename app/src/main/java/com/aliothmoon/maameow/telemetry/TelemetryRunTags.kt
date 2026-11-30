@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.PowerManager
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
-import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.preferences.TaskChainState
@@ -27,7 +26,6 @@ internal object TelemetryRunTags {
         context: Context,
         settings: AppSettingsManager,
         taskChainState: TaskChainState,
-        pathConfig: MaaPathConfig,
         fileSystem: MaaFileSystem,
         screenPowerOff: ScreenPowerController.Origin?,
     ): Map<String, String> = buildMap {

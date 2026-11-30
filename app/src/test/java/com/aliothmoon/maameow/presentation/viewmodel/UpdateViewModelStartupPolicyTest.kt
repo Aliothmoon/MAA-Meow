@@ -3,7 +3,6 @@ package com.aliothmoon.maameow.presentation.viewmodel
 import android.content.Context
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
 import com.aliothmoon.maameow.data.config.MaaPathConfig
-import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.model.update.UpdateChannel
 import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
 import com.aliothmoon.maameow.data.model.update.UpdateInfo
@@ -57,6 +56,7 @@ class UpdateViewModelStartupPolicyTest {
         updateService = mockk {
             every { resourceProcessState } returns MutableStateFlow(UpdateProcessState.Idle)
             every { appProcessState } returns MutableStateFlow(UpdateProcessState.Idle)
+            every { currentResourceVersion() } returns "2026-01-01"
             coEvery { checkAppUpdate(any()) } returns UpdateCheckResult.Available(appInfo)
             coEvery { checkResourceUpdate(any()) } returns UpdateCheckResult.Available(resInfo)
             coEvery { downloadApp(any(), any(), any()) } returns Result.success(Unit)
@@ -84,9 +84,6 @@ class UpdateViewModelStartupPolicyTest {
         val pathConfig = mockk<MaaPathConfig> {
             every { overlayPackFile } returns File(System.getProperty("java.io.tmpdir"), "maameow-test-maa_overlay.pak")
         }
-        val fileSystem = mockk<MaaFileSystem> {
-            every { version() } returns "2026-01-01"
-        }
         val cdkStatus = mockk<MirrorChyanCdkStatus> {
             every { state } returns MutableStateFlow(MirrorChyanCdkStatus.State.Unknown)
             every { checking } returns MutableStateFlow(false)
@@ -95,7 +92,7 @@ class UpdateViewModelStartupPolicyTest {
             networkCheckedCount++
             isUnmetered
         }
-        return UpdateViewModel(context, updateService, settings, pathConfig, fileSystem, cdkStatus, checker, ioDispatcher = dispatcher)
+        return UpdateViewModel(context, updateService, settings, pathConfig, cdkStatus, checker, ioDispatcher = dispatcher)
     }
 
     @Test

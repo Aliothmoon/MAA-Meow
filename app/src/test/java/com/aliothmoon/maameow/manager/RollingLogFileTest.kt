@@ -1,4 +1,4 @@
-package com.aliothmoon.maameow.remote.internal
+package com.aliothmoon.maameow.manager
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

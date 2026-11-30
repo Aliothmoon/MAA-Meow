@@ -10,9 +10,8 @@ static jmethodID g_key_down_method = nullptr;
 static jmethodID g_key_up_method = nullptr;
 static jmethodID g_start_app_method = nullptr;
 
-/* upcall 落到 DriverClass -> InputControlUtils/ActivityUtils，那边全是对隐藏 API 的反射，
- * 各家 ROM 上抛异常是常态。异常挂在 JNIEnv 上不清掉，下一次 JNI 调用就是未定义行为
- * （表现为下一轮 upcall 开头的 NewStringUTF 里 SIGSEGV），每次 upcall 后必须清 */
+/* upcall 落到 BridgeClientDriver 再经 Binder 转给特权进程，Java 侧抛出的异常挂在 JNIEnv 上不清掉，
+ * 下一次 JNI 调用就是未定义行为（表现为下一轮 upcall 开头的 NewStringUTF 里 SIGSEGV），每次 upcall 后必须清 */
 static int FinishUpcall(JNIEnv *env, jboolean result, const char *context) {
     if (CheckJNIException(env, context)) {
         return -1;
@@ -29,7 +28,7 @@ static int UpcallTouch(JNIEnv *env, MethodType method, const TouchArgs &touch, i
     }
     jboolean result = env->CallStaticBooleanMethod(g_driver_clz, mid, touch.p.x, touch.p.y,
                                                    touch.contact, displayId);
-    return FinishUpcall(env, result, "DriverClass.touch");
+    return FinishUpcall(env, result, "BridgeClientDriver.touch");
 }
 
 static int UpcallKey(JNIEnv *env, MethodType method, int keyCode, int displayId) {
@@ -38,7 +37,7 @@ static int UpcallKey(JNIEnv *env, MethodType method, int keyCode, int displayId)
         return -1;
     }
     jboolean result = env->CallStaticBooleanMethod(g_driver_clz, mid, keyCode, displayId);
-    return FinishUpcall(env, result, "DriverClass.key");
+    return FinishUpcall(env, result, "BridgeClientDriver.key");
 }
 
 static int UpcallStartApp(JNIEnv *env, const char *packageName, int displayId, bool forceStop) {
@@ -50,7 +49,7 @@ static int UpcallStartApp(JNIEnv *env, const char *packageName, int displayId, b
     jboolean result = env->CallStaticBooleanMethod(g_driver_clz, g_start_app_method, jPackageName,
                                                    displayId, static_cast<jboolean>(forceStop));
     env->DeleteLocalRef(jPackageName);
-    return FinishUpcall(env, result, "DriverClass.startApp");
+    return FinishUpcall(env, result, "BridgeClientDriver.startApp");
 }
 
 bool InitInputBridge(JavaVM *vm, JNIEnv *env, const char *driverClassName) {
@@ -78,7 +77,7 @@ bool InitInputBridge(JavaVM *vm, JNIEnv *env, const char *driverClassName) {
     g_start_app_method = env->GetStaticMethodID(g_driver_clz, "startApp",
                                                 "(Ljava/lang/String;IZ)Z");
 
-    if (CheckJNIException(env, "GetStaticMethodID(DriverClass)") ||
+    if (CheckJNIException(env, "GetStaticMethodID(BridgeClientDriver)") ||
         !g_touch_down_method || !g_touch_move_method || !g_touch_up_method ||
         !g_key_down_method || !g_key_up_method || !g_start_app_method) {
         ReleaseInputBridge(env);

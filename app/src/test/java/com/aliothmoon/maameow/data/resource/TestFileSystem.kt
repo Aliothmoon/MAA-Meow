@@ -24,9 +24,7 @@ internal fun dirBackedFileSystem(
     fun canonical(path: String): String = pathConfig?.normalizeResourcePath(path) ?: path
     fun read(path: String): ByteArray? {
         val norm = canonical(path)
-        val rel = when {
-            norm.startsWith(MaaVfsPaths.BASE_RESOURCE_PREFIX) ->
-                norm.removePrefix(MaaVfsPaths.BASE_RESOURCE_PREFIX)
+        val rel = MaaVfsPaths.packRelPath(norm) ?: when {
             norm.startsWith("/") || File(norm).isAbsolute -> {
                 val f = File(norm)
                 return if (f.isFile) f.readBytes() else null

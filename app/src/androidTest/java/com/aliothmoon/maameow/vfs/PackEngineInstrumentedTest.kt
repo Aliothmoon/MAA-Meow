@@ -28,6 +28,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -117,6 +120,35 @@ class PackEngineInstrumentedTest {
         } finally {
             runCatching { staged.stagedFile.delete() }
         }
+    }
+
+    @Test
+    fun legacyZstdCodec_isRejectedAtOpen() {
+        val dir = tempFolder.newFolder("codec1_src")
+        File(dir, "a.json").writeText("""{"k":"${"v".repeat(4096)}"}""")
+        val packFile = File(tempFolder.root, "codec1.pak")
+        PackIndexSerializer.packDirectoryToFile(dir, packFile, level = 6)
+        val pathBytes = packFile.absolutePath.toByteArray(Charsets.UTF_8)
+
+        val handle = NativeVfsLib.packOpenFile(pathBytes)
+        assertNotEquals(0L, handle)
+        NativeVfsLib.packClose(handle)
+
+        // 唯一条目的 codec 改成 1（旧 zstd）
+        RandomAccessFile(packFile, "rw").use { raf ->
+            val header = ByteArray(PackFormat.HEADER_SIZE).also { raf.readFully(it) }
+            val hdr = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val codecPos = hdr.getLong(PackFormat.HDR_OFF_INDEX_OFFSET) +
+                PackFormat.alignUp8(hdr.getInt(PackFormat.HDR_OFF_POOL_SIZE)) +
+                PackFormat.FILE_OFF_CODEC
+            val codec = ByteArray(4)
+            raf.seek(codecPos)
+            raf.readFully(codec)
+            assertEquals(PackFormat.CODEC_DEFLATE, ByteBuffer.wrap(codec).order(ByteOrder.LITTLE_ENDIAN).int)
+            raf.seek(codecPos)
+            raf.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(1).array())
+        }
+        assertEquals(0L, NativeVfsLib.packOpenFile(pathBytes))
     }
 
     @Test
@@ -464,6 +496,11 @@ class PackEngineInstrumentedTest {
             val baseMeta = fs.baseFileMeta()
             assertTrue("基线元数据应包含内置资源文件", baseMeta.isNotEmpty())
             assertNotNull(fs.readUtf8("version.json"))
+            assertEquals(
+                fs.readUtf8("global/YoStarEN/resource/recruitment.json"),
+                fs.readUtf8("/maa_vfs/global/YoStarEN/resource/recruitment.json"),
+            )
+            assertNotNull(fs.readUtf8("/maa_vfs/global/YoStarEN/resource/recruitment.json"))
             assertTrue(fs.list("").any { it.name == "version.json" && !it.isDir })
 
             // 1. sync/ 只作为 LoadResource 的一层交给 MaaCore，App 侧读资源不受它影响

@@ -7,7 +7,6 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.api.CdkRequiredException
@@ -30,7 +29,6 @@ import com.aliothmoon.maameow.data.model.update.UpdateProcessState
 import com.aliothmoon.maameow.data.model.update.UpdateSource
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.service.CoreFilesGate
-import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.update.checker.AppVersionChecker
 import com.aliothmoon.maameow.domain.service.update.checker.ResourceVersionChecker
 import com.aliothmoon.maameow.domain.service.update.resolver.AppDownloadUrlResolver
@@ -73,8 +71,6 @@ class UpdateService(
     private val repacker: ResourcePackRepacker,
     private val pathConfig: MaaPathConfig,
     private val fileSystem: MaaFileSystem,
-    private val coreProcessManager: MaaCoreProcessManager,
-    private val resourceLoader: MaaResourceLoader,
     private val achievementRepository: AchievementRepository,
     private val coreFiles: CoreFilesGate,
 ) {
@@ -451,14 +447,12 @@ class UpdateService(
         )
     }
 
-    /** 清除普通资源更新叠加包并重启 :maacore 恢复内置基线，不影响 maa.plus 热更缓存 */
+    /** 当前生效的资源版本：叠加包优先，否则内置基线 */
+    fun currentResourceVersion(): String? = fileSystem.version()
+
+    /** 清除普通资源更新叠加包恢复内置基线，不影响 maa.plus 热更缓存；资源签名随之变化，下次加载自动重启 :maacore */
     suspend fun resetResourceOverlay() = withContext(Dispatchers.IO) {
-        coreFiles.whenIdle {
-            fileSystem.clearOverlay()
-            runCatching { coreProcessManager.restartProcess() }
-                .onFailure { Timber.w(it, "restart :maacore during resource reset failed") }
-            resourceLoader.reset()
-        }
+        coreFiles.whenIdle { fileSystem.clearOverlay() }
     }
 
     private fun failResource(error: UpdateError): Result<Unit> {

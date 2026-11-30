@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.data.resource.PackFormat
 import com.aliothmoon.maameow.data.resource.PackIndexSerializer
 import com.aliothmoon.maameow.data.resource.PackStreamWriter
 import com.aliothmoon.maameow.data.resource.PackWrittenEntry
+import com.aliothmoon.maameow.data.resource.TasksJsonLayout
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.vfs.NativeVfsLib
 import kotlinx.coroutines.Dispatchers
@@ -60,15 +61,6 @@ class ResourcePackRepacker {
         private const val CHANGES_JSON = "changes.json"
         private const val DEFLATE_LEVEL = 6
         private const val COPY_SCRATCH_BYTES = 64 * 1024
-
-        private val GLOBAL_ROOT_TASKS_RE = Regex("""^global/([^/]+)/resource/tasks\.json$""")
-
-        /** 若资源更新包提供根级 tasks.json 而未提供 tasks/tasks.json，返回需派生的镜像路径 */
-        internal fun derivedTasksRelPath(relPath: String): String? {
-            if (relPath == "tasks.json") return "tasks/tasks.json"
-            val m = GLOBAL_ROOT_TASKS_RE.matchEntire(relPath) ?: return null
-            return "global/${m.groupValues[1]}/resource/tasks/tasks.json"
-        }
 
         internal fun resourceEntryToRelPath(entryName: String): String? {
             val clean = entryName.replace('\\', '/').trimStart('/')
@@ -136,7 +128,7 @@ class ResourcePackRepacker {
 
                         candidates.forEachIndexed { idx, (rel, ze) ->
                             val isVersionFile = rel == PackFormat.VERSION_FILE
-                            val derivedRel = derivedTasksRelPath(rel)?.takeIf { it !in candidatePaths }
+                            val derivedRel = TasksJsonLayout.nestedPath(rel)?.takeIf { it !in candidatePaths }
                             seenInZip.add(rel)
                             if (derivedRel != null) seenInZip.add(derivedRel)
 

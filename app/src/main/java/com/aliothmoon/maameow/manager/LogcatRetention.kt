@@ -1,4 +1,4 @@
-package com.aliothmoon.maameow.remote.internal
+package com.aliothmoon.maameow.manager
 
 import com.aliothmoon.maameow.constant.LogConfig
 import java.io.File

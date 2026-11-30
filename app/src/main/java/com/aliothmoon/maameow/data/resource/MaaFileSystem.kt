@@ -235,8 +235,7 @@ class MaaFileSystem(
     /** 读取字节：自动路由相对资源路径、/maa_vfs/base/resource/...、旧版路径与普通磁盘路径 */
     fun readBytes(path: String): ByteArray? {
         val canonical = canonicalize(path)
-        if (canonical.startsWith(MaaVfsPaths.BASE_RESOURCE_PREFIX)) {
-            val rel = canonical.removePrefix(MaaVfsPaths.BASE_RESOURCE_PREFIX)
+        MaaVfsPaths.packRelPath(canonical)?.let { rel ->
             return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, rel) }
         }
         if (canonical.startsWith("/") || File(canonical).isAbsolute) {

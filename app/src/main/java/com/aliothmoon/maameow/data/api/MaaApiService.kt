@@ -1,9 +1,9 @@
 package com.aliothmoon.maameow.data.api
 
 import android.content.Context
-import com.aliothmoon.maameow.constant.MaaApi
 import com.aliothmoon.maameow.constant.MaaApi.API_URLS
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.data.resource.TasksJsonLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
@@ -36,13 +36,10 @@ class MaaApiService(
         val root: File
     ) {
         companion object {
-            private val GLOBAL_TASKS_API_RE = Regex("""^resource/global/([^/]+)/resource/tasks\.json$""")
-
             internal fun storageRelPath(key: String): String {
-                if (key == MaaApi.TASKS_API) return "resource/tasks/tasks.json"
-                val m = GLOBAL_TASKS_API_RE.matchEntire(key)
-                if (m != null) return "resource/global/${m.groupValues[1]}/resource/tasks/tasks.json"
-                return key
+                val rel = key.removePrefix("resource/")
+                if (rel == key) return key
+                return TasksJsonLayout.nestedPath(rel)?.let { "resource/$it" } ?: key
             }
         }
 

@@ -518,11 +518,15 @@ bool EnsureClientAllocatedShm() {
         // 迁移已渲染的最新一帧到新共享内存槽 0，避免切换后丢首帧
         const int32_t oldSlot = g_shm.mem.ctrl->latest_slot.load(std::memory_order_acquire);
         const int64_t oldCount = g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire);
-        if (oldSlot >= 0 && oldSlot < bridge_shm::kSlotCount && oldCount > 0 && g_shm.mem.pixels_base) {
+        const int64_t oldSlotFrame = (oldSlot >= 0 && oldSlot < bridge_shm::kSlotCount)
+                                     ? g_shm.mem.ctrl->slot_frame[oldSlot].load(std::memory_order_acquire)
+                                     : 0;
+        if (oldSlotFrame != 0 && g_shm.mem.pixels_base) {
             std::memcpy(nextMem.pixels_base,
                         g_shm.mem.pixels_base + static_cast<size_t>(oldSlot) * slotSize,
                         slotSize);
-            newCtrl->slot_frame[0].store(oldCount, std::memory_order_relaxed);
+            // 黑帧沿用 kBlankFrameCount，BlankFrame 的去重判断才不失效
+            newCtrl->slot_frame[0].store(oldSlotFrame, std::memory_order_relaxed);
             newCtrl->latest_slot.store(0, std::memory_order_relaxed);
             newCtrl->frame_count.store(oldCount, std::memory_order_relaxed);
         }

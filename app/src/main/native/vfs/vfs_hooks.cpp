@@ -373,7 +373,7 @@ FILE *OpenPackEntryAsStream(const OverlayFileResult &res) {
 //  ByteHook 拦截实现
 // ═══════════════════════════════════════════════════════════════
 
-int HandleStatRoute(const VfsRoute &route, struct stat *st, bool follow_links) {
+int HandleStatRoute(const VfsRoute &route, struct stat *st) {
     switch (route.kind) {
         case RouteKind::VIRTUAL_DIR:
             FillStatDir(st);
@@ -403,7 +403,7 @@ int HookStat(const char *path, struct stat *st) {
     if (!VfsMountTable::IsVfsPath(path)) {
         return BYTEHOOK_CALL_PREV(HookStat, path, st);
     }
-    return HandleStatRoute(g_mounts.Resolve(path), st, true);
+    return HandleStatRoute(g_mounts.Resolve(path), st);
 }
 
 int HookLstat(const char *path, struct stat *st) {
@@ -411,7 +411,7 @@ int HookLstat(const char *path, struct stat *st) {
     if (!VfsMountTable::IsVfsPath(path)) {
         return BYTEHOOK_CALL_PREV(HookLstat, path, st);
     }
-    return HandleStatRoute(g_mounts.Resolve(path), st, false);
+    return HandleStatRoute(g_mounts.Resolve(path), st);
 }
 
 int HookFstatat(int dirfd, const char *path, struct stat *st, int flags) {
@@ -419,7 +419,7 @@ int HookFstatat(int dirfd, const char *path, struct stat *st, int flags) {
     if (!VfsMountTable::IsVfsPath(path)) {
         return BYTEHOOK_CALL_PREV(HookFstatat, dirfd, path, st, flags);
     }
-    return HandleStatRoute(g_mounts.Resolve(path), st, (flags & AT_SYMLINK_NOFOLLOW) == 0);
+    return HandleStatRoute(g_mounts.Resolve(path), st);
 }
 
 int HandleAccessRoute(const VfsRoute &route, int mode) {
@@ -469,7 +469,7 @@ char *HookRealpath(const char *path, char *resolved) {
     }
     VfsRoute route = g_mounts.Resolve(path);
     struct stat st{};
-    if (HandleStatRoute(route, &st, true) != 0) {
+    if (HandleStatRoute(route, &st) != 0) {
         return nullptr;
     }
     if (route.norm_vfs_path.size() >= PATH_MAX) {
@@ -492,7 +492,7 @@ ssize_t HookReadlink(const char *path, char *buf, size_t bufsiz) {
     }
     VfsRoute route = g_mounts.Resolve(path);
     struct stat st{};
-    if (HandleStatRoute(route, &st, false) != 0) {
+    if (HandleStatRoute(route, &st) != 0) {
         return -1;
     }
     // 虚拟只读层无符号链接，按 POSIX 返回 EINVAL
@@ -1108,6 +1108,11 @@ bool InitVfs(int base_apk_fd,
              uint64_t base_pack_size,
              const std::string &overlay_pack_path) {
     std::lock_guard lock(g_init_mu);
+    // 钩子装上后挂载表即只读，重复初始化直接复用；换包靠重启 :maacore
+    if (g_hooks_installed.load(std::memory_order_acquire)) {
+        HLOGW("InitVfs: already initialized, ignoring repeated call");
+        return true;
+    }
     auto base = PackArchive::OpenFromFd(base_apk_fd, base_pack_offset, base_pack_size);
     if (!base) {
         HLOGE("InitVfs failed: cannot open base pack fd=%d off=%llu sz=%llu",
