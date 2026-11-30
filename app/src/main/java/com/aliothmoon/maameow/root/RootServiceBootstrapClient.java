@@ -6,6 +6,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
+import android.util.Log;
+
+import java.util.ArrayList;
 
 import com.aliothmoon.maameow.third.Ln;
 import com.aliothmoon.maameow.third.wrappers.ServiceManager;
@@ -62,8 +65,13 @@ public final class RootServiceBootstrapClient {
                 return null;
             }
             ParcelFileDescriptor lifeline = readLifeline(reply);
-            System.err.println("[BootstrapClient] lifecycle binder received ok, lifeline=" + (lifeline != null));
-            return new BootstrapResult(lifecycleBinder, lifeline);
+            ArrayList<ParcelFileDescriptor> logFds = readLogFds(reply);
+            long logMaxSegmentBytes = reply.getLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, 0L);
+            int logMinPriority = reply.getInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, Log.WARN);
+            int logTzOffsetSec = reply.getInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, 0);
+            System.err.println("[BootstrapClient] lifecycle binder received ok, lifeline=" + (lifeline != null)
+                    + ", logFds=" + (logFds != null ? logFds.size() : 0));
+            return new BootstrapResult(lifecycleBinder, lifeline, logFds, logMaxSegmentBytes, logMinPriority, logTzOffsetSec);
         } catch (Throwable tr) {
             Ln.e("Failed to send binder back to app", tr);
             System.err.println("[BootstrapClient] exception: " + tr);
@@ -89,9 +97,25 @@ public final class RootServiceBootstrapClient {
         }
     }
 
-    /**
-     * 握手结果：app 生命周期 binder 与 lifeline 读端（可能为 null）
-     */
-    public record BootstrapResult(IBinder lifecycleBinder, ParcelFileDescriptor lifeline) {
+    @SuppressWarnings("deprecation")
+    private static ArrayList<ParcelFileDescriptor> readLogFds(Bundle reply) {
+        try {
+            return Build.VERSION.SDK_INT >= 33
+                    ? reply.getParcelableArrayList(RootServiceBootstrapRegistry.KEY_LOG_FDS, ParcelFileDescriptor.class)
+                    : reply.getParcelableArrayList(RootServiceBootstrapRegistry.KEY_LOG_FDS);
+        } catch (Throwable tr) {
+            Ln.w("Root bootstrap log fds unreadable", tr);
+            return null;
+        }
+    }
+
+    public record BootstrapResult(
+            IBinder lifecycleBinder,
+            ParcelFileDescriptor lifeline,
+            ArrayList<ParcelFileDescriptor> logFds,
+            long logMaxSegmentBytes,
+            int logMinPriority,
+            int logTzOffsetSec
+    ) {
     }
 }

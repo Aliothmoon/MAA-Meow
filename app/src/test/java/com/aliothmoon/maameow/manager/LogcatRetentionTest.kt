@@ -67,11 +67,15 @@ class LogcatRetentionTest {
         val oldCore = file("core/logcat_old.log", 30)
         val oldApp = file("app/logcat_old.log", 9)
         val recent = file("core/logcat_new.log", 1)
+        val activeCore = file("core/core.log", 30)
+        val activeRemote = file("remote/remote.0.log", 30)
 
         assertEquals(2, LogcatRetention.prune(logcat, wall))
         assertFalse(oldCore.exists())
         assertFalse(oldApp.exists())
         assertTrue(recent.exists())
+        assertTrue(activeCore.exists())
+        assertTrue(activeRemote.exists())
     }
 
     @Test

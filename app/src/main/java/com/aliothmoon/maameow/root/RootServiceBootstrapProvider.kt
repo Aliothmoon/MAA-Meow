@@ -37,6 +37,12 @@ class RootServiceBootstrapProvider : ContentProvider() {
         return Bundle().apply {
             putBinder(RootServiceBootstrapRegistry.KEY_APP_BINDER, appBinder)
             putParcelable(RootServiceBootstrapRegistry.KEY_LIFELINE, RootServiceBootstrapRegistry.lifelineReadEnd())
+            RootServiceBootstrapRegistry.openRemoteLogHandshake()?.let { logHandshake ->
+                putParcelableArrayList(RootServiceBootstrapRegistry.KEY_LOG_FDS, logHandshake.fds)
+                putLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, logHandshake.maxSegmentBytes)
+                putInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, logHandshake.minPriority)
+                putInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, logHandshake.tzOffsetSec)
+            }
         }
     }
 

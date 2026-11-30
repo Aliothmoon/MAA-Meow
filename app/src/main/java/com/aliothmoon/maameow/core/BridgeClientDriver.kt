@@ -1,6 +1,6 @@
 package com.aliothmoon.maameow.core
 
-import android.util.Log
+import com.aliothmoon.maameow.core.CoreLog as Log
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.aliothmoon.maameow.RemoteService

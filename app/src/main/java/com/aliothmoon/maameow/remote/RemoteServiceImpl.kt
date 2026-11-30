@@ -46,6 +46,7 @@ import com.aliothmoon.maameow.root.RootUserService
 import com.aliothmoon.maameow.third.Command
 import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
+import com.aliothmoon.maameow.utils.log.NativeLogLib
 import com.aliothmoon.maameow.third.Workarounds
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -206,7 +207,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
             runCatching { XmsfFirewall.ensureRestored() }
                 .onFailure { Ln.w("XmsFw boot restore failed: ${it.message}") }
             RemoteBootTrace.mark("SETUP_XMSF_RESTORED")
-            RemoteBootTrace.bindRuntimeDir(File(RemoteRuntimePaths.RUNTIME_DIR))
             Ln.i("NativeBridgeLib ping ${NativeBridgeLib.ping()}")
             // 不阻塞启动
             Thread({ PermissionGrantHelper.disablePhantomProcessKiller() }, "phantom-killer-setup").apply {
@@ -732,6 +732,19 @@ class RemoteServiceImpl : RemoteService.Stub() {
         // 空前缀行行命中，会把整份系统日志带出设备
         if (processPrefix.isNullOrEmpty()) return "# missing process prefix"
         return SystemLogDump.dump(sinceMs, untilMs, pid, processPrefix)
+    }
+
+    override fun setLogMinPriority(priority: Int) {
+        NativeLogLib.setMinPriority(priority)
+    }
+
+    override fun dumpCrashLog(deadPid: Int, processName: String?, sinceMs: Long): String {
+        return SystemLogDump.dumpCrashLog(deadPid, processName.orEmpty(), sinceMs)
+    }
+
+    override fun dumpAvcDenied(packageName: String?, pids: IntArray?): String {
+        if (packageName.isNullOrBlank()) return ""
+        return SystemLogDump.dumpAvcDenied(packageName, pids ?: IntArray(0))
     }
 
     override fun getProcessExitRecords(packageName: String?, sinceMs: Long, maxNum: Int): List<ProcessExitRecord> =

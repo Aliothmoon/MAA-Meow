@@ -3,12 +3,14 @@ package com.aliothmoon.maameow.manager
 import com.aliothmoon.maameow.constant.LogConfig
 import java.io.File
 
-/** logcat 抓取目录的保留策略：先按天数，再按总量从旧到新删 */
+/** 仅清理升级前遗留的 logcat_*.log */
 internal object LogcatRetention {
 
     private const val MS_PER_DAY = 24L * 60 * 60 * 1000
 
     data class Entry(val file: File, val lastModified: Long, val size: Long)
+
+    fun isLegacyCaptureFile(file: File): Boolean = file.name.startsWith("logcat_")
 
     fun selectExpired(
         entries: List<Entry>,
@@ -31,7 +33,7 @@ internal object LogcatRetention {
     fun prune(logcatDir: File, now: Long = System.currentTimeMillis()): Int {
         if (!logcatDir.isDirectory) return 0
         val entries = logcatDir.walkTopDown()
-            .filter { it.isFile }
+            .filter { it.isFile && isLegacyCaptureFile(it) }
             .map { Entry(it, it.lastModified(), it.length()) }
             .toList()
         return selectExpired(entries, now).count { it.delete() }

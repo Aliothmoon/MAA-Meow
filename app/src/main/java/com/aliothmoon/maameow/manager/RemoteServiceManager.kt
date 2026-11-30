@@ -5,7 +5,13 @@ import android.os.IBinder
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import android.util.Log
+import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.domain.models.RemoteBackend
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths
+import com.aliothmoon.maameow.root.RootServiceBootstrapRegistry
+import com.aliothmoon.maameow.utils.log.NativeLogLib
+import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +102,9 @@ object RemoteServiceManager {
 
     @Volatile
     private var boundBackend: RemoteBackend? = null
+
+    @Volatile
+    private var appSettingsRef: AppSettingsManager? = null
 
     // 起进程时的身份（uid），guarded by lock
     private var boundIdentity: Int? = null
@@ -195,13 +204,35 @@ object RemoteServiceManager {
         appSettings: AppSettingsManager,
         pathConfig: MaaPathConfig,
     ) {
+        appSettingsRef = appSettings
         ServiceBootLogger.init(File(pathConfig.debugDir))
         ShizukuManager.initSui(context.packageName)
         RemoteAccessCoordinator.initialize(appSettings)
         RootRemoteServiceConnector.initialize(context)
         ShizukuProcessServiceConnector.initialize(context)
-        LogcatServiceManager.initialize(context)
+        val remoteLogDir = File(pathConfig.debugDir, "logcat/remote")
+        RootServiceBootstrapRegistry.setRemoteLogProvider {
+            runCatching {
+                val fds = RemoteLogRingSlots.openForHandshake(remoteLogDir, LogConfig.REMOTE_LOG_RING_SLOTS)
+                RootServiceBootstrapRegistry.RemoteLogHandshake(
+                    fds = fds,
+                    maxSegmentBytes = LogConfig.REMOTE_LOG_SEGMENT_BYTES,
+                    minPriority = if (appSettings.debugMode.value) Log.VERBOSE else Log.WARN,
+                    tzOffsetSec = NativeLogLib.currentTzOffsetSeconds(),
+                )
+            }.onFailure { Timber.w(it, "open remote log ring fds failed") }.getOrNull()
+        }
     }
+
+    fun readRuntimeLogTailFallback(fileName: String, maxBytes: Int = 65_536): String? = runCatching {
+        val backend = appSettingsRef?.startupBackend?.value ?: return@runCatching null
+        val spawner = when (backend) {
+            RemoteBackend.SHIZUKU -> ShizukuSpawner
+            RemoteBackend.ROOT -> SuSpawner
+        }
+        val file = RemoteRuntimePaths.bootLogFile(fileName)
+        spawner.readFileTail(file.path, maxBytes)
+    }.getOrNull()
 
     private fun onBinderDied(recipient: BindingDeathRecipient) {
         synchronized(lock) {

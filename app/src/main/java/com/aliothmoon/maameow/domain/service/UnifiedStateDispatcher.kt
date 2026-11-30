@@ -33,6 +33,7 @@ class UnifiedStateDispatcher(
     private val chainState: TaskChainState,
     private val coreProcessManager: MaaCoreProcessManager,
     private val processExitJournal: ProcessExitJournal,
+    private val crashRecovery: CrashRecoveryRecorder,
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -76,6 +77,12 @@ class UnifiedStateDispatcher(
                 }
         }
         Timber.i("Started observing unified state")
+
+        scope.launch {
+            coreProcessManager.unexpectedDeath.collect { death ->
+                crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs)
+            }
+        }
 
         // 监听 :maacore 进程意外退出：任务运行中时补发死亡事件并重置资源状态
         scope.launch {
@@ -163,6 +170,7 @@ class UnifiedStateDispatcher(
                 // 先跑幂等 setup，与可能仍在收尾的 :maacore 预热并行推进
                 srv.setup()
                 ServiceBootLogger.syncFromRemoteAsync(srv)
+                crashRecovery.onRemoteConnected(srv)
                 permissionManager.grantRequiredPermissions(srv)
                 val mode = appSettingsManager.runMode.value
                 srv.setVirtualDisplayMode(mode.displayMode)
@@ -178,6 +186,9 @@ class UnifiedStateDispatcher(
     }
 
     fun onServiceDied() {
+        RemoteServiceManager.lastServicePid?.let { deadPid ->
+            crashRecovery.recordUnexpectedRemoteDeath(deadPid, System.currentTimeMillis())
+        }
         resourceLoader.onRemoteServiceDisconnected()
         _serviceDiedEvent.tryEmit(Unit)
     }

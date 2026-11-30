@@ -151,4 +151,10 @@ interface RemoteService {
 
     // 删掉旧版提权进程在 App 外置目录写下的 shell/root 属主文件，返回删除数
     int purgeLegacyElevatedFiles(String appRootDir) = 76;
+
+    oneway void setLogMinPriority(int priority) = 77;
+
+    String dumpCrashLog(int deadPid, String processName, long sinceMs) = 78;
+
+    String dumpAvcDenied(String packageName, in int[] pids) = 79;
 }

@@ -6,7 +6,10 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.os.IBinder;
 
+import android.util.Log;
+
 import com.aliothmoon.maameow.third.Ln;
+import com.aliothmoon.maameow.utils.log.NativeLogLib;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -45,6 +48,11 @@ public final class RootUserService {
             setAppName(appName, userId);
 
             Context packageContext = createPackageContextAsUser(systemContext, parsed.packageName, userId);
+            // 早期用 dup(fd 2) 接管日志，避免握手前崩溃丢失
+            String nativeLibDir = packageContext.getApplicationInfo().nativeLibraryDir;
+            if (NativeLogLib.loadFromDir(nativeLibDir) && NativeLogLib.initFromStderr(Log.VERBOSE)) {
+                Ln.setNativeLogActive(true);
+            }
             Application application = null;
             try {
                 application = makeApplication(activityThread, packageContext);

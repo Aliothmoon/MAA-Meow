@@ -47,4 +47,6 @@ interface MaaCoreService {
     boolean Running();
 
     String GetVersion();
+
+    oneway void setLogMinPriority(int priority);
 }

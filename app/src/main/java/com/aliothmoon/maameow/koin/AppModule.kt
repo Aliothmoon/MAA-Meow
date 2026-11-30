@@ -112,7 +112,9 @@ import com.aliothmoon.maameow.domain.service.TaskEndRegistry
 import com.aliothmoon.maameow.domain.service.ToolboxExportService
 import com.aliothmoon.maameow.domain.service.UnifiedStateDispatcher
 import com.aliothmoon.maameow.domain.service.ProcessExitJournal
+import com.aliothmoon.maameow.data.log.CrashLogRecovery
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
+import com.aliothmoon.maameow.domain.service.CrashRecoveryRecorder
 import com.aliothmoon.maameow.domain.service.UnlockGestureReader
 import com.aliothmoon.maameow.domain.service.WakeCredentialSource
 import com.aliothmoon.maameow.domain.service.WakeUnlockEngine
@@ -397,6 +399,7 @@ val appModule = module {
     singleOf(::WakeCredentialSource)
 
     singleOf(::UnifiedStateDispatcher)
+    singleOf(::CrashLogRecovery) { bind<CrashRecoveryRecorder>() }
     singleOf(::ProcessExitRecorder) { bind<ProcessExitJournal>() }
     // scope 走构造默认值，singleOf 会试图解析它
     single {

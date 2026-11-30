@@ -17,6 +17,9 @@
 -keep class com.aliothmoon.maameow.vfs.NativeVfsLib {
     native <methods>;
 }
+-keep class com.aliothmoon.maameow.utils.log.NativeLogLib {
+    native <methods>;
+}
 
 # libbridge_client FindClass + GetStaticMethodID
 -keep class com.aliothmoon.maameow.core.BridgeClientDriver {
@@ -38,7 +41,6 @@
 
 # Shizuku / Root 按类名拉起
 -keep class com.aliothmoon.maameow.remote.RemoteServiceImpl { <init>(); }
--keep class com.aliothmoon.maameow.remote.LogcatCaptureServiceImpl { <init>(); }
 -keep class com.aliothmoon.maameow.root.RemoteServiceStarter {
     public static void main(java.lang.String[]);
 }
@@ -55,8 +57,6 @@
 -keep class com.aliothmoon.maameow.MaaCoreService$Stub { *; }
 -keep class com.aliothmoon.maameow.MaaCoreCallback { *; }
 -keep class com.aliothmoon.maameow.MaaCoreCallback$Stub { *; }
--keep class com.aliothmoon.maameow.ILogcatService { *; }
--keep class com.aliothmoon.maameow.ILogcatService$Stub { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback$Stub { *; }
 -keep class com.aliothmoon.maameow.IBridgeShmCallback { *; }

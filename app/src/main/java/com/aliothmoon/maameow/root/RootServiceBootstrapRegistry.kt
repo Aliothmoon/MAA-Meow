@@ -21,12 +21,33 @@ object RootServiceBootstrapRegistry : BootstrapRegistry {
     const val KEY_SERVICE_BINDER = "service_binder"
     const val KEY_APP_BINDER = "app_binder"
     const val KEY_LIFELINE = "lifeline"
+    const val KEY_LOG_FDS = "log_fds"
+    const val KEY_LOG_MAX_SEGMENT_BYTES = "log_max_segment_bytes"
+    const val KEY_LOG_MIN_PRIORITY = "log_min_priority"
+    const val KEY_LOG_TZ_OFFSET_SEC = "log_tz_offset_sec"
 
     private val pendingBinders = ConcurrentHashMap<String, CompletableDeferred<IBinder>>()
     private val appLifecycleBinder = Binder()
 
     // 写端常驻不写：App 进程一没内核就关掉它，各提权进程的读端随即 EOF
     private val lifeline: Array<ParcelFileDescriptor> by lazy { ParcelFileDescriptor.createPipe() }
+
+    data class RemoteLogHandshake(
+        val fds: ArrayList<ParcelFileDescriptor>,
+        val maxSegmentBytes: Long,
+        val minPriority: Int,
+        val tzOffsetSec: Int,
+    )
+
+    @Volatile
+    private var remoteLogProvider: (() -> RemoteLogHandshake?)? = null
+
+    fun setRemoteLogProvider(provider: (() -> RemoteLogHandshake?)?) {
+        remoteLogProvider = provider
+    }
+
+    fun openRemoteLogHandshake(): RemoteLogHandshake? =
+        runCatching { remoteLogProvider?.invoke() }.getOrNull()
 
     /** 每次给一份 dup：回包写出时若按返回值语义关掉，关的也只是副本 */
     fun lifelineReadEnd(): ParcelFileDescriptor = lifeline[0].dup()

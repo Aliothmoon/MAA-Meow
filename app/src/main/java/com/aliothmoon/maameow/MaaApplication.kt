@@ -1,7 +1,13 @@
 package com.aliothmoon.maameow
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
+import android.os.Build
+import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -36,8 +42,11 @@ import com.aliothmoon.maameow.telemetry.TelemetryController
 import com.aliothmoon.maameow.utils.CrashHandler
 import com.aliothmoon.maameow.utils.NightModeBootstrap
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap
-import com.aliothmoon.maameow.utils.log.LogTreeHolder
+import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.data.log.ApplicationLogWriter
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
+import com.aliothmoon.maameow.utils.log.LogTreeHolder
+import com.aliothmoon.maameow.utils.log.NativeLogLib
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
@@ -90,6 +99,7 @@ class MaaApplication : Application() {
         Packages.bindOverrides(appSettingsManager.gamePackages)
         // 不等设置读盘，冷启动 receiver / FGS 的日志与崩溃才接得住
         treeHolder.setup()
+        registerTimezoneWatcher()
         crashHandler.init(this)
         NightModeBootstrap.applyCached(this)
 
@@ -113,6 +123,7 @@ class MaaApplication : Application() {
     }
 
     private fun postCreateApplication() {
+        observeDebugModeLogging()
         telemetry.setup()
         applicationScope.launch { get<ProcessExitRecorder>().recordSelf() }
         RemoteServiceManager.initialize(this, appSettingsManager, pathConfig)
@@ -137,6 +148,34 @@ class MaaApplication : Application() {
             get<MaaSessionLogger>().cleanupOldLogs()
         }
         doSyncScheduleAlarms()
+    }
+
+    private fun registerTimezoneWatcher() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                NativeLogLib.setTzOffsetSeconds(NativeLogLib.currentTzOffsetSeconds())
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(receiver, filter)
+        }
+    }
+
+    private fun observeDebugModeLogging() {
+        val writer = get<ApplicationLogWriter>()
+        val coreProcessManager = get<MaaCoreProcessManager>()
+        applicationScope.launch {
+            appSettingsManager.debugMode.collect { enabled ->
+                val minPrio = if (enabled) Log.VERBOSE else Log.WARN
+                writer.setDebugMode(enabled)
+                runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogMinPriority(minPrio) }
+                runCatching { coreProcessManager.getOrNull()?.setLogMinPriority(minPrio) }
+            }
+        }
     }
 
     private fun cleanCachedUpdateApks() {

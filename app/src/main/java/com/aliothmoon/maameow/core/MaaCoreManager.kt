@@ -2,7 +2,7 @@ package com.aliothmoon.maameow.core
 
 import android.content.Context
 import android.content.res.AssetFileDescriptor
-import android.util.Log
+import com.aliothmoon.maameow.core.CoreLog as Log
 import com.aliothmoon.maameow.data.resource.PackFormat
 import com.aliothmoon.maameow.maa.MaaCoreLibrary
 import com.sun.jna.Native

@@ -4,7 +4,8 @@ import android.os.Binder
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
-import android.util.Log
+import com.aliothmoon.maameow.utils.log.NativeLogLib
+import com.aliothmoon.maameow.core.CoreLog as Log
 import com.aliothmoon.maameow.IBridgeShmCallback
 import com.aliothmoon.maameow.MaaCoreCallback
 import com.aliothmoon.maameow.MaaCoreService
@@ -374,6 +375,10 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
     override fun GetVersion(): String =
         MaaCoreManager.MaaContext?.AsstGetVersion() ?: "MaaCore not loaded"
 
+    override fun setLogMinPriority(priority: Int) {
+        NativeLogLib.setMinPriority(priority)
+    }
+
     private fun notifyStaleGuard(active: Boolean) {
         runCatching { remoteService.get()?.setStaleFrameGuardActive(active) }
             .onFailure { Log.w(TAG, "setStaleFrameGuardActive($active) failed: ${it.message}") }
@@ -387,6 +392,7 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
         if (!crashInstalled.compareAndSet(false, true)) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            Log.e(TAG, "Uncaught exception in :maacore thread=${thread.name}", throwable)
             CrashHandler.writeCrashReport(
                 crashDir = crashDir,
                 filePrefix = "crash_core",

@@ -1,7 +1,6 @@
 package com.aliothmoon.maameow.domain.service
 
 import android.os.IBinder
-import android.os.Process
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.core.MaaCoreProcessManager
@@ -11,18 +10,13 @@ import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.HotUpdateSync
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
-import com.aliothmoon.maameow.manager.LogcatServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
 import com.aliothmoon.maameow.utils.JsonUtils
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonArray
@@ -57,7 +51,6 @@ class MaaResourceLoader(
     private val invalidateCounter = AtomicInteger(0)
 
     private val loadMutex = Mutex()
-    private val logcatScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** 已接触过 LoadResource 的 :maacore 进程 binder（中途失败也记为已污染） */
     @Volatile
@@ -174,6 +167,8 @@ class MaaResourceLoader(
         if (!envOk) {
             return maa to "Failed to initialize :maacore environment"
         }
+        val minPrio = if (appSettings.debugMode.value) android.util.Log.VERBOSE else android.util.Log.WARN
+        runCatching { maa.setLogMinPriority(minPrio) }
 
         // 下发 LoadResource 即视为污染，中途失败下次也会走重启
         loadedCoreBinder = maa.asBinder()
@@ -252,19 +247,6 @@ class MaaResourceLoader(
                     val msg = err ?: "Failed to connect :maacore"
                     _state.value = State.Failed(msg)
                     return@useRemoteService Result.failure(Exception(msg))
-                }
-
-                if (appSettings.debugMode.value) {
-                    val appPid = Process.myPid()
-                    val corePid = runCatching { maa.pid() }.getOrDefault(0)
-                    val remotePid = runCatching { srv.pid() }.getOrDefault(0)
-                    val debugDir = File(pathConfig.debugDir)
-                    logcatScope.launch {
-                        runCatching {
-                            LogcatServiceManager.bind()
-                            LogcatServiceManager.startCapture(appPid, corePid, remotePid, debugDir)
-                        }.onFailure { Timber.w(it, "LogcatService startCapture failed") }
-                    }
                 }
 
                 loadedRemoteBinder = srv.asBinder()

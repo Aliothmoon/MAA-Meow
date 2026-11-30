@@ -6,10 +6,14 @@ import android.os.Looper;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 
+import android.os.Process;
+
 import com.aliothmoon.maameow.third.Ln;
+import com.aliothmoon.maameow.utils.log.NativeLogLib;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
 
 /** Shizuku / Root 共用的提权服务入口 */
 public final class RemoteServiceStarter {
@@ -27,6 +31,7 @@ public final class RemoteServiceStarter {
     // app_process 进程没有系统建好的主 Looper，只能自己建
     @SuppressWarnings("deprecation")
     public static void main(String[] args) {
+        Ln.setEarlyBootStderr(true);
         System.err.println("[" + TAG + "] main() entry");
         if (Looper.getMainLooper() == null) {
             Looper.prepareMainLooper();
@@ -73,6 +78,7 @@ public final class RemoteServiceStarter {
             Ln.e(TAG + ": failed to link app lifecycle binder", tr);
             return false;
         }
+        attachRemoteLogRing(result);
         watchLifeline(result.lifeline(), service);
         return true;
     }
@@ -80,6 +86,40 @@ public final class RemoteServiceStarter {
     /** 两路死讯先到先走：binder 通知要等线程池，被卡住的调用占满时送不到，lifeline 独占线程不受影响 */
     private static void onAppGone(String reason, IBinder service) {
         ProcessExit.exit(reason, () -> destroyService(service));
+    }
+
+    private static void attachRemoteLogRing(RootServiceBootstrapClient.BootstrapResult result) {
+        ArrayList<ParcelFileDescriptor> logFds = result.logFds();
+        if (logFds == null || logFds.isEmpty()) {
+            return;
+        }
+        try {
+            int[] rawFds = new int[logFds.size()];
+            for (int i = 0; i < logFds.size(); i++) {
+                ParcelFileDescriptor pfd = logFds.get(i);
+                rawFds[i] = pfd != null ? pfd.getFd() : -1;
+            }
+            if (NativeLogLib.attachFdRing(
+                    rawFds,
+                    result.logMaxSegmentBytes(),
+                    result.logMinPriority(),
+                    result.logTzOffsetSec()
+            )) {
+                Ln.setNativeLogActive(true);
+                NativeLogLib.writeRaw("\n=== RemoteService Start pid=" + Process.myPid() + " ===\n");
+            }
+        } catch (Throwable tr) {
+            Ln.w(TAG + ": attachRemoteLogRing failed", tr);
+        } finally {
+            for (ParcelFileDescriptor pfd : logFds) {
+                if (pfd != null) {
+                    try {
+                        pfd.close();
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
+        }
     }
 
     private static void watchLifeline(ParcelFileDescriptor lifeline, IBinder service) {

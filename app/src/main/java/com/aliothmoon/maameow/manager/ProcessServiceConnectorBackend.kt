@@ -335,7 +335,7 @@ abstract class ProcessServiceConnectorBackend(
         const val ALIVE_POLL_INTERVAL_MS = 400L
         const val RESIDUAL_POLL_MS = 300L
         const val LOG_TAIL_LINES = 5
-        const val LAUNCH_LOG_TAIL_BYTES = 32_768
+        const val LAUNCH_LOG_TAIL_BYTES = 65_536
         const val BOOT_TRACE_LOG_NAME = RemoteRuntimePaths.BOOT_TRACE_LOG_NAME
     }
 }

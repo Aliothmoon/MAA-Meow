@@ -7,10 +7,12 @@ import android.graphics.Point
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.os.Process
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
@@ -217,9 +219,11 @@ class LogExportService(
                 }
             }
 
-            // 截图压不动，留到最后按剩余预算装；日志不裁，asst.log 刚轮转完时现场全在 asst.bak.log 里
+            // 截图压不动，留到最后按剩余预算装；优先段必收，历史滚动段从新到旧按预算收
             val screenshots = mutableListOf<Screenshot>()
+            val nonScreenshots = mutableListOf<File>()
             appendRemoteRuntimeLogs(zos)
+            appendAvcDeniedSnapshot(zos)
             appendCoreCrashLog(zos)
 
             val skipped = mutableListOf<String>()
@@ -227,6 +231,25 @@ class LogExportService(
                 val name = file.relativeTo(baseDir).invariantSeparatorsPath
                 if (LogExportCollector.isScreenshot(name)) {
                     screenshots += Screenshot(name, file.length(), file.lastModified()) { FileInputStream(file) }
+                } else {
+                    nonScreenshots += file
+                }
+            }
+
+            val (priorityLogs, olderRollingLogs) = LogExportCollector.partitionLogsForExport(nonScreenshots, baseDir)
+            for (file in priorityLogs) {
+                val name = file.relativeTo(baseDir).invariantSeparatorsPath
+                try {
+                    FileInputStream(file).use { zos.addEntry(name, it, file.lastModified()) }
+                } catch (e: IOException) {
+                    Timber.w(e, "Skip unreadable log file: %s", name)
+                    skipped += "$name: ${e.message}"
+                }
+            }
+            for (file in olderRollingLogs) {
+                val name = file.relativeTo(baseDir).invariantSeparatorsPath
+                if (counter.count >= LogConfig.EXPORT_MAX_LOG_COMPRESSED_BYTES) {
+                    skipped += "$name: over log export budget"
                     continue
                 }
                 try {
@@ -272,16 +295,32 @@ class LogExportService(
             .onFailure { Timber.w(it, "Failed to append MaaCore crash.log") }
     }
 
-    /** 附带特权侧 /data/local/tmp/maameow_runtime* 里的极小 launcher/boot 启动日志 */
     private fun appendRemoteRuntimeLogs(zos: ZipOutputStream) {
-        val srv = RemoteServiceManager.getInstanceOrNull() ?: return
+        val srv = RemoteServiceManager.getInstanceOrNull()
         for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES) {
-            val tail = runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
+            val tail = if (srv != null) {
+                runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
+            } else {
+                RemoteServiceManager.readRuntimeLogTailFallback(fileName, 65_536).orEmpty()
+            }
             if (tail.isNotEmpty()) {
                 runCatching {
                     zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/$fileName", tail.byteInputStream())
                 }.onFailure { Timber.w(it, "Failed to append remote runtime log: %s", fileName) }
             }
+        }
+    }
+
+    private fun appendAvcDeniedSnapshot(zos: ZipOutputStream) {
+        val srv = RemoteServiceManager.getInstanceOrNull() ?: return
+        val remotePid = runCatching { srv.pid() }.getOrDefault(0)
+        val myPid = runCatching { Process.myPid() }.getOrDefault(0)
+        val pids = intArrayOf(myPid, remotePid).filter { it > 0 }.toIntArray()
+        val avc = runCatching { srv.dumpAvcDenied(context.packageName, pids) }.getOrDefault("")
+        if (avc.isNotEmpty()) {
+            runCatching {
+                zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/avc_denied.log", avc.byteInputStream())
+            }.onFailure { Timber.w(it, "Failed to append avc_denied.log") }
         }
     }
 

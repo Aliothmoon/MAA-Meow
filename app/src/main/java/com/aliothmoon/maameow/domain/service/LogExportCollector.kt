@@ -74,6 +74,34 @@ object LogExportCollector {
         }
     }
 
+    /** 拆出优先必留段与按时间倒序的历史滚动段 */
+    fun partitionLogsForExport(files: List<File>, baseDir: File): Pair<List<File>, List<File>> {
+        val relOf = files.associateWith { it.relativeTo(baseDir).invariantSeparatorsPath }
+        val newestRemote = files
+            .filter { REMOTE_SLOT_REGEX.matches(relOf.getValue(it)) }
+            .maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
+
+        val priority = ArrayList<File>(files.size)
+        val older = ArrayList<File>()
+        for (file in files) {
+            val rel = relOf.getValue(file)
+            val isOlderRolling = OLDER_NUMBERED_REGEX.matches(rel) ||
+                LEGACY_LOGCAT_REGEX.matches(rel) ||
+                (REMOTE_SLOT_REGEX.matches(rel) && file != newestRemote)
+            if (isOlderRolling) {
+                older += file
+            } else {
+                priority += file
+            }
+        }
+        older.sortByDescending { it.lastModified() }
+        return priority to older
+    }
+
+    private val OLDER_NUMBERED_REGEX = Regex("""^(error_logs/error|logcat/core/core)\.[1-9][0-9]*\.log$""")
+    private val REMOTE_SLOT_REGEX = Regex("""^logcat/remote/remote\.[0-9]+\.log$""")
+    private val LEGACY_LOGCAT_REGEX = Regex("""^logcat/.+/logcat_.*\.log$""")
+
     private fun isUnderRollingDir(path: String): Boolean {
         val anchored = "/$path"
         return ROLLING_DIR_MARKERS.any { anchored.contains(it) }
