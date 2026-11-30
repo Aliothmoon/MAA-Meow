@@ -9,6 +9,7 @@ import android.os.IBinder
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.MaaApi
+import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.api.MaaApiService
@@ -309,10 +310,13 @@ class StorageRefactorIntegrationTest {
         }
         ServiceBootLogger.syncFromRemote(remoteSrv)
         File(pathConfig.debugDir, "gui/meow.log").apply { parentFile!!.mkdirs(); writeText("gui line\n") }
+        File(pathConfig.rootDir, MaaFiles.MAACORE_CRASH_LOG).writeText("=== FATAL ERROR ===\n")
 
         val evidenceStore = LocalEvidenceStore(File(pathConfig.debugDir))
         val asstEvidence = EvidenceFile("service_boot_debug.log", "text/plain", core = true)
         assertEquals("boot ready\n", String(evidenceStore.read(asstEvidence, 0, 64), Charsets.UTF_8))
+        val crashEvidence = EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, "maacore", core = true)
+        assertEquals("=== FATAL ERROR ===\n", String(evidenceStore.read(crashEvidence, 0, 64), Charsets.UTF_8))
 
         val achievementRepo = mockk<AchievementRepository>(relaxed = true)
         coJustRun { achievementRepo.report(any()) }
@@ -335,6 +339,7 @@ class StorageRefactorIntegrationTest {
             assertTrue(names.contains("shizuku_launch_debug.log"))
             assertTrue(names.contains("service_boot_debug.log"))
             assertTrue(names.contains("gui/meow.log"))
+            assertTrue(names.contains(LogExportService.CORE_CRASH_ENTRY))
         }
     }
 }

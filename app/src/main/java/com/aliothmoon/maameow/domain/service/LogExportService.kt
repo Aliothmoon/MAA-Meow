@@ -59,6 +59,7 @@ class LogExportService(
     companion object {
         private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
         private val INFO_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS (Z)")
+        const val CORE_CRASH_ENTRY = "maacore_crash.log"
     }
 
     /** 导出日志 ZIP，失败返回 null；外置存储不可写时回退到内部 cacheDir，不删除 debug 源日志 */
@@ -219,6 +220,7 @@ class LogExportService(
             // 截图压不动，留到最后按剩余预算装；日志不裁，asst.log 刚轮转完时现场全在 asst.bak.log 里
             val screenshots = mutableListOf<Screenshot>()
             appendRemoteRuntimeLogs(zos)
+            appendCoreCrashLog(zos)
 
             val skipped = mutableListOf<String>()
             for (file in logFiles) {
@@ -260,6 +262,14 @@ class LogExportService(
         putNextEntry(ZipEntry(name).also { if (time > 0) it.time = time })
         input.copyTo(this, bufferSize = 64 * 1024)
         closeEntry()
+    }
+
+    /** MaaCore 的 crash.log 在 UserDir 根，不在 debug/ 里；改名入包，免得和 debug 版写的 debug/crash.log 重名 */
+    private fun appendCoreCrashLog(zos: ZipOutputStream) {
+        val file = File(pathConfig.rootDir, MaaFiles.MAACORE_CRASH_LOG)
+        if (!file.isFile) return
+        runCatching { FileInputStream(file).use { zos.addEntry(CORE_CRASH_ENTRY, it, file.lastModified()) } }
+            .onFailure { Timber.w(it, "Failed to append MaaCore crash.log") }
     }
 
     /** 附带特权侧 /data/local/tmp/maameow_runtime* 里的极小 launcher/boot 启动日志 */

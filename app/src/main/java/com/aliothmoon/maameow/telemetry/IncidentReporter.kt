@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.nio.ByteBuffer
+import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -244,7 +245,7 @@ internal class IncidentReporter(
 
         /** Core 的崩溃现场与启动诊断日志体积小却最要紧，排在前面免得被大日志挤掉 */
         fun runFiles(session: EvidenceFile?): List<EvidenceFile> = listOf(
-            EvidenceFile(LocalEvidenceStore.MAACORE_CRASH_LOG, kind = "maacore", core = true),
+            EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, kind = "maacore", core = true),
         ) + BOOT_LOGS + taskFiles(session)
     }
 }

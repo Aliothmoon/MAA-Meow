@@ -7,13 +7,16 @@ object MaaFiles {
     const val DEBUG = "debug"
     const val SCREENSHOTS = "screenshots"
 
-    /** 独立数据目录模式下，提权进程 debug/ 在日志包里的目录名 */
+    /** 提权侧运行期启动日志在日志包里的目录名 */
     const val EXPORT_REMOTE_DIR = "remote"
 
-    /** 最近一次热更包留档（根目录下），独立目录模式下投递给提权进程 */
+    /** 旧版热更包留档（根目录下），仅剩旧目录清理引用 */
     const val LAST_RESOURCE_UPDATE_ZIP = "last_resource_update.zip"
     const val VERSION_FILE = "version.json"
     const val APP_VERSION_FILE = ".version"
+
+    /** release 版 MaaCore 写在 UserDir 根，不在 debug/ 下 */
+    const val MAACORE_CRASH_LOG = "crash.log"
 
     /** Android 特化覆盖目录名 */
     const val OVERRIDES = "overrides"
