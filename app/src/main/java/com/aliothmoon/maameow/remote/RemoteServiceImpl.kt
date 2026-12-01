@@ -501,7 +501,12 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun setMonitorSurface(surface: Surface?) {
         Ln.i("$TAG: setMonitorSurface(${surface != null})")
-        NativeBridgeLib.setPreviewSurface(surface)
+        try {
+            NativeBridgeLib.setPreviewSurface(surface)
+        } finally {
+            // Binder 反序列化会新建 Surface 代理，native 已由 ANativeWindow_fromSurface 增持引用
+            surface?.release()
+        }
         synchronized(keepAliveLock) {
             previewKeepAlive = surface != null
             if (previewKeepAlive) backgroundDisplayId()?.let { PowerController.ensureDisplayAwake(it) }

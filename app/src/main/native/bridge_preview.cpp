@@ -60,7 +60,6 @@ void main() {
 }
 )";
 
-static jobject g_previewSurfaceObj = nullptr;
 static std::mutex g_previewMutex;
 static std::atomic<bool> g_hasPreview{false};
 
@@ -387,21 +386,10 @@ static void RenderLoop() {
 void SetPreviewSurface(JNIEnv *env, jobject jSurface) {
     std::lock_guard<std::mutex> lock(g_previewMutex);
 
-    if (g_previewSurfaceObj && env && env->IsSameObject(jSurface, g_previewSurfaceObj)) {
-        return;
-    }
-
-    if (g_previewSurfaceObj && env) {
-        env->DeleteGlobalRef(g_previewSurfaceObj);
-        g_previewSurfaceObj = nullptr;
-    }
-
     ANativeWindow *window = nullptr;
     if (jSurface && env) {
         window = ANativeWindow_fromSurface(env, jSurface);
-        if (window) {
-            g_previewSurfaceObj = env->NewGlobalRef(jSurface);
-        } else {
+        if (!window) {
             LOGE("SetPreviewSurface: ANativeWindow_fromSurface failed");
         }
     }
@@ -447,11 +435,8 @@ void SetPreviewMinIntervalMs(int intervalMs) {
 void ShutdownPreview(JNIEnv *env) {
     // 不走 SetPreviewSurface(nullptr)：它会让渲染线程先拆窗口，收摊那一帧黑屏就没处画了
     std::lock_guard<std::mutex> lock(g_previewMutex);
+    (void) env;
     g_hasPreview.store(false, std::memory_order_release);
-    if (g_previewSurfaceObj && env) {
-        env->DeleteGlobalRef(g_previewSurfaceObj);
-        g_previewSurfaceObj = nullptr;
-    }
     bool wasRunning;
     {
         // drained 在解锁后、join 前析构；锁内改停止标志防丢通知

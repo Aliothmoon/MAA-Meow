@@ -6,6 +6,7 @@ import android.os.IBinder
 import android.view.Display
 import android.view.Surface
 import com.aliothmoon.maameow.bridge.NativeBridgeLib
+import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig.VD_NAME
 import com.aliothmoon.maameow.third.DisplayInfo
 import com.aliothmoon.maameow.third.Ln
@@ -23,6 +24,7 @@ object PrimaryDisplayManager {
     private val state = AtomicInteger(STATE_IDLE)
     private val display = AtomicReference<IBinder?>()
     private val virtualDisplay = AtomicReference<VirtualDisplay?>()
+    private val captureSurface = AtomicReference<Surface?>()
     private val setup = AtomicBoolean(false)
 
     const val DISPLAY_ID = Display.DEFAULT_DISPLAY
@@ -90,14 +92,29 @@ object PrimaryDisplayManager {
         val info = displayInfo.get()
         val width = info.size().width()
         val height = info.size().height()
-        val surface = NativeBridgeLib.setupNativeCapturer(width, height)
-        createVirtualDisplay(surface, info)
-        return DISPLAY_ID
+        try {
+            val surface = NativeBridgeLib.setupNativeCapturer(width, height)
+            if (surface == null) {
+                Ln.e("PrimaryDisplayManager start failed: setupNativeCapturer returned null")
+                releaseResources()
+                state.set(STATE_IDLE)
+                return DefaultDisplayConfig.DISPLAY_NONE
+            }
+            captureSurface.getAndSet(surface)?.release()
+            createVirtualDisplay(surface, info)
+            return DISPLAY_ID
+        } catch (t: Throwable) {
+            Ln.e("PrimaryDisplayManager start failed", t)
+            releaseResources()
+            state.set(STATE_IDLE)
+            return DefaultDisplayConfig.DISPLAY_NONE
+        }
     }
 
     private fun releaseResources() {
-        virtualDisplay.getAndSet(null)?.release()
-        display.getAndSet(null)?.let { SurfaceControl.destroyDisplay(it) }
+        runCatching { virtualDisplay.getAndSet(null)?.release() }
+        runCatching { display.getAndSet(null)?.let { SurfaceControl.destroyDisplay(it) } }
+        runCatching { captureSurface.getAndSet(null)?.release() }
         NativeBridgeLib.releaseNativeCapturer()
     }
 

@@ -60,7 +60,11 @@ object VdmDisplayController {
         Tier(alwaysUnlocked = false, trusted = false),
     )
 
-    private class Session(val device: VirtualDevice, val display: VirtualDisplay)
+    private class Session(
+        val device: VirtualDevice,
+        val display: VirtualDisplay,
+        val surface: Surface,
+    )
 
     private val config = AtomicReference(DisplayConfig())
     // 读路径不进锁：start 可能卡在等关联上
@@ -123,7 +127,12 @@ object VdmDisplayController {
         try {
             val association = ensureAssociation()
             associated = true
-            open(association.id)
+            if (!open(association.id)) {
+                associated = false
+                runCatching { removeAssociation() }
+                    .onFailure { Ln.w("$TAG: remove association failed", it) }
+                return DefaultDisplayConfig.DISPLAY_NONE
+            }
             return displayId.get()
         } catch (failure: Throwable) {
             if (associated) {
@@ -146,13 +155,18 @@ object VdmDisplayController {
         Ln.i("$TAG stopped")
     }
 
-    private fun open(associationId: Int) {
+    private fun open(associationId: Int): Boolean {
         val cfg = config.get()
         val physicalRotation = VirtualDisplayManager.physicalRotation()
         val surface = NativeBridgeLib.setupNativeCapturer(cfg.width, cfg.height)
+        if (surface == null) {
+            Ln.e("$TAG: setupNativeCapturer returned null")
+            return false
+        }
         val (tier, opened) = try {
             VirtualDisplayManager.createWithFallback(tiers) { openTier(associationId, surface, cfg, it) }
         } catch (failure: Throwable) {
+            runCatching { surface.release() }.onFailure(failure::addSuppressed)
             NativeBridgeLib.releaseNativeCapturer()
             throw failure
         }
@@ -175,6 +189,7 @@ object VdmDisplayController {
                 "${cfg.width}x${cfg.height}@${cfg.dpi}, tier=$tier ${tiers[tier]}"
         )
         VirtualDisplayManager.fixRotation(display, cfg, physicalRotation)
+        return true
     }
 
     @SuppressLint("WrongConstant")
@@ -194,7 +209,7 @@ object VdmDisplayController {
                 runCatching { releaseDisplay(display) }.onFailure(failure::addSuppressed)
                 throw failure
             }
-            return Session(device, display)
+            return Session(device, display, surface)
         } catch (failure: Throwable) {
             runCatching { device.close() }.onFailure(failure::addSuppressed)
             throw failure
@@ -212,6 +227,8 @@ object VdmDisplayController {
             .onFailure { Ln.w("$TAG: release displayId=$id failed: ${it.message}") }
         runCatching { active.device.close() }
             .onFailure { Ln.w("$TAG: close virtual device failed: ${it.message}") }
+        runCatching { active.surface.release() }
+            .onFailure { Ln.w("$TAG: release capture surface failed: ${it.message}") }
         NativeBridgeLib.releaseNativeCapturer()
     }
 
