@@ -109,8 +109,10 @@ static void flogf(const char *fmt, ...) {
     int n = vsnprintf(buf, sizeof(buf) - 1, fmt, ap);
     va_end(ap);
     if (n > 0) {
-        buf[n] = '\n';
-        write(g_log_fd, buf, (size_t) (n + 1));
+        size_t len = (size_t) n;
+        if (len >= sizeof(buf) - 1) len = sizeof(buf) - 2;
+        buf[len] = '\n';
+        write(g_log_fd, buf, len + 1);
     }
 }
 
@@ -208,6 +210,19 @@ static void log_mount_ns(void) {
     LOGFI("mnt ns: self=%s same_as_init=%s", self, strcmp(self, init) == 0 ? "yes" : "no");
 }
 
+/* 清掉继承的链接器变量，避免 app_process 错载 libc++ */
+static void sanitize_linker_env(void) {
+    static const char *const kVars[] = {"LD_LIBRARY_PATH", "LD_PRELOAD"};
+    for (size_t i = 0; i < sizeof(kVars) / sizeof(kVars[0]); ++i) {
+        const char *val = getenv(kVars[i]);
+        if (val == NULL) continue;
+        if (val[0] != '\0') {
+            LOGFI("clearing inherited %s=%s before exec", kVars[i], val);
+        }
+        unsetenv(kVars[i]);
+    }
+}
+
 static void exec_app_process(const LauncherArgs *args) {
     char uid_text[32];
     char *nice_name_arg = NULL, *token_arg = NULL, *package_arg = NULL;
@@ -251,6 +266,8 @@ static void exec_app_process(const LauncherArgs *args) {
     exec_args[index++] = uid_arg;
     if (debug_arg != NULL) exec_args[index++] = debug_arg;
     exec_args[index] = NULL;
+
+    sanitize_linker_env();
 
     LOGFI("execv: %s CLASSPATH=%s nice-name=%s",
           kAppProcessPath, args->apk_path, args->process_name);
@@ -305,6 +322,8 @@ static void exec_recovery_runner(const LauncherArgs *args, pid_t dead_pid) {
     exec_args[index++] = socket_arg;
     exec_args[index++] = pid_arg;
     exec_args[index] = NULL;
+
+    sanitize_linker_env();
 
     if (g_log_fd >= 0) {
         dup2(g_log_fd, STDERR_FILENO);
