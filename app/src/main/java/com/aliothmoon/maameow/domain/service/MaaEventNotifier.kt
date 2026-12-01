@@ -153,6 +153,7 @@ class MaaEventNotifier(
             .setSmallIcon(R.drawable.ic_maa_logo)
             .setContentTitle(title)
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(pendingIntent)
             .setPriority(priority)
             .setAutoCancel(true)

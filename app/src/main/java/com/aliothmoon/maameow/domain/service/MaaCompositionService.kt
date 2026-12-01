@@ -307,11 +307,17 @@ class MaaCompositionService(
                 if (cause != null) {
                     sessionLogger.appendAndWait(describeGameExit(cause), LogLevel.WARNING)
                 }
+                if (GameExitOemHints.shouldShowKeepAliveHint(cause)) {
+                    sessionLogger.appendAndWait(
+                        context.getString(GameExitOemHints.hintResOrGeneric()),
+                        LogLevel.WARNING,
+                    )
+                }
                 telemetry.onGameProcessGone(cause?.kind)
                 // 游戏没了剩下的任务链也是白跑，整轮中止
                 if (_state.value == MaaExecutionState.RUNNING) {
                     notificationCenter.notifySubTaskFailure(
-                        context.getString(R.string.notification_game_gone_aborted),
+                        context.getString(GameExitOemHints.notificationResFor(cause)),
                         sendExternal = true,
                     )
                     requestStopFromCallback()
@@ -331,10 +337,7 @@ class MaaCompositionService(
 
     private fun describeGameExit(cause: GameExitCause): String {
         val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
-        val base = context.getString(cause.kind.messageRes, time, cause.tag)
-        if (cause.kind != GameExitCause.Kind.BACKGROUND_KILL) return base
-        val hintRes = GameExitOemHints.hintResForCurrentDevice() ?: return base
-        return "$base\n${context.getString(hintRes)}"
+        return context.getString(cause.kind.messageRes, time, cause.tag)
     }
 
     fun handleCallback(msg: Int, json: String?) {

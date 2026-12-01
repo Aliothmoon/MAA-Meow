@@ -45,12 +45,20 @@ internal object ProcessExitLog {
         "com.vivo.abe",
         "com.vivo.pem",
         "com.vivo.sps",
+        "com.vivo.game",
+        "com.vivo.gamecube",
+        "com.vivo.gamemode",
         "forcestoppackagebyuid 1000",
         "the system laoding is too high",
         "the system loading is too high",
         "com.miui.powerkeeper",
         "miuimemoryservice",
         "autopowerkill",
+        "com.oplus.athena",
+        "com.coloros.athena",
+        "com.oplus.battery",
+        "powergenie",
+        "iaware",
     )
 
     private val TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss.SSS", Locale.ROOT)

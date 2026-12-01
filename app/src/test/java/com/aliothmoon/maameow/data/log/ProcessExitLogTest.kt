@@ -197,6 +197,11 @@ class ProcessExitLogTest {
             "stop com.hypergryph.arknights due to com.miui.powerkeeper",
             "stop com.hypergryph.arknights due to MiuiMemoryService",
             "stop com.hypergryph.arknights due to AutoPowerKill",
+            "[FORCE STOP] stop com.hypergryph.arknights due to com.vivo.gamecube",
+            "stop com.hypergryph.arknights due to com.oplus.athena",
+            "stop com.hypergryph.arknights due to com.oplus.battery",
+            "stop com.hypergryph.arknights due to powergenie",
+            "stop com.hypergryph.arknights due to iaware",
         )
         for (desc in descriptions) {
             val rec = record(1, reason = 10, reasonName = "USER REQUESTED", description = desc)
