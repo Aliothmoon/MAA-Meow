@@ -6,6 +6,9 @@ import com.aliothmoon.maameow.R
 /** 进程退出原文不报遥测，仅游戏运行中消失时给当前轮次附带分类 */
 interface ProcessExitJournal {
 
+    /** 补记主进程与 :maacore 的进程退出记录 */
+    suspend fun recordSelf()
+
     /** 连上服务后补记各游戏包上次之后的退出，App 自己也被杀的那几次靠这里 */
     suspend fun recordGames()
 

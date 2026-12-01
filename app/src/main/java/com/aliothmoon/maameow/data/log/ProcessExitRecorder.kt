@@ -39,8 +39,7 @@ class ProcessExitRecorder(
     private val prefs by lazy { appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val mutex = Mutex()
 
-    /** App 启动时调，不依赖提权服务，服务起不来也记得下 */
-    suspend fun recordSelf() = guarded(appContext.packageName) {
+    override suspend fun recordSelf() = guarded(appContext.packageName) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@guarded
         val exitInfos = withContext(Dispatchers.IO) {
             appContext.getSystemService(ActivityManager::class.java)

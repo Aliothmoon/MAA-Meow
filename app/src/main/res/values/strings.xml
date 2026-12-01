@@ -602,14 +602,9 @@
     <string name="home_btn_close_service">关闭所有服务</string>
 
     <!-- home: service status strings -->
-    <string name="home_status_service_error">服务异常</string>
-    <string name="home_status_service_connecting">服务启动中…</string>
     <string name="home_status_disconnected">未启动</string>
-    <string name="home_status_resource_loading">资源加载中…</string>
-    <string name="home_status_resource_failed">资源加载失败</string>
-    <string name="home_status_resource_not_loaded">资源未加载</string>
-    <string name="home_status_task_error">任务异常</string>
-    <string name="home_status_task_starting">任务启动中…</string>
+    <string name="home_status_loading">加载中…</string>
+    <string name="home_status_load_failed">加载失败</string>
     <string name="home_status_task_running">运行中</string>
     <string name="home_status_ready">就绪</string>
     <string name="remote_backend_permission_label">%1$s权限</string>

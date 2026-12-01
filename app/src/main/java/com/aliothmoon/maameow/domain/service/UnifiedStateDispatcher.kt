@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -82,10 +83,14 @@ class UnifiedStateDispatcher(
         scope.launch {
             coreProcessManager.unexpectedDeath.collect { death ->
                 crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs)
+                // AMS 落盘退出记录晚于 binder 死亡通知，延迟补记
+                scope.launch(Dispatchers.IO) {
+                    delay(CORE_EXIT_RECORD_DELAY_MS)
+                    processExitJournal.recordSelf()
+                }
             }
         }
 
-        // 监听 :maacore 进程意外退出：任务运行中时补发死亡事件并重置资源状态
         scope.launch {
             var hadCore = false
             coreProcessManager.service.collect { svc ->
@@ -94,18 +99,9 @@ class UnifiedStateDispatcher(
                 } else if (hadCore) {
                     hadCore = false
                     Timber.w(":maacore process disconnected/died")
-                    // 只在加载成功过的进程死掉时自动重载一次；加载中就崩说明会稳定复现，交给下次启动任务再试
-                    val wasReady = resourceLoader.state.value is MaaResourceLoader.State.Ready
-                    resourceLoader.reset()
+                    resourceLoader.onCoreProcessDied()
                     if (!compositionService.state.value.isIdle) {
                         _serviceDiedEvent.tryEmit(Unit)
-                    } else if (wasReady &&
-                        RemoteServiceManager.state.value is RemoteServiceManager.ServiceState.Connected &&
-                        resourceLoader.state.value is MaaResourceLoader.State.NotLoaded
-                    ) {
-                        scope.launch(Dispatchers.IO) {
-                            loadWhenIdle { resourceLoader.ensureLoaded(it) }
-                        }
                     }
                 }
             }
@@ -219,5 +215,9 @@ class UnifiedStateDispatcher(
 
     fun onServiceError(exception: Throwable) {
         _serviceDiedEvent.tryEmit(Unit)
+    }
+
+    private companion object {
+        const val CORE_EXIT_RECORD_DELAY_MS = 500L
     }
 }

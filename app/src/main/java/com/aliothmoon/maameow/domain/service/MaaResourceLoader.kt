@@ -376,6 +376,17 @@ class MaaResourceLoader(
         _state.value = State.NotLoaded
     }
 
+    fun onCoreProcessDied() {
+        if (restartingCore.get() || coreProcessManager.getOrNull() != null) {
+            Timber.i("Skip core-died fail mark while :maacore is restarting or already rebound")
+            return
+        }
+        loadedCoreBinder = null
+        loadedSignature = null
+        loadedRemoteBinder = null
+        _state.value = State.Failed(":maacore process died")
+    }
+
     /** 特权进程断开或被替换但 :maacore 仍存活：仅作废 Ready，保留 :maacore 已加载签名以便快速重绑 */
     fun onRemoteServiceDisconnected() {
         if (restartingCore.get()) return

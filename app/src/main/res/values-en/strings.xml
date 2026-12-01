@@ -333,14 +333,9 @@
     <string name="home_btn_close_service">Close All Services</string>
 
     <!-- home: service status strings -->
-    <string name="home_status_service_error">Service Error</string>
-    <string name="home_status_service_connecting">Starting…</string>
     <string name="home_status_disconnected">Not Started</string>
-    <string name="home_status_resource_loading">Loading Resources…</string>
-    <string name="home_status_resource_failed">Resource Load Failed</string>
-    <string name="home_status_resource_not_loaded">Resources Not Loaded</string>
-    <string name="home_status_task_error">Task Error</string>
-    <string name="home_status_task_starting">Starting Task…</string>
+    <string name="home_status_loading">Loading…</string>
+    <string name="home_status_load_failed">Load Failed</string>
     <string name="home_status_task_running">Running</string>
     <string name="home_status_ready">Ready</string>
     <string name="remote_backend_permission_label">%1$s Permission</string>

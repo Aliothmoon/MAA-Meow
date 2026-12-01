@@ -25,6 +25,7 @@ import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.utils.Misc
 import com.aliothmoon.maameow.utils.i18n.remoteBackendPermissionLabel
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,49 +71,39 @@ class HomeViewModel(
                 RemoteServiceManager.state, resourceLoader.state, compositionService.state
             ) { serviceState, resourceState, executionState ->
                 Timber.i("ServiceState collect $serviceState $resourceState $executionState")
-                val remoteServiceActive =
-                    serviceState is RemoteServiceManager.ServiceState.Connected || serviceState is RemoteServiceManager.ServiceState.Connecting
+                val serviceFailed =
+                    serviceState is RemoteServiceManager.ServiceState.Died ||
+                        serviceState is RemoteServiceManager.ServiceState.Error ||
+                        (serviceState is RemoteServiceManager.ServiceState.Connected &&
+                            resourceState is MaaResourceLoader.State.Failed)
+                val remoteServiceActive = !serviceFailed &&
+                    (serviceState is RemoteServiceManager.ServiceState.Connected ||
+                        serviceState is RemoteServiceManager.ServiceState.Connecting)
                 val status = when {
-                    serviceState is RemoteServiceManager.ServiceState.Died || serviceState is RemoteServiceManager.ServiceState.Error -> Triple(
-                        uiTextOf(R.string.home_status_service_error), StatusColorType.ERROR, false
-                    )
-
-                    serviceState is RemoteServiceManager.ServiceState.Connecting -> Triple(
-                        uiTextOf(R.string.home_status_service_connecting),
-                        StatusColorType.WARNING,
-                        true
+                    serviceFailed -> Triple(
+                        uiTextOf(R.string.home_status_load_failed),
+                        StatusColorType.ERROR,
+                        false
                     )
 
                     serviceState is RemoteServiceManager.ServiceState.Disconnected -> Triple(
-                        uiTextOf(R.string.home_status_disconnected), StatusColorType.NEUTRAL, false
-                    )
-
-                    resourceState is MaaResourceLoader.State.Loading || resourceState is MaaResourceLoader.State.Reloading -> Triple(
-                        uiTextOf(R.string.home_status_resource_loading),
-                        StatusColorType.WARNING,
-                        true
-                    )
-
-                    resourceState is MaaResourceLoader.State.Failed -> Triple(
-                        uiTextOf(R.string.home_status_resource_failed), StatusColorType.ERROR, false
-                    )
-
-                    resourceState is MaaResourceLoader.State.NotLoaded -> Triple(
-                        uiTextOf(R.string.home_status_resource_not_loaded),
+                        uiTextOf(R.string.home_status_disconnected),
                         StatusColorType.NEUTRAL,
                         false
                     )
 
-                    executionState == MaaExecutionState.ERROR -> Triple(
-                        uiTextOf(R.string.home_status_task_error), StatusColorType.ERROR, false
+                    serviceState is RemoteServiceManager.ServiceState.Connecting ||
+                        resourceState !is MaaResourceLoader.State.Ready -> Triple(
+                        uiTextOf(R.string.home_status_loading),
+                        StatusColorType.WARNING,
+                        true
                     )
 
-                    executionState == MaaExecutionState.STARTING -> Triple(
-                        uiTextOf(R.string.home_status_task_starting), StatusColorType.WARNING, true
-                    )
-
-                    executionState == MaaExecutionState.RUNNING -> Triple(
-                        uiTextOf(R.string.home_status_task_running), StatusColorType.PRIMARY, true
+                    executionState == MaaExecutionState.STARTING ||
+                        executionState == MaaExecutionState.RUNNING -> Triple(
+                        uiTextOf(R.string.home_status_task_running),
+                        StatusColorType.PRIMARY,
+                        true
                     )
 
                     else -> Triple(
@@ -367,9 +358,15 @@ class HomeViewModel(
                     }
                 }
 
-                RemoteServiceManager.bind()
-
-                Timber.i("onOpenRemoteService: Service binding started")
+                if (RemoteServiceManager.state.value is RemoteServiceManager.ServiceState.Connected) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        resourceLoader.ensureLoaded()
+                    }
+                    Timber.i("onOpenRemoteService: Reloading :maacore resources")
+                } else {
+                    RemoteServiceManager.bind()
+                    Timber.i("onOpenRemoteService: Service binding started")
+                }
                 _uiState.update { it.copy(isLoading = false) }
             } catch (e: Exception) {
                 Timber.e(e, "Error opening remote service")

@@ -587,14 +587,9 @@
     <string name="home_btn_close_service">모든 서비스 종료</string>
 
     <!-- home: service status strings -->
-    <string name="home_status_service_error">서비스 오류</string>
-    <string name="home_status_service_connecting">서비스 시작 중…</string>
     <string name="home_status_disconnected">시작되지 않음</string>
-    <string name="home_status_resource_loading">리소스 로드 중…</string>
-    <string name="home_status_resource_failed">리소스 로드 실패</string>
-    <string name="home_status_resource_not_loaded">리소스 로드되지 않음</string>
-    <string name="home_status_task_error">작업 오류</string>
-    <string name="home_status_task_starting">작업 시작 중…</string>
+    <string name="home_status_loading">로드 중…</string>
+    <string name="home_status_load_failed">로드 실패</string>
     <string name="home_status_task_running">실행 중</string>
     <string name="home_status_ready">준비 완료</string>
     <string name="remote_backend_permission_label">%1$s 권한</string>
