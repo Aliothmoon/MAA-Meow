@@ -3,6 +3,9 @@ package com.aliothmoon.maameow.domain.service
 import android.content.Context
 import android.os.IBinder
 import com.aliothmoon.maameow.RemoteService
+import com.aliothmoon.maameow.constant.DefaultDisplayConfig
+import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.notification.LiveSessionCoordinator
@@ -94,12 +97,108 @@ class MaaCompositionServiceCloseGameTest {
         )
     }
 
-    private data class Env(val service: MaaCompositionService)
+    @Test
+    fun launchGame_closesLeftoverDisplayAndRetries_whenBackendSwitchRefused() = runBlocking {
+        val calls = mutableListOf<String>()
+        val env = createEnv(calls)
+        stubBackgroundLaunch(env, calls, backendResults = listOf(false, true))
+
+        val launched = env.service.launchGame("Official")
+
+        assertTrue(launched)
+        assertEquals(201, env.service.backgroundDisplayId.value)
+        assertEquals(
+            listOf(
+                "setVirtualDisplayBackend",
+                "stopVirtualDisplay",
+                "unmute",
+                "setVirtualDisplayBackend",
+                "setVirtualDisplayMode",
+                "setVirtualDisplayResolution",
+                "startVirtualDisplay",
+                "launchGame:$GAME_PKG",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    fun launchGame_remutesAfterClosingLeftoverDisplay_whenMutedBeforeStart() = runBlocking {
+        val calls = mutableListOf<String>()
+        val env = createEnv(calls, muted = true)
+        stubBackgroundLaunch(env, calls, backendResults = listOf(false, true))
+
+        val launched = env.service.launchGame("Official")
+
+        assertTrue(launched)
+        assertEquals(
+            listOf(
+                "setVirtualDisplayBackend",
+                "stopVirtualDisplay",
+                "unmute",
+                "setVirtualDisplayBackend",
+                "mute:Official",
+                "setVirtualDisplayMode",
+                "setVirtualDisplayResolution",
+                "startVirtualDisplay",
+                "launchGame:$GAME_PKG",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    fun launchGame_failsAfterSingleRetry_whenBackendSwitchStillRefused() = runBlocking {
+        val calls = mutableListOf<String>()
+        val env = createEnv(calls, muted = true)
+        stubBackgroundLaunch(env, calls, backendResults = listOf(false, false))
+
+        val launched = env.service.launchGame("Official")
+
+        assertFalse(launched)
+        assertEquals(
+            listOf("setVirtualDisplayBackend", "stopVirtualDisplay", "unmute", "setVirtualDisplayBackend"),
+            calls,
+        )
+    }
+
+    private fun stubBackgroundLaunch(env: Env, calls: MutableList<String>, backendResults: List<Boolean>) {
+        val remote = RemoteServiceManager.getInstanceOrNull()!!
+        every { env.appSettings.runMode } returns MutableStateFlow(RunMode.BACKGROUND)
+        every { env.appSettings.virtualDisplayBackend } returns MutableStateFlow(VirtualDisplayBackend.LEGACY)
+        every { env.appSettings.backgroundResolution } returns MutableStateFlow(DefaultDisplayConfig.ResolutionPreference.P720)
+        val results = ArrayDeque(backendResults)
+        every { remote.setVirtualDisplayBackend(any()) } answers {
+            calls += "setVirtualDisplayBackend"
+            results.removeFirst()
+        }
+        every { remote.setVirtualDisplayMode(any()) } answers {
+            calls += "setVirtualDisplayMode"
+            true
+        }
+        every { remote.setVirtualDisplayResolution(any(), any(), any()) } answers {
+            calls += "setVirtualDisplayResolution"
+        }
+        every { remote.startVirtualDisplay() } answers {
+            calls += "startVirtualDisplay"
+            201
+        }
+        every { remote.launchGame(any()) } answers {
+            calls += "launchGame:${firstArg<String>()}"
+            true
+        }
+    }
+
+    private data class Env(
+        val service: MaaCompositionService,
+        val appSettings: AppSettingsManager,
+    )
 
     private fun createEnv(
         calls: MutableList<String>,
         initiallyConnected: Boolean = true,
         forceStopError: Throwable? = null,
+        muted: Boolean = false,
     ): Env {
         val remote = mockk<RemoteService> {
             every { asBinder() } returns mockk<IBinder>()
@@ -147,16 +246,22 @@ class MaaCompositionServiceCloseGameTest {
         }
         val gameFpsWatcher = mockk<GameFpsWatcher>(relaxed = true)
         val gameMuteCoordinator = mockk<GameMuteCoordinator>(relaxed = true) {
+            every { isMuted } returns MutableStateFlow(muted)
             coEvery { unmute() } coAnswers {
                 calls += "unmute"
                 true
             }
+            coEvery { mute(any()) } coAnswers {
+                calls += "mute:${firstArg<String?>()}"
+                true
+            }
         }
 
+        val appSettings = mockk<AppSettingsManager>(relaxed = true)
         val service = MaaCompositionService(
             context = context,
             resourceLoader = mockk<MaaResourceLoader>(relaxed = true),
-            appSettings = mockk<AppSettingsManager>(relaxed = true),
+            appSettings = appSettings,
             gameMuteCoordinator = gameMuteCoordinator,
             unifiedStateDispatcher = unifiedStateDispatcher,
             sessionLogger = mockk<MaaSessionLogger>(relaxed = true),
@@ -176,7 +281,7 @@ class MaaCompositionServiceCloseGameTest {
             processExitJournal = mockk<ProcessExitJournal>(relaxed = true),
             hotUpdate = mockk<HotUpdateGate>(relaxed = true),
         )
-        return Env(service)
+        return Env(service, appSettings)
     }
 
     companion object {

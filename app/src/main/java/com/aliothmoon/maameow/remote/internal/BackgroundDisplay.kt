@@ -117,6 +117,34 @@ object BackgroundDisplay {
         upgradeOutcome = VirtualDisplayUpgradeOutcome.NONE
     }
 
+    /** Android 14 以下 AUTO/LEGACY 等价；14+ 旧屏还在时拒绝，由 App 侧先关屏 */
+    fun setBackendMode(mode: Int): Boolean {
+        val label = backendModeLabel(mode) ?: return false
+        if (mode == VirtualDisplayBackendMode.VDM && !canUseVdmApi()) return false
+        val target = if (canUseVdmApi()) mode else VirtualDisplayBackendMode.LEGACY
+        val current = effectiveMode()
+        if (current == target) {
+            backendMode = target
+            return true
+        }
+        val activeId = displayId()
+        if (activeId != DefaultDisplayConfig.DISPLAY_NONE) {
+            Ln.w("$TAG: refuse backend switch ${backendModeLabel(current)} -> $label while displayId=$activeId is active")
+            return false
+        }
+        stop()
+        backendMode = target
+        Ln.i("$TAG: virtual display backend=$label")
+        return true
+    }
+
+    private fun backendModeLabel(mode: Int): String? = when (mode) {
+        VirtualDisplayBackendMode.AUTO -> "AUTO"
+        VirtualDisplayBackendMode.LEGACY -> "LEGACY"
+        VirtualDisplayBackendMode.VDM -> "VDM"
+        else -> null
+    }
+
     fun setResolution(width: Int, height: Int, dpi: Int) {
         ops.setLegacyResolution(width, height, dpi)
         if (canUseVdmApi()) {

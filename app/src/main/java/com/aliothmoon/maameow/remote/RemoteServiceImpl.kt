@@ -19,7 +19,6 @@ import com.aliothmoon.maameow.constant.TextInjectResult
 import android.view.KeyEvent
 import android.view.MotionEvent
 import java.io.RandomAccessFile
-import com.aliothmoon.maameow.constant.VirtualDisplayBackendMode
 import com.aliothmoon.maameow.maa.InputControlUtils
 import com.aliothmoon.maameow.remote.internal.ActivityUtils
 import com.aliothmoon.maameow.remote.internal.BackgroundDisplay
@@ -799,28 +798,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     @Synchronized
-    override fun setVirtualDisplayBackend(mode: Int): Boolean {
-        val label = when (mode) {
-            VirtualDisplayBackendMode.AUTO -> "AUTO"
-            VirtualDisplayBackendMode.LEGACY -> "LEGACY"
-            VirtualDisplayBackendMode.VDM -> "VDM"
-            else -> return false
-        }
-        if (mode == VirtualDisplayBackendMode.VDM
-            && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        ) return false
-        if (BackgroundDisplay.backendMode == mode) return true
-        // 不在运行时换后端：上一轮的屏还在就拒绝，由 App 侧先关屏
-        val activeId = BackgroundDisplay.displayId()
-        if (activeId != DefaultDisplayConfig.DISPLAY_NONE) {
-            Ln.w("$TAG: refuse backend switch while displayId=$activeId is active")
-            return false
-        }
-        BackgroundDisplay.stop()
-        BackgroundDisplay.backendMode = mode
-        Ln.i("$TAG: virtual display backend=$label")
-        return true
-    }
+    override fun setVirtualDisplayBackend(mode: Int): Boolean = BackgroundDisplay.setBackendMode(mode)
 
     @Synchronized
     override fun setVirtualDisplayMode(mode: Int): Boolean {

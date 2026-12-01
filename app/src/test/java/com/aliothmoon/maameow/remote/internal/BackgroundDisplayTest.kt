@@ -275,6 +275,53 @@ class BackgroundDisplayTest {
         assertEquals(0, fake.vdmStartCalls)
     }
 
+    @Test
+    fun setBackendMode_belowAndroid14_treatsAutoAndLegacyAsEquivalentWithoutStoppingActiveDisplay() {
+        val fake = FakeOps(legacyId = 4, legacyTier = 0, legacyGroupId = 0, vdmSupported = true)
+        install(fake, sdk = Build.VERSION_CODES.S, mode = VirtualDisplayBackendMode.AUTO)
+        assertEquals(4, BackgroundDisplay.start())
+
+        assertTrue(BackgroundDisplay.setBackendMode(VirtualDisplayBackendMode.LEGACY))
+        assertTrue(BackgroundDisplay.setBackendMode(VirtualDisplayBackendMode.AUTO))
+        assertEquals(0, fake.legacyStopCalls)
+        assertEquals(4, BackgroundDisplay.displayId())
+    }
+
+    @Test
+    fun setBackendMode_belowAndroid14_rejectsVdmAndInvalidMode() {
+        val fake = FakeOps(legacyId = 4)
+        install(fake, sdk = Build.VERSION_CODES.S, mode = VirtualDisplayBackendMode.AUTO)
+
+        assertFalse(BackgroundDisplay.setBackendMode(VirtualDisplayBackendMode.VDM))
+        assertFalse(BackgroundDisplay.setBackendMode(99))
+    }
+
+    @Test
+    fun setBackendMode_android14Plus_refusesSwitchWhileDisplayActive() {
+        val fake = FakeOps(legacyId = 7, legacyTier = 0, legacyGroupId = 2, vdmSupported = true)
+        install(fake, sdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE, mode = VirtualDisplayBackendMode.AUTO)
+        assertEquals(7, BackgroundDisplay.start())
+
+        assertFalse(BackgroundDisplay.setBackendMode(VirtualDisplayBackendMode.LEGACY))
+        assertEquals(VirtualDisplayBackendMode.AUTO, BackgroundDisplay.backendMode)
+        assertEquals(0, fake.legacyStopCalls)
+        assertEquals(7, BackgroundDisplay.displayId())
+    }
+
+    @Test
+    fun setBackendMode_android14Plus_sameModeKeepsActiveDisplay_andIdleSwitchSucceeds() {
+        val fake = FakeOps(legacyId = 7, legacyTier = 0, legacyGroupId = 2, vdmSupported = true)
+        install(fake, sdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE, mode = VirtualDisplayBackendMode.AUTO)
+        assertEquals(7, BackgroundDisplay.start())
+
+        assertTrue(BackgroundDisplay.setBackendMode(VirtualDisplayBackendMode.AUTO))
+        assertEquals(7, BackgroundDisplay.displayId())
+
+        BackgroundDisplay.stop()
+        assertTrue(BackgroundDisplay.setBackendMode(VirtualDisplayBackendMode.VDM))
+        assertEquals(VirtualDisplayBackendMode.VDM, BackgroundDisplay.backendMode)
+    }
+
     private fun install(fake: FakeOps, sdk: Int, mode: Int) {
         BackgroundDisplay.ops = fake
         BackgroundDisplay.sdkInt = { sdk }

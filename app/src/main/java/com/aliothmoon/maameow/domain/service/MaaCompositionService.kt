@@ -628,8 +628,16 @@ class MaaCompositionService(
         displayBackend: VirtualDisplayBackend,
     ): DisplayStart {
         val remoteMode = effectiveRemoteMode(displayBackend)
-        if (!service.bounded("setVirtualDisplayBackend") { it.setVirtualDisplayBackend(remoteMode) })
-            return DisplayStart.BackendBlocked
+        val setBackend = suspend { service.bounded("setVirtualDisplayBackend") { it.setVirtualDisplayBackend(remoteMode) } }
+        if (!setBackend()) {
+            // 上一轮的屏还在，换后端前连同上面的游戏一起关掉
+            Timber.w("Virtual display backend switch refused, closing leftover display")
+            // 关屏会解除调用方启动前设的静音，切换成功后补回
+            val remute = gameMuteCoordinator.isMuted.value
+            stopVirtualDisplay()
+            if (!setBackend()) return DisplayStart.BackendBlocked
+            if (remute) gameMuteCoordinator.mute(clientType)
+        }
         if (!service.bounded("setVirtualDisplayMode") { it.setVirtualDisplayMode(mode.displayMode) })
             return DisplayStart.ModeFailed
         return when (mode) {
