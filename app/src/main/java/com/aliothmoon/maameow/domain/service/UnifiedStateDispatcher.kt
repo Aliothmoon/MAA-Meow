@@ -1,6 +1,8 @@
 package com.aliothmoon.maameow.domain.service
 
 import android.os.RemoteException
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.model.WakeUpConfig
@@ -12,15 +14,17 @@ import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.ServiceBootLogger
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -109,42 +113,57 @@ class UnifiedStateDispatcher(
         }
 
         // 连接中即并行预热 :maacore + VFS 资源；连上后直接复用预热结果完成重绑
+        // 无界面的后台拉起不预加载：部分 ROM 拒绝后台起 :maacore，留给任务启动或回到前台
         scope.launch {
-            RemoteServiceManager.state
-                .collect { serviceState ->
-                    when (serviceState) {
-                        is RemoteServiceManager.ServiceState.Connecting -> {
-                            val loaderState = resourceLoader.state.value
-                            if (loaderState is MaaResourceLoader.State.NotLoaded
-                                || loaderState is MaaResourceLoader.State.Failed
-                            ) {
-                                scope.launch(Dispatchers.IO) {
-                                    loadWhenIdle { resourceLoader.prewarmCore(it) }
-                                }
-                            }
+            val visibleFlow = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
+                .map { it.isAtLeast(Lifecycle.State.STARTED) }
+                .distinctUntilChanged()
+            var prevServiceState: RemoteServiceManager.ServiceState? = null
+            var prewarmJob: Job? = null
+            var preloadJob: Job? = null
+            combine(RemoteServiceManager.state, visibleFlow) { serviceState, visible ->
+                serviceState to visible
+            }.collect { (serviceState, visible) ->
+                val serviceChanged = serviceState !== prevServiceState
+                prevServiceState = serviceState
+                when (serviceState) {
+                    is RemoteServiceManager.ServiceState.Connecting -> {
+                        if (!visible) return@collect
+                        val loaderState = resourceLoader.state.value
+                        val shouldPrewarm = if (serviceChanged) {
+                            loaderState is MaaResourceLoader.State.NotLoaded ||
+                                loaderState is MaaResourceLoader.State.Failed
+                        } else {
+                            loaderState is MaaResourceLoader.State.NotLoaded
                         }
-
-                        is RemoteServiceManager.ServiceState.Connected -> {
-                            if (resourceLoader.resetIfStale(serviceState.service)) {
-                                onServiceReplaced()
-                            }
-                            if (resourceLoader.state.value !is MaaResourceLoader.State.Ready) {
-                                Timber.i("Service connected, loading resources via VFS")
-                                // 另起协程，不能挡住本收集器判断换进程
-                                scope.launch(Dispatchers.IO) {
-                                    loadWhenIdle { clientType ->
-                                        val result = resourceLoader.ensureLoaded(clientType)
-                                        if (result.isFailure) {
-                                            reportPreloadFailure(result.exceptionOrNull())
-                                        }
-                                    }
-                                }
-                            }
+                        if (shouldPrewarm && prewarmJob?.isActive != true) {
+                            prewarmJob = prewarm()
                         }
-
-                        else -> Unit
                     }
+
+                    is RemoteServiceManager.ServiceState.Connected -> {
+                        if (serviceChanged && resourceLoader.resetIfStale(serviceState.service)) {
+                            onServiceReplaced()
+                        }
+                        if (!visible) return@collect
+                        val loaderState = resourceLoader.state.value
+                        val shouldPreload = if (serviceChanged) {
+                            loaderState !is MaaResourceLoader.State.Ready
+                        } else {
+                            loaderState is MaaResourceLoader.State.NotLoaded
+                        }
+                        if (shouldPreload && (serviceChanged || preloadJob?.isActive != true)) {
+                            Timber.i(
+                                if (serviceChanged) "Service connected, loading resources via VFS"
+                                else "App visible, loading deferred resources via VFS"
+                            )
+                            preloadJob = preload()
+                        }
+                    }
+
+                    else -> Unit
                 }
+            }
         }
 
         // 切换客户端时重新加载资源（只重启 :maacore）
@@ -162,6 +181,20 @@ class UnifiedStateDispatcher(
                         compositionService.prepareResources(newClientType)
                     }
                 }
+        }
+    }
+
+    private fun prewarm(): Job = scope.launch(Dispatchers.IO) {
+        loadWhenIdle { resourceLoader.prewarmCore(it) }
+    }
+
+    // 另起协程，不能挡住状态收集器判断换进程
+    private fun preload(): Job = scope.launch(Dispatchers.IO) {
+        loadWhenIdle { clientType ->
+            val result = resourceLoader.ensureLoaded(clientType)
+            if (result.isFailure) {
+                reportPreloadFailure(result.exceptionOrNull())
+            }
         }
     }
 
