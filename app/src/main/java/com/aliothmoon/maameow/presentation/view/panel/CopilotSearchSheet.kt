@@ -341,7 +341,7 @@ private fun LazyListScope.copilotResults(
     val results = state.results
     val shown = state.shownItems
     errorItem(results.error)
-    items(shown, key = { it.id }) { item -> copilotRow(item, staleAlpha(results.refreshing)) }
+    items(shown, key = { it.id }) { item -> copilotRow(item, Modifier.staleAlpha(results.refreshing)) }
     item(key = "footer") {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             val hidden = results.items.size - shown.size
@@ -383,7 +383,7 @@ private fun LazyListScope.setResults(
                 loading = addingSetId == set.id,
                 onToggle = { viewModel.onToggleSet(set) },
                 onAddAll = { onAddSet(set.id) },
-                modifier = staleAlpha(results.refreshing),
+                modifier = Modifier.staleAlpha(results.refreshing),
             )
         }
         if (!expanded) return@forEach
@@ -405,7 +405,7 @@ private fun LazyListScope.setResults(
             }
 
             else -> items(contents, key = { "set-${set.id}-${it.id}" }) { item ->
-                copilotRow(item, staleAlpha(results.refreshing).padding(start = 12.dp))
+                copilotRow(item, Modifier.staleAlpha(results.refreshing).padding(start = 12.dp))
             }
         }
     }
@@ -414,7 +414,7 @@ private fun LazyListScope.setResults(
     }
 }
 
-private fun staleAlpha(refreshing: Boolean): Modifier = Modifier.alpha(if (refreshing) 0.4f else 1f)
+private fun Modifier.staleAlpha(refreshing: Boolean): Modifier = alpha(if (refreshing) 0.4f else 1f)
 
 private fun LazyListScope.errorItem(error: UiText) {
     if (error == UiText.Empty) return

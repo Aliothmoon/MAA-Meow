@@ -841,6 +841,5 @@ class BackgroundTaskViewModel(
         )
         virtualDisplayInput.clear()
         touchPreviewController.onClear()
-        super.onCleared()
     }
 }

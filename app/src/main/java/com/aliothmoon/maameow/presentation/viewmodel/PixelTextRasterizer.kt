@@ -1,6 +1,6 @@
 package com.aliothmoon.maameow.presentation.viewmodel
 
-import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -82,7 +82,7 @@ object PixelTextRasterizer {
         val paint = basePaint(min(cellW, cellH).toFloat()).apply { textAlign = Paint.Align.CENTER }
         val metrics = paint.fontMetrics
 
-        val bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val bitmap = createBitmap(SIZE, SIZE)
         return try {
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
@@ -140,7 +140,7 @@ object PixelTextRasterizer {
         val h = (metrics.bottom - metrics.top) + pad * 2
         if (w <= 0 || h <= 0) return null
 
-        val tmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val tmp = createBitmap(w, h)
         val pixels = IntArray(w * h)
         try {
             Canvas(tmp).drawText(text, pad.toFloat(), (pad - metrics.top).toFloat(), paint)

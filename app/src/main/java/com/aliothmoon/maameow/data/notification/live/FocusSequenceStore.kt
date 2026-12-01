@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.data.notification.live
 
 import android.content.Context
+import androidx.core.content.edit
 import com.aliothmoon.maameow.domain.notification.FocusSequence
 
 /** 岛更新序号，跟随墙上时钟；进度 1Hz 刷新不逐次落盘，只为兜住时钟回拨才周期性持久化 */
@@ -19,7 +20,7 @@ class FocusSequenceStore(context: Context) {
         val lastWritten = persisted[notifyId] ?: prefs.getLong(key, 0L)
         if (seq - lastWritten >= PERSIST_STEP_MS) {
             persisted[notifyId] = seq
-            prefs.edit().putLong(key, seq).apply()
+            prefs.edit { putLong(key, seq) }
         }
         return seq
     }

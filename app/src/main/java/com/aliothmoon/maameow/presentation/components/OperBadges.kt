@@ -30,10 +30,10 @@ fun operRarityColor(rarity: Int): Color = when (rarity) {
 
 /** 单技能格的品字三圆：专 1 亮上圆，专 2 加亮右下圆，专 3 全亮 */
 @Composable
-fun MasteryBadge(level: Int, modifier: Modifier = Modifier.size(12.dp)) {
+fun MasteryBadge(level: Int, modifier: Modifier = Modifier) {
     val on = MaterialTheme.colorScheme.primary
     val off = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier = modifier) {
+    Canvas(modifier = modifier.size(12.dp)) {
         val radius = size.minDimension / 5f
         drawCircle(
             if (level >= 1) on else off, radius, Offset(size.width / 2f, radius)

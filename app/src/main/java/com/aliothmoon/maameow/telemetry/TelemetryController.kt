@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.core.graphics.scale
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.data.config.MaaPathConfig
@@ -567,7 +568,7 @@ class TelemetryController(
         try {
             val (width, height) = TaskEvidence.scaledImageSize(source.width, source.height)
             // 尺寸没变时返回的就是 source 本身
-            val scaled = Bitmap.createScaledBitmap(source, width, height, true)
+            val scaled = source.scale(width, height)
             try {
                 ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
                     .toByteArray()

@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.data.notification.live
 
 import android.content.Context
+import androidx.core.content.edit
 import android.os.Handler
 import android.os.HandlerThread
 import com.aliothmoon.maameow.manager.RemoteServiceManager
@@ -97,7 +98,7 @@ class XmsfNetworkGate(context: Context) {
     }
 
     private fun markCut(cut: Boolean) {
-        prefs.edit().putBoolean(KEY_CUT, cut).commit()
+        prefs.edit(commit = true) { putBoolean(KEY_CUT, cut) }
     }
 
     private companion object {

@@ -26,7 +26,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
@@ -146,7 +146,7 @@ fun SettingSearchResults(
     onClick: (SettingSearchEntry) -> Unit,
 ) {
     val locales = LocalConfiguration.current.locales
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val searchables = remember(locales, resources) {
         SettingSearchIndex.entries.filter { it.isAvailable(Build.VERSION.SDK_INT) }.map { entry ->
             SearchableSetting(

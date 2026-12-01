@@ -1,6 +1,6 @@
 package com.aliothmoon.maameow.data.notification.live
 
-import android.graphics.Color
+import androidx.core.graphics.toColorInt
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager.LiveUpdateChipContent
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager.LiveUpdateColorScheme
@@ -44,7 +44,7 @@ class LiveUpdateStyle(
         val scheme = appSettings.liveUpdateColorScheme.value
         if (scheme != LiveUpdateColorScheme.CUSTOM) return scheme.argb
         val hex = appSettings.liveUpdateCustomColor.value
-        return runCatching { Color.parseColor(hex) }.getOrNull()
+        return runCatching { hex.toColorInt() }.getOrNull()
     }
 
     companion object {

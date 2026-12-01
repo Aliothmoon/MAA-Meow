@@ -90,8 +90,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 fun DepotMaintainConfigPanel(
     config: DepotMaintainConfig,
     onConfigChange: (DepotMaintainConfig) -> Unit,
-    nodeEnabled: Boolean = true,
     modifier: Modifier = Modifier,
+    nodeEnabled: Boolean = true,
     depotRepository: DepotRepository = koinInject(),
     itemHelper: ItemHelper = koinInject(),
     activityManager: ActivityManager = koinInject(),

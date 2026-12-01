@@ -61,7 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -866,9 +866,8 @@ private fun TimePickerDialog(
         initialMinute = initialTime?.minute ?: 0,
         is24Hour = is24Hour
     )
-    val configuration = LocalConfiguration.current
     // 横屏等矮屏只留三行，保证对话框放得下
-    val rows = if (configuration.screenHeightDp >= 400) 5 else 3
+    val rows = if (LocalWindowInfo.current.containerDpSize.height >= 400.dp) 5 else 3
 
     OpaqueTheme {
         BasicAlertDialog(onDismissRequest = onDismiss) {

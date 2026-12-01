@@ -47,14 +47,15 @@ internal fun OperProgressPlanCard(
     index: Int,
     expanded: Boolean,
     enabled: Boolean,
-    dragModifier: Modifier,
     onToggle: () -> Unit,
     onChange: (OperProgressPlan) -> Unit,
     onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+    dragModifier: Modifier = Modifier,
 ) {
     val removeLabel = stringResource(R.string.oper_progress_remove, displayName)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(10.dp),
         border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             else MaterialTheme.colorScheme.outlineVariant),

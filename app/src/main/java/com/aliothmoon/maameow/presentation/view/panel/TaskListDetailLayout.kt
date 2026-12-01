@@ -16,7 +16,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maameow.data.model.TaskChainNode
 import com.aliothmoon.maameow.data.model.TaskParamProvider
@@ -61,9 +61,8 @@ fun TaskListDetailLayout(
     wrapDetailInCard: Boolean = false,
     runFromNodeBlocked: Boolean = false,
 ) {
-    val configuration = LocalConfiguration.current
     // 与 OverlayController.calculatePanelLayout 一致：浮窗约 0.85 屏宽
-    val floatMaxWidth = (configuration.screenWidthDp * 0.85f).dp
+    val floatMaxWidth = LocalWindowInfo.current.containerDpSize.width * 0.85f
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val availableWidth = if (constraints.hasBoundedWidth) maxWidth else floatMaxWidth

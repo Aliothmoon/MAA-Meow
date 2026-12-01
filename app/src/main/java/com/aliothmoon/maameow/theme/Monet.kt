@@ -1,7 +1,7 @@
 package com.aliothmoon.maameow.theme
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
+import androidx.core.graphics.scale
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -40,11 +40,10 @@ private fun extractSeedColor(image: ImageBitmap): Int? {
         val longSide = maxOf(width, height)
         val scaled = if (longSide > TARGET_SAMPLE_SIDE) {
             val ratio = TARGET_SAMPLE_SIDE.toFloat() / longSide
-            Bitmap.createScaledBitmap(
-                source,
+            source.scale(
                 (width * ratio).toInt().coerceAtLeast(1),
                 (height * ratio).toInt().coerceAtLeast(1),
-                false,
+                filter = false,
             )
         } else {
             null

@@ -40,6 +40,7 @@ private val IndicatorHeight = 3.dp
  */
 @Composable
 fun PanelHeader(
+    modifier: Modifier = Modifier,
     selectedTab: PanelTab = PanelTab.TASKS,
     onTabSelected: (PanelTab) -> Unit = {},
     showActions: Boolean = true,
@@ -47,7 +48,6 @@ fun PanelHeader(
     onLockToggle: (Boolean) -> Unit = {},
     onHome: () -> Unit = {},
     pagePosition: (() -> Float)? = null,
-    modifier: Modifier = Modifier,
 ) {
     val inputFocus = LocalInputFocusManager.current
     val select: (PanelTab) -> Unit = { tab ->

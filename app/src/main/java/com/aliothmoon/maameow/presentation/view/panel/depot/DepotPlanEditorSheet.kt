@@ -88,7 +88,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -160,7 +160,7 @@ internal fun DepotPlanFlowSheet(
     val scope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
     val gridState = rememberLazyGridState()
-    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val screenHeight = LocalWindowInfo.current.containerDpSize.height
     val addFlowHeight = (screenHeight * 0.68f).coerceAtMost((screenHeight - 72.dp).coerceAtLeast(240.dp))
     val editMaxHeight = (screenHeight * 0.85f).coerceAtMost((screenHeight - 72.dp).coerceAtLeast(240.dp))
 
