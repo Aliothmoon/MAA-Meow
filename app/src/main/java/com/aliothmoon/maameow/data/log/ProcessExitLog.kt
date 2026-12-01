@@ -54,6 +54,7 @@ internal object ProcessExitLog {
         "com.miui.powerkeeper",
         "miuimemoryservice",
         "autopowerkill",
+        "screenoffcpucheckkill",
         "com.oplus.athena",
         "com.coloros.athena",
         "com.oplus.battery",

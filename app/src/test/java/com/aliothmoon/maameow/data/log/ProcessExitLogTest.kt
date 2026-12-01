@@ -197,6 +197,7 @@ class ProcessExitLogTest {
             "stop com.hypergryph.arknights due to com.miui.powerkeeper",
             "stop com.hypergryph.arknights due to MiuiMemoryService",
             "stop com.hypergryph.arknights due to AutoPowerKill",
+            "ScreenOffCPUCheckKill over +10m0s231ms used +1m59s7ms (19.826866%) threshold 2.0",
             "[FORCE STOP] stop com.hypergryph.arknights due to com.vivo.gamecube",
             "stop com.hypergryph.arknights due to com.oplus.athena",
             "stop com.hypergryph.arknights due to com.oplus.battery",

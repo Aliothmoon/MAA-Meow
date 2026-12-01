@@ -45,6 +45,13 @@ class TelemetryCoreExitTest {
         assertEquals("excessive_resource", TelemetryCoreExit.classifyReason(9, "excessive cpu"))
         assertEquals("freezer", TelemetryCoreExit.classifyReason(14, null))
         assertEquals("oem_kill", TelemetryCoreExit.classifyReason(10, "stop due to com.miui.powerkeeper"))
+        assertEquals(
+            "oem_kill",
+            TelemetryCoreExit.classifyReason(
+                13,
+                "ScreenOffCPUCheckKill over +10m0s231ms used +1m59s7ms (19.826866%) threshold 2.0",
+            ),
+        )
         assertEquals("swipe_clean", TelemetryCoreExit.classifyReason(3, "single-cleaner"))
         assertEquals("package_update", TelemetryCoreExit.classifyReason(10, "stop due to installPackageLI"))
         assertEquals("user_requested", TelemetryCoreExit.classifyReason(10, "stop by user"))

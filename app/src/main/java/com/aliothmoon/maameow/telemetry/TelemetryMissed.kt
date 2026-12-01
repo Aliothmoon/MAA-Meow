@@ -41,8 +41,11 @@ internal object TelemetryMissed {
         "com.miui.powerkeeper",
         "miuimemoryservice",
         "autopowerkill",
+        "screenoffcpucheckkill",
         "com.oplus.athena",
         "com.coloros.athena",
+        "com.oplus.battery",
+        "powergenie",
         "iaware",
     )
 

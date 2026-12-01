@@ -82,6 +82,14 @@ class TelemetryMissedTest {
             TelemetryMissed.classifyExit(13, 0, "killed by com.vivo.pem"),
         )
         assertEquals(
+            "oem_kill",
+            TelemetryMissed.classifyExit(
+                13,
+                0,
+                "ScreenOffCPUCheckKill over +10m0s231ms used +1m59s7ms (19.826866%) threshold 2.0",
+            ),
+        )
+        assertEquals(
             "force_stop",
             TelemetryMissed.classifyExit(10, 0, "stop com.aliothmoon.maameow due to from pid 1234"),
         )
