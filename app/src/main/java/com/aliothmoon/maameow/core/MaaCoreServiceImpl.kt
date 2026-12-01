@@ -37,7 +37,6 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
 
     companion object {
         private const val TAG = "MaaCoreService"
-        private const val DESTROY_DEADLINE_MS = 5_000L
     }
 
     private val instanceSlot = CoreInstanceSlot()
@@ -46,7 +45,6 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
     private val clientToken = Binder()
     private val crashInstalled = AtomicBoolean(false)
     private val envInitialized = AtomicBoolean(false)
-    private val destroying = AtomicBoolean(false)
     private val envLock = Any()
     private val remoteBridgeLock = Any()
     private var remoteDeathRecipient: IBinder.DeathRecipient? = null
@@ -272,28 +270,8 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
     override fun pid(): Int = Process.myPid()
 
     override fun destroy() {
-        if (!destroying.compareAndSet(false, true)) return
         Log.i(TAG, "destroy requested, terminating :maacore pid=${Process.myPid()}")
-        // 清理卡住也必须退出，防止 :maacore 残留成孤儿
-        val deadline = Thread({
-            try {
-                Thread.sleep(DESTROY_DEADLINE_MS)
-            } catch (_: InterruptedException) {
-                return@Thread
-            }
-            Log.e(TAG, "destroy cleanup exceeded ${DESTROY_DEADLINE_MS}ms, halting")
-            Runtime.getRuntime().halt(1)
-        }, "maacore-exit-deadline").apply {
-            isDaemon = true
-            start()
-        }
-        runCatching { notifyStaleGuard(false) }
-        runCatching { DestroyInstance() }
-        runCatching { remoteService.getAndSet(null)?.detachBridgeSession(clientToken) }
-        BridgeClientDriver.bindRemote(null)
-        BridgeClientLib.detachShm(-1)
-        deadline.interrupt()
-        // halt 走 _exit(0)：避开 C++ 静态析构竞态，且系统记为 EXIT_SELF(0) 而非 SIGNALED(9)
+        // 不等 AsstDestroy 直接 _exit(0)，SHM 槽位与残影守卫由提权侧 clientToken 死亡回调清理
         Runtime.getRuntime().halt(0)
     }
 

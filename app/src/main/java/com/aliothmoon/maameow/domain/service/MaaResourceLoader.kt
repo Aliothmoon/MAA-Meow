@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.domain.service
 
+import android.os.DeadObjectException
 import android.os.IBinder
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
@@ -127,6 +128,9 @@ class MaaResourceLoader(
                 Timber.w(e, "prewarmCore failed, will retry on load()")
             } finally {
                 prewarming.set(false)
+                if (restartingCore.getAndSet(false) && coreProcessManager.getOrNull() == null) {
+                    reset()
+                }
                 if (_state.value is State.Loading) {
                     _state.value = State.NotLoaded
                 }
@@ -161,16 +165,8 @@ class MaaResourceLoader(
             restartCoreProcessLocked()
         }
 
-        val maa = coreProcessManager.ensureConnected()
-        val envOk = maa.initCoreEnv(
-            fileSystem.overlayPackPath(),
-            pathConfig.rootDir,
-            coreProcessManager.mainProcessToken,
-            remoteBinder,
-        )
-        if (!envOk) {
-            return maa to "Failed to initialize :maacore environment"
-        }
+        val maa = connectAndInitCoreLocked(remoteBinder)
+            ?: return null to "Failed to initialize :maacore environment"
         val minPrio = if (appSettings.debugMode.value) android.util.Log.VERBOSE else android.util.Log.WARN
         runCatching { maa.setLogMinPriority(minPrio) }
 
@@ -184,6 +180,29 @@ class MaaResourceLoader(
         }
         loadedSignature = sig
         return maa to null
+    }
+
+    private suspend fun connectAndInitCoreLocked(remoteBinder: IBinder?): MaaCoreService? {
+        repeat(2) { attempt ->
+            val maa = coreProcessManager.ensureConnected()
+            val envOk = try {
+                maa.initCoreEnv(
+                    fileSystem.overlayPackPath(),
+                    pathConfig.rootDir,
+                    coreProcessManager.mainProcessToken,
+                    remoteBinder,
+                )
+            } catch (e: DeadObjectException) {
+                Timber.w(e, ":maacore died during initCoreEnv (attempt=%d)", attempt + 1)
+                false
+            }
+            if (envOk) return maa
+            if (attempt == 0) {
+                Timber.w("initCoreEnv failed, restarting :maacore and retrying once")
+                restartCoreProcessLocked()
+            }
+        }
+        return null
     }
 
     private fun loadCoreLayersLocked(

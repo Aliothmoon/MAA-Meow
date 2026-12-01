@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow
 
+import android.os.DeadObjectException
 import android.os.IBinder
 import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.config.MaaPathConfig
@@ -444,6 +445,117 @@ class MaaResourceLoaderTest {
         }
     }
 
+    @Test
+    fun load_retriesOnceAndRecovers_whenFirstInitCoreEnvReturnsFalse() = runBlocking {
+        withEnv { env ->
+            val staleCore = env.coreProcessManager.getOrNull()!!
+            every { staleCore.initCoreEnv(any(), any(), any(), any()) } returns false
+
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            val freshCore = env.loader.loadedCoreOrNull()
+            assertNotNull(freshCore)
+            assertFalse(freshCore === staleCore)
+        }
+    }
+
+    @Test
+    fun load_retriesOnceAndRecovers_whenFirstInitCoreEnvThrowsDeadObject() = runBlocking {
+        withEnv { env ->
+            val staleCore = env.coreProcessManager.getOrNull()!!
+            every { staleCore.initCoreEnv(any(), any(), any(), any()) } throws DeadObjectException()
+
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            val freshCore = env.loader.loadedCoreOrNull()
+            assertNotNull(freshCore)
+            assertFalse(freshCore === staleCore)
+        }
+    }
+
+    @Test
+    fun load_propagatesNonDeadObjectException_withoutRetryingRestart() = runBlocking {
+        withEnv { env ->
+            val core = env.coreProcessManager.getOrNull()!!
+            every { core.initCoreEnv(any(), any(), any(), any()) } throws IllegalStateException("unexpected ipc error")
+
+            val result = env.loader.load("Official")
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+        }
+    }
+
+    @Test
+    fun load_stopsRetryingAfterOneRestart_whenInitCoreEnvKeepsFailing() = runBlocking {
+        withEnv { env ->
+            val brokenCore = mockk<MaaCoreService> {
+                every { asBinder() } returns mockk<IBinder>()
+                every { pid() } returns 4322
+                every { initCoreEnv(any(), any(), any(), any()) } returns false
+            }
+            val firstCore = env.coreProcessManager.getOrNull()!!
+            every { firstCore.initCoreEnv(any(), any(), any(), any()) } returns false
+            var boundCore: MaaCoreService? = firstCore
+            every { env.coreProcessManager.getOrNull() } answers { boundCore }
+            coEvery { env.coreProcessManager.restartProcess() } answers { boundCore = null }
+            coEvery { env.coreProcessManager.ensureConnected(any()) } answers {
+                boundCore ?: brokenCore.also { boundCore = it }
+            }
+
+            val result = env.loader.load("Official")
+            assertTrue(result.isFailure)
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.Failed)
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            verify(exactly = 1) { firstCore.initCoreEnv(any(), any(), any(), any()) }
+            verify(exactly = 1) { brokenCore.initCoreEnv(any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun prewarmCore_retriesStaleCore_andPreservesSignature() = runBlocking {
+        withEnv { env ->
+            env.markLegacyPurged()
+            env.serviceState.value = RemoteServiceManager.ServiceState.Connecting
+            val staleCore = env.coreProcessManager.getOrNull()!!
+            every { staleCore.initCoreEnv(any(), any(), any(), any()) } returns false
+
+            env.loader.prewarmCore("Official")
+            assertTrue(env.loadedDirs.contains(MaaVfsPaths.BASE_ROOT))
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+
+            env.loadedDirs.clear()
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
+            assertTrue(env.loadedDirs.isEmpty())
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            val freshCore = env.loader.loadedCoreOrNull()
+            assertNotNull(freshCore)
+            assertFalse(freshCore === staleCore)
+            verify(exactly = 1) { freshCore!!.rebindRemoteService(any()) }
+        }
+    }
+
+    @Test
+    fun prewarmCore_clearsRestartingFlag_afterRetry() = runBlocking {
+        withEnv { env ->
+            env.markLegacyPurged()
+            env.serviceState.value = RemoteServiceManager.ServiceState.Connecting
+            val staleCore = env.coreProcessManager.getOrNull()!!
+            every { staleCore.initCoreEnv(any(), any(), any(), any()) } returns false
+
+            env.loader.prewarmCore("Official")
+
+            // 须在 load() 前断言，loadLocked 的 finally 也会复位该标志
+            every { env.coreProcessManager.getOrNull() } returns null
+            env.loader.onCoreProcessDied()
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.Failed)
+        }
+    }
+
     private class Env(
         val rootDir: File,
         val loader: MaaResourceLoader,
@@ -454,6 +566,7 @@ class MaaResourceLoaderTest {
         val resourceRevision: MutableStateFlow<Int>,
         val resourceReady: AtomicBoolean,
         val coreConnectFails: AtomicBoolean,
+        val serviceState: MutableStateFlow<RemoteServiceManager.ServiceState>,
         val replaceService: () -> RemoteService,
         val currentService: () -> RemoteService,
     )
@@ -588,6 +701,7 @@ class MaaResourceLoaderTest {
                     resourceRevision = resourceRevision,
                     resourceReady = resourceReady,
                     coreConnectFails = coreConnectFails,
+                    serviceState = serviceState,
                     replaceService = {
                         service = newService()
                         serviceState.value = RemoteServiceManager.ServiceState.Connected(service)
