@@ -405,7 +405,8 @@ class BackgroundTaskViewModel(
     }
 
     fun onSurfaceDestroyed() {
-        previewSurface.detach(RemoteServiceManager.getInstanceOrNull())?.release()
+        // holder.surface 归 SurfaceView 持有，不能在此 release
+        previewSurface.detach(RemoteServiceManager.getInstanceOrNull())
     }
 
     // ==================== Touch Input ====================

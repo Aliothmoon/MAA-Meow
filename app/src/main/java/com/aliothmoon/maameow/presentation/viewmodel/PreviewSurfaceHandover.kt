@@ -35,13 +35,10 @@ class PreviewSurfaceHandover {
         if (service != null) hand(surface, service)
     }
 
-    /** @return 刚摘下的 Surface，由调用方释放 */
-    fun detach(service: RemoteService?): Surface? {
-        val detached = surface
+    fun detach(service: RemoteService?) {
         surface = null
         handedTo = null
         if (service != null) send(service, null)
-        return detached
     }
 
     fun onServiceConnected(service: RemoteService) {

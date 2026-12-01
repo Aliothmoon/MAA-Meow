@@ -7,7 +7,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertSame
 import org.junit.Test
 
 class PreviewSurfaceHandoverTest {
@@ -53,11 +52,12 @@ class PreviewSurfaceHandoverTest {
 
         // UI 按 surfaceEpoch 重建 SurfaceView：旧的先销毁，新的再上报
         val replacement = mockk<Surface>()
-        assertSame(old, handover.detach(second))
+        handover.detach(second)
         handover.attach(replacement, second)
 
         verify(exactly = 1) { second.setMonitorSurface(null) }
         verify(exactly = 1) { second.setMonitorSurface(replacement) }
+        verify(exactly = 0) { old.release() }
         assertEquals(1, handover.surfaceEpoch.value)
     }
 
@@ -98,7 +98,7 @@ class PreviewSurfaceHandoverTest {
 
         surfaces.forEach { surface ->
             handover.attach(surface, service)
-            assertSame(surface, handover.detach(service))
+            handover.detach(service)
         }
 
         assertEquals(surfaces.flatMap { listOf(it, null) }, sent)
@@ -113,7 +113,7 @@ class PreviewSurfaceHandoverTest {
         val surface = mockk<Surface>()
 
         handover.attach(surface, service = null)
-        assertSame(surface, handover.detach(service = null))
+        handover.detach(service = null)
         handover.onServiceConnected(service)
 
         assertEquals(emptyList<Surface?>(), sent)
@@ -134,7 +134,7 @@ class PreviewSurfaceHandoverTest {
         handover.detach(old)
         handover.attach(second, old)
         handover.onServiceConnected(new)
-        assertSame(second, handover.detach(new))
+        handover.detach(new)
         handover.attach(replacement, new)
 
         assertEquals(listOf(first, null, second), oldSent)

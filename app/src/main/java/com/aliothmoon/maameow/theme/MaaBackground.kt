@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.theme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -11,7 +12,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,26 +36,14 @@ private const val PARALLAX_SHIFT = 0.04f
 /** 视差恒定放大：两侧各溢出 5%，大于 [PARALLAX_SHIFT] 才不会横移到露边 */
 private const val PARALLAX_ZOOM = 1.1f
 
-/**
- * 主界面自定义背景绘制层：全屏铺满背景图 → 遮罩 → 内容。
- *
- * 纯 UI，不含状态获取；由 [AppBackgroundHost] 注入位图与参数并包裹整棵导航树。
- *
- * @param scrimColor 遮罩基色（一般取原始不透明 background），配合 [scrimAlpha] 提升前景可读性。
- * @param blurRadius 模糊半径；仅 API 31+ 实际生效，低版本自动忽略。
- * @param parallax 读取跨 Tab 归一化位置（-1~1）的取值函数，在 graphicsLayer 内延迟读取，
- *   滑动时只刷新图层不触发重组；传 null 表示关闭视差（连恒定放大一并跳过）。
- */
 @Composable
-fun MaaBackgroundHost(
+private fun BoxScope.BackgroundImageLayer(
     image: ImageBitmap,
     imageAlpha: Float,
     scrimColor: Color,
     scrimAlpha: Float,
     blurRadius: Dp,
-    parallax: (() -> Float)? = null,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    parallax: (() -> Float)?,
 ) {
     // 先恒定放大留出溢出量，再随 Tab 位置连续横移，静止时每个 Tab 停在不同位置
     val parallaxLayer = parallax?.let { readPosition ->
@@ -65,25 +53,22 @@ fun MaaBackgroundHost(
             translationX = readPosition().coerceIn(-1f, 1f) * size.width * PARALLAX_SHIFT
         }
     } ?: Modifier
-    Box(modifier = modifier.fillMaxSize()) {
-        Image(
-            bitmap = image,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alpha = imageAlpha.coerceIn(0f, 1f),
+    Image(
+        bitmap = image,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        alpha = imageAlpha.coerceIn(0f, 1f),
+        modifier = Modifier
+            .matchParentSize()
+            .then(parallaxLayer)
+            .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
+    )
+    if (scrimAlpha > 0f) {
+        Box(
             modifier = Modifier
                 .matchParentSize()
-                .then(parallaxLayer)
-                .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
+                .background(scrimColor.copy(alpha = scrimAlpha.coerceIn(0f, 1f))),
         )
-        if (scrimAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(scrimColor.copy(alpha = scrimAlpha.coerceIn(0f, 1f))),
-            )
-        }
-        content()
     }
 }
 
@@ -105,14 +90,6 @@ fun AppBackgroundHost(
     parallax: FloatState,
     content: @Composable () -> Unit,
 ) {
-    // 有图与无图分属两个组合位置，各调一次 content 会让 Compose 整棵拆掉重建：
-    // pager 页码、子树里所有 remember 全丢。movableContent 让子树带着状态原样搬过去
-    val hostedContent = remember(content) { movableContentOf { content() } }
-
-    if (image == null) {
-        hostedContent()
-        return
-    }
     val baseScheme = MaterialTheme.colorScheme
     val isDark = baseScheme.background.luminance() < 0.5f
     // 取色（含缩放与大图取样）较重，放后台线程算；算完前先用原配色，避免组合期阻塞主线程。
@@ -120,29 +97,36 @@ fun AppBackgroundHost(
         mutableStateOf<ColorScheme?>(null)
     }
     LaunchedEffect(image, isDark, monetFromWallpaper) {
-        monetScheme = if (monetFromWallpaper) {
+        monetScheme = if (image != null && monetFromWallpaper) {
             withContext(Dispatchers.Default) { monetColorScheme(image, isDark) }
         } else {
             null
         }
     }
-    val effectiveBase = monetScheme ?: baseScheme
-    val glassScheme = remember(effectiveBase) { effectiveBase.toGlass() }
+    val hasImage = image != null
+    val effectiveBase = if (hasImage) monetScheme ?: baseScheme else baseScheme
+    val activeScheme = remember(hasImage, effectiveBase) {
+        if (hasImage) effectiveBase.toGlass() else effectiveBase
+    }
     // 取值函数保持同一实例，免得每次重组都重建 modifier 链
     val readParallax = remember(parallax) { { parallax.floatValue } }
     val reduceMotion = LocalReduceMotion.current
-    // 让 OpaqueTheme 复用当前配色（含莫奈取色结果），而不是外层 MaaMeowTheme 的原配色。
+    // 单一组合槽位，切壁纸不重建导航子树
     CompositionLocalProvider(LocalOpaqueColorScheme provides effectiveBase) {
-        ProvideColorScheme(glassScheme) {
-            MaaBackgroundHost(
-                image = image,
-                imageAlpha = imageAlpha,
-                scrimColor = effectiveBase.background,
-                scrimAlpha = scrimAlpha,
-                blurRadius = blurRadius,
-                parallax = if (reduceMotion) null else readParallax,
-                content = hostedContent,
-            )
+        ProvideColorScheme(activeScheme) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (image != null) {
+                    BackgroundImageLayer(
+                        image = image,
+                        imageAlpha = imageAlpha,
+                        scrimColor = effectiveBase.background,
+                        scrimAlpha = scrimAlpha,
+                        blurRadius = blurRadius,
+                        parallax = if (reduceMotion) null else readParallax,
+                    )
+                }
+                content()
+            }
         }
     }
 }
