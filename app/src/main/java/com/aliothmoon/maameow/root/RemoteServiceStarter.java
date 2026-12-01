@@ -6,13 +6,11 @@ import android.os.Looper;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 
-import android.os.Process;
-
 import com.aliothmoon.maameow.third.Ln;
-import com.aliothmoon.maameow.utils.log.NativeLogLib;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 
 /** Shizuku / Root 共用的提权服务入口 */
@@ -78,7 +76,7 @@ public final class RemoteServiceStarter {
             Ln.e(TAG + ": failed to link app lifecycle binder", tr);
             return false;
         }
-        attachRemoteLogRing(result);
+        attachRemoteLogRing(result, createdService.serviceClassLoader());
         watchLifeline(result.lifeline(), service);
         return true;
     }
@@ -88,10 +86,13 @@ public final class RemoteServiceStarter {
         ProcessExit.exit(reason, () -> destroyService(service));
     }
 
-    private static void attachRemoteLogRing(RootServiceBootstrapClient.BootstrapResult result) {
+    private static void attachRemoteLogRing(
+            RootServiceBootstrapClient.BootstrapResult result,
+            ClassLoader serviceClassLoader
+    ) {
         ArrayList<ParcelFileDescriptor> logFds = result.logFds();
         if (logFds == null || logFds.isEmpty()) {
-            NativeLogLib.setMinPriority(android.util.Log.WARN);
+            clampRemoteLogMinPriority(serviceClassLoader);
             return;
         }
         boolean attached = false;
@@ -101,21 +102,27 @@ public final class RemoteServiceStarter {
                 ParcelFileDescriptor pfd = logFds.get(i);
                 rawFds[i] = pfd != null ? pfd.getFd() : -1;
             }
-            if (NativeLogLib.attachFdRing(
+            Class<?> bridge = serviceClassLoader.loadClass(RemoteLogBootstrap.class.getName());
+            Method attach = bridge.getMethod("attachFdRing", int[].class, long.class, int.class, int.class);
+            if (Boolean.TRUE.equals(attach.invoke(
+                    null,
                     rawFds,
                     result.logMaxSegmentBytes(),
                     result.logMinPriority(),
                     result.logTzOffsetSec()
-            )) {
+            ))) {
                 attached = true;
-                Ln.setNativeLogActive(true);
-                NativeLogLib.writeRaw("\n=== RemoteService Start pid=" + Process.myPid() + " ===\n");
+                Method isHooked = bridge.getMethod("isLiblogHooked");
+                if (Boolean.TRUE.equals(isHooked.invoke(null))) {
+                    Ln.setEarlyBootStderr(false);
+                    Ln.setNativeLogActive(true);
+                }
             }
         } catch (Throwable tr) {
             Ln.w(TAG + ": attachRemoteLogRing failed", tr);
         } finally {
             if (!attached) {
-                NativeLogLib.setMinPriority(android.util.Log.WARN);
+                clampRemoteLogMinPriority(serviceClassLoader);
             }
             for (ParcelFileDescriptor pfd : logFds) {
                 if (pfd != null) {
@@ -125,6 +132,16 @@ public final class RemoteServiceStarter {
                     }
                 }
             }
+        }
+    }
+
+    private static void clampRemoteLogMinPriority(ClassLoader serviceClassLoader) {
+        if (serviceClassLoader == null) return;
+        try {
+            Class<?> bridge = serviceClassLoader.loadClass(RemoteLogBootstrap.class.getName());
+            Method clamp = bridge.getMethod("clampMinPriorityWarn");
+            clamp.invoke(null);
+        } catch (Throwable ignored) {
         }
     }
 

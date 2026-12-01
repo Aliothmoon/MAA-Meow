@@ -36,6 +36,7 @@ class R8KeepRulesContractTest {
             "com.sun.jna.Callback",
             "com.aliothmoon.maameow.remote.RemoteServiceImpl",
             "com.aliothmoon.maameow.root.RemoteServiceStarter",
+            "com.aliothmoon.maameow.root.RemoteLogBootstrap",
             "touchDown",
             "startApp",
             "org.eclipse.angus.mail.smtp.**",

@@ -85,5 +85,6 @@ target_link_libraries(launcher log)
 add_library(meowlog SHARED
         meowlog/meowlog.h
         meowlog/meowlog.cpp)
-target_compile_options(meowlog PRIVATE -O2)
+target_compile_options(meowlog PRIVATE -O2 -fno-exceptions -fno-rtti)
+target_link_options(meowlog PRIVATE -nostdlib++)
 target_link_libraries(meowlog log)

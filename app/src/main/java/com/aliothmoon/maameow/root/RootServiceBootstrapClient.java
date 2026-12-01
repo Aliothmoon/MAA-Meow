@@ -22,6 +22,7 @@ public final class RootServiceBootstrapClient {
         String authority = packageName + RootServiceBootstrapRegistry.AUTHORITY_SUFFIX;
         IBinder providerToken = new Binder();
         IContentProvider provider = null;
+        boolean shouldAck = false;
 
         System.err.println("[BootstrapClient] attachRemoteService authority=" + authority + " userId=" + userId);
         try {
@@ -57,6 +58,7 @@ public final class RootServiceBootstrapClient {
                 System.err.println("[BootstrapClient] provider.call() returned null");
                 return null;
             }
+            shouldAck = true;
 
             IBinder lifecycleBinder = reply.getBinder(RootServiceBootstrapRegistry.KEY_APP_BINDER);
             if (lifecycleBinder == null || !lifecycleBinder.pingBinder()) {
@@ -79,6 +81,20 @@ public final class RootServiceBootstrapClient {
             return null;
         } finally {
             if (provider != null) {
+                if (shouldAck) {
+                    try {
+                        RootIContentProviderCompat.call(
+                                provider,
+                                null,
+                                null,
+                                authority,
+                                RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP,
+                                token,
+                                null
+                        );
+                    } catch (Throwable ignored) {
+                    }
+                }
                 ServiceManager.getActivityManager().removeContentProviderExternal(authority, providerToken);
             }
         }

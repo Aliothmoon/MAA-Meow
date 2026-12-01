@@ -143,6 +143,7 @@ object RemoteServiceManager {
                     // binder 送达时已死亡
                     ServiceBootLogger.event("CB_ON_CONNECTED_DEAD", "backend=$backend ${e.message}")
                     Timber.e(e, "RemoteService binder dead on arrival: %s", backend)
+                    RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(binder)
                     boundBackend = null
                     _state.value = ServiceState.Error(e)
                     return
@@ -170,7 +171,7 @@ object RemoteServiceManager {
                 Timber.i("RemoteService disconnected: %s", backend)
                 // 被动断开由服务进程死亡触发，Connected 态下收敛为 Died 保证终态确定
                 val wasConnected = _state.value is ServiceState.Connected
-                clearCurrentBinderLocked()
+                clearCurrentBinderLocked()?.let { RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(it) }
                 boundBackend = null
                 if (wasConnected) {
                     ServiceBootLogger.event("STATE_DIED")
@@ -245,13 +246,14 @@ object RemoteServiceManager {
             ServiceBootLogger.event("BINDER_DIED")
             Timber.w("RemoteService binder died")
             clearCurrentBinderLocked()
+            RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(recipient.binder)
             boundBackend = null
             ServiceBootLogger.event("STATE_DIED")
             _state.value = ServiceState.Died
         }
     }
 
-    private fun clearCurrentBinderLocked() {
+    private fun clearCurrentBinderLocked(): IBinder? {
         val binder = currentBinder.getAndSet(null)
         val recipient = currentDeathRecipient
         currentDeathRecipient = null
@@ -262,6 +264,7 @@ object RemoteServiceManager {
                 Timber.w(it, "unlinkToDeath failed")
             }
         }
+        return binder
     }
 
     fun bind() {

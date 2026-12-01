@@ -48,6 +48,7 @@
     public static void main(java.lang.String[]);
 }
 -keep class com.aliothmoon.maameow.root.RootUserService { *; }
+-keep class com.aliothmoon.maameow.root.RemoteLogBootstrap { *; }
 -keep class com.aliothmoon.maameow.root.RootServiceBootstrapProvider { *; }
 
 # AIDL

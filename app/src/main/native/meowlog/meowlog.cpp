@@ -10,7 +10,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <jni.h>
-#include <mutex>
+#include <pthread.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
 #include <unistd.h>
@@ -45,7 +45,15 @@ std::atomic<bool> g_hooked{false};
 
 std::atomic<LogdLoggerFn> g_logd_logger{nullptr};
 
-std::mutex g_config_mu;
+pthread_mutex_t g_config_mu = PTHREAD_MUTEX_INITIALIZER;
+
+struct MutexGuard {
+    pthread_mutex_t *mu;
+    explicit MutexGuard(pthread_mutex_t &m) : mu(&m) { pthread_mutex_lock(mu); }
+    ~MutexGuard() { pthread_mutex_unlock(mu); }
+    MutexGuard(const MutexGuard &) = delete;
+    MutexGuard &operator=(const MutexGuard &) = delete;
+};
 char g_dir[384] = {};
 char g_base[64] = {};
 char g_ext[16] = {};
@@ -425,7 +433,7 @@ bool InitPath(const char *dir, const char *base, const char *ext,
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(g_config_mu);
+    MutexGuard lock(g_config_mu);
     ensure_dir_exists(dir);
 
     char path[512];
@@ -466,7 +474,7 @@ bool InitPath(const char *dir, const char *base, const char *ext,
 }
 
 bool InitFromStderr(int32_t min_priority, int32_t tz_offset_sec, bool install_hook) {
-    std::lock_guard<std::mutex> lock(g_config_mu);
+    MutexGuard lock(g_config_mu);
 
     int duped = dup_above_stdio(STDERR_FILENO);
     if (duped < 0) return false;
@@ -508,7 +516,7 @@ bool AttachFdRing(const int *fds, int count, int64_t max_segment_bytes,
         }
     }
 
-    std::lock_guard<std::mutex> lock(g_config_mu);
+    MutexGuard lock(g_config_mu);
     acquire_rotation_barrier();
 
     close_ring_fds_locked();
@@ -600,7 +608,7 @@ void WriteRaw(const char *text, size_t len) {
 }
 
 bool ClearPathFiles() {
-    std::lock_guard<std::mutex> lock(g_config_mu);
+    MutexGuard lock(g_config_mu);
     if (g_mode.load(std::memory_order_acquire) != MODE_PATH) return false;
 
     acquire_rotation_barrier();

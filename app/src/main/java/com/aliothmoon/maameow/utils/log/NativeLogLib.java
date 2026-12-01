@@ -22,7 +22,8 @@ public final class NativeLogLib {
             try {
                 System.loadLibrary("meowlog");
                 loaded = true;
-            } catch (Throwable ignored) {
+            } catch (Throwable tr) {
+                System.err.println("[NativeLogLib] loadLibrary(meowlog) failed: " + tr);
                 loaded = false;
             }
             return loaded;
@@ -41,7 +42,8 @@ public final class NativeLogLib {
                     loaded = true;
                     return true;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable tr) {
+                System.err.println("[NativeLogLib] load(" + nativeLibDir + "/libmeowlog.so) failed: " + tr);
             }
             return ensureLoaded();
         }
