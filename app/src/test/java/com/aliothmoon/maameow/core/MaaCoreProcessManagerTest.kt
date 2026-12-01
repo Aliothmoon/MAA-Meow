@@ -107,4 +107,36 @@ class MaaCoreProcessManagerTest {
         assertTrue(deaths.isEmpty())
         verify(exactly = 1) { context.unbindService(connSlot.captured) }
     }
+
+    @Test
+    fun unexpectedDisconnectBeforePidResolvedStillEmitsDeath() = runTest {
+        val connSlot = slot<ServiceConnection>()
+        val context = mockk<Context>(relaxed = true) {
+            every { bindService(any<Intent>(), capture(connSlot), any<Int>()) } returns true
+        }
+        val binder = mockk<IBinder>(relaxed = true) {
+            every { isBinderAlive } returns true
+        }
+        val service = mockk<MaaCoreService>(relaxed = true) {
+            every { asBinder() } returns binder
+            every { pid() } returns 0
+        }
+        every { MaaCoreService.Stub.asInterface(binder) } returns service
+
+        val manager = MaaCoreProcessManager(context)
+        val connectJob = async { manager.ensureConnected(timeoutMs = 5_000L) }
+        testScheduler.runCurrent()
+        connSlot.captured.onServiceConnected(ComponentName("pkg", "cls"), binder)
+        connectJob.await()
+
+        val deaths = mutableListOf<MaaCoreProcessManager.UnexpectedCoreDeath>()
+        val collector = async { deaths += manager.unexpectedDeath.first() }
+        testScheduler.runCurrent()
+
+        connSlot.captured.onServiceDisconnected(ComponentName("pkg", "cls"))
+        collector.await()
+
+        assertEquals(1, deaths.size)
+        assertEquals(0, deaths.first().pid)
+    }
 }

@@ -1,5 +1,7 @@
 package com.aliothmoon.maameow.telemetry
 
+import com.aliothmoon.maameow.domain.service.MaaResourceLoader
+import com.aliothmoon.maameow.manager.ProcessExitedException
 import io.mockk.mockk
 import io.sentry.ISpan
 import kotlinx.coroutines.CompletableDeferred
@@ -431,5 +433,144 @@ class IncidentReporterTest {
         advanceUntilIdle()
 
         assertTrue(sent.isEmpty())
+    }
+
+    @Test
+    fun `整轮事件带上 core 与最新活跃 remote 槽位日志`() = runTest(dispatcher) {
+        val reporter = reporter()
+        write("asst.log", "init\n")
+        write("logcat/core/core.log", "core boot\n")
+        val oldRemote = write("logcat/remote/remote.0.log", "old remote\n")
+        val activeRemote = write("logcat/remote/remote.3.log", "active remote boot\n")
+        oldRemote.setLastModified(1_000L)
+        activeRemote.setLastModified(2_000L)
+        reporter.onRunStarted()
+        advanceUntilIdle()
+
+        write("logcat/core/core.log", "core boot\ncore fatal\n")
+        write("logcat/remote/remote.3.log", "active remote boot\nbridge detached\n")
+        write("asst.log", "init\naborted\n")
+        reporter.report(
+            ServiceDeath(
+                runId = "r2",
+                state = "running",
+                serviceState = "core_died",
+                backend = "shizuku",
+                taskChain = "Fight",
+                tags = emptyMap(),
+                servicePid = 4321,
+                diedAtMs = 10_000L,
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf("logcat/core/core.log", "logcat/remote/remote.3.log", "asst.log"),
+            sources(),
+        )
+        assertEquals("core_logcat", evidence.logs!!.entries[0].kind)
+        assertEquals("remote_logcat", evidence.logs!!.entries[1].kind)
+        val event = sent.single().first.toSentryEvent()
+        assertEquals("Maa service core_died during running (Fight)", event.message?.formatted)
+    }
+
+    @Test
+    fun `首页预加载失败无开跑快照时回退带诊断日志尾部`() = runTest(dispatcher) {
+        val reporter = reporter()
+        File(debugDir.parentFile, "crash.log").writeText("SIGABRT in libMaaCore\n")
+        write("service_bind_debug.log", "bind ok\n")
+        write("logcat/core/core.log", "LoadResource failed\n")
+        write("logcat/remote/remote.1.log", "remote ready\n")
+        write("asst.log", "err\n")
+        reporter.report(
+            StartFailure(
+                runId = null,
+                code = "PRELOAD_RESOURCE_ERROR",
+                what = "Exception",
+                cause = "java.lang.Exception: Failed to load main resource",
+                tags = emptyMap(),
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                "crash.log",
+                "service_bind_debug.log",
+                "logcat/core/core.log",
+                "logcat/remote/remote.1.log",
+                "asst.log",
+            ),
+            sources(),
+        )
+    }
+
+    @Test
+    fun `预加载失败不复用上一轮 runStart 且不重复扣除 prelude`() = runTest(dispatcher) {
+        val reporter = reporter()
+        val bigCoreLog = "old-asst-line\n".repeat(4_000) + "LATEST_ERR\n"
+        write("asst.log", bigCoreLog)
+        reporter.onRunStarted()
+        advanceUntilIdle()
+
+        reporter.report(
+            StartFailure(
+                runId = null,
+                code = "PRELOAD_RESOURCE_ERROR",
+                what = "Exception",
+                cause = "load failed",
+                tags = emptyMap(),
+            )
+        )
+        advanceUntilIdle()
+
+        val asst = evidence.logs!!.entries.single { it.source == "asst.log" }
+        assertTrue(asst.content.endsWith("LATEST_ERR\n"))
+        assertTrue(asst.rawBytes <= IncidentReporter.PRELOAD_LOG_TAIL_BYTES)
+    }
+
+    @Test
+    fun `开跑时提权日志为空槽或中途轮转仍能采到最新活跃槽`() = runTest(dispatcher) {
+        val reporter = reporter()
+        write("asst.log", "init\n")
+        write("logcat/core/core.log", "core\n")
+        write("logcat/remote/remote.0.log", "")
+        reporter.onRunStarted()
+        advanceUntilIdle()
+
+        write("logcat/remote/remote.1.log", "rotated crash line\n")
+        write("asst.log", "init\ndied\n")
+        reporter.report(
+            ServiceDeath(
+                runId = "r3",
+                state = "running",
+                serviceState = "died",
+                backend = "shizuku",
+                taskChain = "Fight",
+                tags = emptyMap(),
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("logcat/remote/remote.1.log", "asst.log"), sources())
+        assertEquals("rotated crash line\n", evidence.logs!!.entries.first().content)
+    }
+
+    @Test
+    fun `startFailureWhat 对自家异常返回固定名称并解包多层包装`() {
+        val exited = ProcessExitedException(1)
+        val wrappedWithTail = IllegalStateException("launcher exited early code=1; launcher log tail: ...", exited)
+        assertEquals("ProcessExitedException", startFailureWhat(exited))
+        assertEquals("ProcessExitedException", startFailureWhat(wrappedWithTail))
+        assertEquals(
+            "ProcessExitedException",
+            startFailureWhat(MaaResourceLoader.RemoteServiceConnectException(wrappedWithTail)),
+        )
+        assertEquals(
+            "SecurityException",
+            startFailureWhat(
+                MaaResourceLoader.RemoteServiceConnectException(SecurityException("denied"))
+            ),
+        )
     }
 }

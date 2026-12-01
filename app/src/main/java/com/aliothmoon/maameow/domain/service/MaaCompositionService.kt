@@ -283,8 +283,8 @@ class MaaCompositionService(
 
     init {
         scope.launch {
-            unifiedStateDispatcher.serviceDiedEvent.collect {
-                telemetry.onServiceDied(_state.value)
+            unifiedStateDispatcher.serviceDiedEvent.collect { death ->
+                telemetry.onServiceDied(_state.value, death)
                 stopBackgroundMonitors()
                 setRunState(MaaExecutionState.ERROR)
                 sessionLogger.completeSessionAndWait(
@@ -499,9 +499,20 @@ class MaaCompositionService(
 
         val loaded = resourceLoader.ensureLoaded(clientType)
         if (loaded.isFailure) {
+            val error = loaded.exceptionOrNull()
+            if (error is MaaResourceLoader.RemoteServiceConnectException) {
+                val rootCause = error.cause ?: error
+                return rejectStart(
+                    context.getString(R.string.runlog_remote_connect_failed, rootCause.message ?: ""),
+                    "REMOTE_ACCESS_UNAVAILABLE",
+                    StartResult.RemoteAccessUnavailable(backend),
+                    cause = rootCause,
+                )
+            }
             return rejectStart(
-                context.getString(R.string.runlog_resource_load_failed), "RESOURCE_ERROR",
-                StartResult.ResourceError(loaded.exceptionOrNull())
+                context.getString(R.string.runlog_resource_load_failed),
+                "RESOURCE_ERROR",
+                StartResult.ResourceError(error)
             )
         }
         // 前台（含定时 / LAUNCH_PROFILE）必须横屏且 16:9；后台走虚拟屏自带 16:9

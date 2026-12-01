@@ -2347,6 +2347,7 @@ MAA 不会因为取消勾选此选项而提前在局内结束探索</string>
     <string name="schedule_log_empty_chain">关联的任务配置中没有启用任务</string>
     <string name="schedule_log_launch_ui">拉起界面…</string>
     <string name="schedule_log_ui_launch_failed">未能拉起界面</string>
+    <string name="schedule_log_backend_ipc_failed">唤醒或拉起界面时服务连接断开</string>
     <string name="schedule_log_countdown_start">开始倒计时（%1$d 秒）</string>
     <string name="schedule_log_countdown_done">倒计时结束，提交执行</string>
     <string name="schedule_log_start_now">用户点击立即执行</string>

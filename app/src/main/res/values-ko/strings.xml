@@ -2327,6 +2327,7 @@
     <string name="schedule_log_empty_chain">연결된 작업 프로필에 활성화된 작업이 없습니다</string>
     <string name="schedule_log_launch_ui">앱 화면 여는 중…</string>
     <string name="schedule_log_ui_launch_failed">앱 화면을 열지 못했습니다</string>
+    <string name="schedule_log_backend_ipc_failed">화면을 깨우거나 앱을 여는 중 서비스 연결이 끊어졌습니다</string>
     <string name="schedule_log_countdown_start">카운트다운 시작 (%1$d초)</string>
     <string name="schedule_log_countdown_done">카운트다운 종료, 실행을 시작합니다</string>
     <string name="schedule_log_start_now">사용자가 지금 시작을 선택했습니다</string>

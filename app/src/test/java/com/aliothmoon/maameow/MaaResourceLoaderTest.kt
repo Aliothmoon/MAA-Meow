@@ -425,6 +425,24 @@ class MaaResourceLoaderTest {
         }
     }
 
+    @Test
+    fun remoteConnectFailure_wrappedAsRemoteServiceConnectException_whileCoreLoadFailureIsNot() = runBlocking {
+        withEnv { env ->
+            every { env.currentService().setup() } throws SecurityException("Permission Denial: newProcess")
+            val connectFailure = env.loader.load("Official")
+            assertTrue(connectFailure.isFailure)
+            val wrapped = connectFailure.exceptionOrNull()
+            assertTrue(wrapped is MaaResourceLoader.RemoteServiceConnectException)
+            assertTrue(wrapped?.cause is SecurityException)
+
+            every { env.currentService().setup() } returns Unit
+            env.coreConnectFails.set(true)
+            val coreFailure = env.loader.load("Official")
+            assertTrue(coreFailure.isFailure)
+            assertFalse(coreFailure.exceptionOrNull() is MaaResourceLoader.RemoteServiceConnectException)
+        }
+    }
+
     private class Env(
         val rootDir: File,
         val loader: MaaResourceLoader,

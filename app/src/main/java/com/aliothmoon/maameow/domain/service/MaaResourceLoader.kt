@@ -12,6 +12,8 @@ import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
 import com.aliothmoon.maameow.utils.JsonUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +78,8 @@ class MaaResourceLoader(
         invalidateSeq = invalidateCounter.get(),
     )
 
+    class RemoteServiceConnectException(cause: Throwable) : Exception(cause.message, cause)
+
     sealed class State {
         data object NotLoaded : State()
         data class Loading(val message: String = "") : State()
@@ -85,6 +89,7 @@ class MaaResourceLoader(
         data class Failed(
             val message: String,
             val permanent: Boolean = false,
+            val cause: Throwable? = null,
         ) : State()
     }
 
@@ -235,12 +240,14 @@ class MaaResourceLoader(
         }
         Timber.i("MaaCore resources loading, client type=%s restart=%s", clientType, restartNeeded)
 
+        var inCoreLoad = false
         return try {
             useRemoteService { srv ->
                 // 连上时已并行触发，这里幂等等它跑完，保证 Ready 之前特权侧已初始化
                 srv.setup()
                 srv.setForceFullscreenOnVirtualDisplay(appSettings.forceFullscreenOnVirtualDisplay.value)
                 purgeLegacyElevatedFilesOnce(srv)
+                inCoreLoad = true
                 val (maa, err) = ensureCoreLoadedLocked(clientType, sig, srv.asBinder())
                 if (err != null || maa == null) {
                     val msg = err ?: "Failed to connect :maacore"
@@ -252,10 +259,12 @@ class MaaResourceLoader(
                 _state.value = State.Ready
                 Result.success(Unit)
             }
+        } catch (e: TimeoutCancellationException) {
+            failLoad(e, inCoreLoad, "Resource loading timeout")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Timber.e(e, "MaaResourceLoader error")
-            _state.value = State.Failed(e.message ?: "Resource loading exception")
-            Result.failure(e)
+            failLoad(e, inCoreLoad, "Resource loading exception")
         } finally {
             if (restartingCore.getAndSet(false)) {
                 when {
@@ -265,6 +274,13 @@ class MaaResourceLoader(
                 }
             }
         }
+    }
+
+    private fun failLoad(e: Exception, inCoreLoad: Boolean, fallbackMessage: String): Result<Unit> {
+        Timber.e(e, "MaaResourceLoader failed (inCoreLoad=%s)", inCoreLoad)
+        val failure = if (inCoreLoad) e else RemoteServiceConnectException(e)
+        _state.value = State.Failed(e.message ?: fallbackMessage, cause = failure)
+        return Result.failure(failure)
     }
 
     private val legacyPurgeMarker: File
@@ -349,7 +365,8 @@ class MaaResourceLoader(
                     } else if (terminal is State.Ready) {
                         load(clientType)
                     } else {
-                        Result.failure(Exception((terminal as State.Failed).message))
+                        val failed = terminal as State.Failed
+                        Result.failure(failed.cause ?: Exception(failed.message))
                     }
                 }
             }

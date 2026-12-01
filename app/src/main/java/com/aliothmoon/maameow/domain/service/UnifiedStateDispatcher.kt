@@ -8,8 +8,11 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.state.isIdle
 import com.aliothmoon.maameow.manager.PermissionManager
+import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.ServiceBootLogger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +39,7 @@ class UnifiedStateDispatcher(
     private val processExitJournal: ProcessExitJournal,
     private val crashRecovery: CrashRecoveryRecorder,
     private val hotUpdate: HotUpdateGate,
+    private val telemetry: RunTelemetry,
 ) {
     private val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -43,8 +47,8 @@ class UnifiedStateDispatcher(
     // MaaCompositionService 反向依赖本类，只能懒取
     private val compositionService: MaaCompositionService by inject(MaaCompositionService::class.java)
 
-    private val _serviceDiedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val serviceDiedEvent: SharedFlow<Unit> = _serviceDiedEvent.asSharedFlow()
+    private val _serviceDiedEvent = MutableSharedFlow<ServiceDeathInfo>(extraBufferCapacity = 4)
+    val serviceDiedEvent: SharedFlow<ServiceDeathInfo> = _serviceDiedEvent.asSharedFlow()
 
     fun start() {
         scope.launch {
@@ -82,27 +86,24 @@ class UnifiedStateDispatcher(
 
         scope.launch {
             coreProcessManager.unexpectedDeath.collect { death ->
-                crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs)
+                Timber.w(":maacore process died unexpectedly (pid=%d)", death.pid)
+                if (death.pid > 0) {
+                    crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs)
+                }
+                resourceLoader.onCoreProcessDied()
+                if (!compositionService.state.value.isIdle) {
+                    _serviceDiedEvent.tryEmit(
+                        ServiceDeathInfo(
+                            cause = ServiceDeathInfo.Cause.CORE_DIED,
+                            pid = death.pid.takeIf { it > 0 },
+                            diedAtMs = death.diedAtMs,
+                        )
+                    )
+                }
                 // AMS 落盘退出记录晚于 binder 死亡通知，延迟补记
                 scope.launch(Dispatchers.IO) {
                     delay(CORE_EXIT_RECORD_DELAY_MS)
                     processExitJournal.recordSelf()
-                }
-            }
-        }
-
-        scope.launch {
-            var hadCore = false
-            coreProcessManager.service.collect { svc ->
-                if (svc != null) {
-                    hadCore = true
-                } else if (hadCore) {
-                    hadCore = false
-                    Timber.w(":maacore process disconnected/died")
-                    resourceLoader.onCoreProcessDied()
-                    if (!compositionService.state.value.isIdle) {
-                        _serviceDiedEvent.tryEmit(Unit)
-                    }
                 }
             }
         }
@@ -131,7 +132,12 @@ class UnifiedStateDispatcher(
                                 Timber.i("Service connected, loading resources via VFS")
                                 // 另起协程，不能挡住本收集器判断换进程
                                 scope.launch(Dispatchers.IO) {
-                                    loadWhenIdle { resourceLoader.ensureLoaded(it) }
+                                    loadWhenIdle { clientType ->
+                                        val result = resourceLoader.ensureLoaded(clientType)
+                                        if (result.isFailure) {
+                                            reportPreloadFailure(result.exceptionOrNull())
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -193,12 +199,29 @@ class UnifiedStateDispatcher(
         processExitJournal.recordGames()
     }
 
-    fun onServiceDied() {
-        RemoteServiceManager.lastServicePid?.let { deadPid ->
-            crashRecovery.recordUnexpectedRemoteDeath(deadPid, System.currentTimeMillis())
+    private fun reportPreloadFailure(error: Throwable?) {
+        if (error == null || (error is CancellationException && error !is TimeoutCancellationException)) return
+        val access = RemoteAccessCoordinator.refresh()
+        if (!access.isAvailable(access.configuredBackend) || !access.isGranted(access.configuredBackend)) return
+        if (error is MaaResourceLoader.RemoteServiceConnectException) {
+            telemetry.onPreloadFailed("REMOTE_ACCESS_UNAVAILABLE", error.cause ?: error)
+        } else {
+            telemetry.onPreloadFailed("PRELOAD_RESOURCE_ERROR", error)
         }
+    }
+
+    fun onServiceDied() {
+        val deadPid = RemoteServiceManager.lastServicePid
+        val diedAtMs = System.currentTimeMillis()
+        deadPid?.let { crashRecovery.recordUnexpectedRemoteDeath(it, diedAtMs) }
         resourceLoader.onRemoteServiceDisconnected()
-        _serviceDiedEvent.tryEmit(Unit)
+        _serviceDiedEvent.tryEmit(
+            ServiceDeathInfo(
+                cause = ServiceDeathInfo.Cause.REMOTE_DIED,
+                pid = deadPid,
+                diedAtMs = diedAtMs,
+            )
+        )
     }
 
     /** 换进程不经过 Died，旧进程的死讯被当过期丢弃；任务在跑就补发，否则卡在 RUNNING */
@@ -206,7 +229,7 @@ class UnifiedStateDispatcher(
         val state = compositionService.state.value
         if (state.isIdle) return
         Timber.w("Elevated service replaced while %s", state)
-        _serviceDiedEvent.tryEmit(Unit)
+        _serviceDiedEvent.tryEmit(ServiceDeathInfo(cause = ServiceDeathInfo.Cause.REMOTE_REPLACED))
     }
 
     fun onServiceDisconnected() {
@@ -214,7 +237,7 @@ class UnifiedStateDispatcher(
     }
 
     fun onServiceError(exception: Throwable) {
-        _serviceDiedEvent.tryEmit(Unit)
+        _serviceDiedEvent.tryEmit(ServiceDeathInfo(cause = ServiceDeathInfo.Cause.REMOTE_ERROR))
     }
 
     private companion object {

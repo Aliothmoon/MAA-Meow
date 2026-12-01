@@ -22,6 +22,8 @@ sealed interface WakeStep {
     data class Locked(override val failed: UnlockAttempt, val message: UiText) : WakeStep
 
     data class UiLaunchFailed(override val failed: UnlockAttempt?) : WakeStep
+
+    data class IpcFailed(override val failed: UnlockAttempt?) : WakeStep
 }
 
 /** 定时启动的唤醒解锁与拉起界面；这里只管凭证、触发日志与取证 */
@@ -98,8 +100,12 @@ class ScheduleWaker(
 
     private suspend fun launchOnly(intent: Intent, failed: UnlockAttempt?, log: ScheduleTriggerLogger.Session): WakeStep {
         log.append(uiTextOf(R.string.schedule_log_launch_ui))
-        if (engine.wakeAndLaunch(null, intent).uiLaunched) return WakeStep.Ready(failed)
+        val outcome = engine.wakeAndLaunch(null, intent)
+        if (outcome.uiLaunched) return WakeStep.Ready(failed)
         appendTrace(log)
+        if (outcome.result == WakeUnlockEngine.WakeResult.IPC_FAILED) {
+            return WakeStep.IpcFailed(failed)
+        }
         return WakeStep.UiLaunchFailed(failed)
     }
 

@@ -264,6 +264,12 @@ class LaunchPipeline(
                         terminalMessage = uiTextOf(R.string.schedule_log_ui_launch_failed)
                         return
                     }
+
+                    is WakeStep.IpcFailed -> {
+                        terminalResult = ExecutionResult.FAILED_START
+                        terminalMessage = uiTextOf(R.string.schedule_log_backend_ipc_failed)
+                        return
+                    }
                 }
             }
 

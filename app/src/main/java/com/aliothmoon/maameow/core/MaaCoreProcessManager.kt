@@ -254,7 +254,7 @@ class MaaCoreProcessManager(
         // 断开 BIND_AUTO_CREATE，防止 AMS 反复拉起空进程
         runCatching { context.unbindService(toUnbind) }
             .onFailure { Timber.w(it, "unbind dead :maacore connection failed") }
-        if (deadPid > 0 && deathReported.compareAndSet(false, true)) {
+        if (deathReported.compareAndSet(false, true)) {
             _unexpectedDeath.tryEmit(UnexpectedCoreDeath(deadPid, System.currentTimeMillis()))
         }
     }

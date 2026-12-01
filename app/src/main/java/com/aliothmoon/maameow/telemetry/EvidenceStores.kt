@@ -16,6 +16,9 @@ internal class LocalEvidenceStore(
     override fun length(file: EvidenceFile): Long? =
         resolve(file).takeIf { it.isFile && it.canRead() }?.length()
 
+    override fun lastModified(file: EvidenceFile): Long? =
+        resolve(file).takeIf { it.isFile && it.canRead() }?.lastModified()
+
     override fun read(file: EvidenceFile, from: Long, length: Int): ByteArray =
         RandomAccessFile(resolve(file), "r").use { raf ->
             raf.seek(from)

@@ -30,8 +30,10 @@ interface RunTelemetry {
     /** [code] 是失败环节的状态码；哪些算故障由实现筛 */
     fun onStartFailed(code: String, cause: Throwable? = null)
 
+    fun onPreloadFailed(code: String, cause: Throwable? = null)
+
     /** [state] 须是置 ERROR 之前的执行状态 */
-    fun onServiceDied(state: MaaExecutionState)
+    fun onServiceDied(state: MaaExecutionState, info: ServiceDeathInfo)
 
     /** 启动以外的提权侧调用卡死；启动时的走 [onStartFailed] */
     fun onRemoteCallStuck(call: String, threadDump: String?)
@@ -90,4 +92,17 @@ enum class RunLaunchSource(val value: String) {
     MANUAL("manual"),
     SCHEDULE("schedule"),
     EXTERNAL("external"),
+}
+
+data class ServiceDeathInfo(
+    val cause: Cause,
+    val pid: Int? = null,
+    val diedAtMs: Long = System.currentTimeMillis(),
+) {
+    enum class Cause(val wireValue: String) {
+        REMOTE_DIED("died"),
+        REMOTE_ERROR("error"),
+        REMOTE_REPLACED("replaced"),
+        CORE_DIED("core_died"),
+    }
 }

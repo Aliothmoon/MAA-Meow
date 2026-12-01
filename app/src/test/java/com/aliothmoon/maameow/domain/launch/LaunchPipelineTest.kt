@@ -1743,12 +1743,11 @@ class LaunchPipelineTest {
         }
     }
 
-    // 补拉也没成（比如 IPC 断了）不能当成功往下走
     @Test
     fun unlockFailed_keyguardGone_uiNotLaunched_endsFailedUiLaunch() = runBlocking<Unit> {
         givenWakeGate(keyguard = false, locked = false)
         coEvery { wake.wakeAndLaunch(any(), any()) } returns
-            WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.IPC_FAILED, uiLaunched = false)
+            WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.UNSUPPORTED, uiLaunched = false)
 
         pipeline().execute(scheduleRequest()).join()
 
@@ -1758,7 +1757,7 @@ class LaunchPipelineTest {
             logSession.end(
                 ExecutionResult.FAILED_UI_LAUNCH,
                 uiTextOf(R.string.schedule_log_ui_launch_failed),
-                UnlockAttempt(type = "swipe", ready = false, result = "ipc_failed", coldWake = false),
+                UnlockAttempt(type = "swipe", ready = false, result = "unsupported", coldWake = false),
             )
         }
     }
@@ -1832,6 +1831,25 @@ class LaunchPipelineTest {
         pipeline().execute(externalRequest(id = "ext-src")).join()
         assertEquals(RunLaunchSource.EXTERNAL, captured.captured.launchSource)
         assertNull(captured.captured.coldWake)
+    }
+
+    @Test
+    fun wakeIpcFailed_whenKeyguardUnlockedAndRetryAlsoIpcFailed_endsWithFailedStart() = runBlocking<Unit> {
+        givenWakeGate(interactive = true, keyguard = false, locked = false)
+        coEvery { wake.wakeAndLaunch(any(), any()) } returns WakeUnlockEngine.WakeLaunch(
+            result = WakeUnlockEngine.WakeResult.IPC_FAILED,
+            uiLaunched = false,
+        )
+
+        pipeline().execute(scheduleRequest(id = "ipc-lost")).join()
+
+        verify {
+            logSession.end(
+                ExecutionResult.FAILED_START,
+                match { it is UiText.Resource && it.resId == R.string.schedule_log_backend_ipc_failed },
+                match { it.result == "ipc_failed" },
+            )
+        }
     }
 
     private companion object {
