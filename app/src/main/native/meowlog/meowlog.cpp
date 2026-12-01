@@ -332,27 +332,42 @@ void write_formatted(int buf_id, int prio, const char *tag, size_t tag_len, cons
         return;
     }
 
-    char hdr[208];
-    size_t hdr_len = format_header(hdr, sizeof(hdr), buf_id, prio, tag, tag_len);
+    constexpr size_t kInlineBufCap = 4352;
+    char buf[kInlineBufCap];
+    size_t hdr_len = format_header(buf, 208, buf_id, prio, tag, tag_len);
 
     const char *safe_msg = msg ? msg : "";
     size_t safe_len = msg ? msg_len : 0;
-
-    struct iovec iov[3];
-    int iov_cnt = 0;
-    iov[iov_cnt++] = {hdr, hdr_len};
-    if (safe_len > 0) {
-        iov[iov_cnt++] = {const_cast<char *>(safe_msg), safe_len};
-    }
-    static const char kNewline = '\n';
-    if (safe_len == 0 || safe_msg[safe_len - 1] != '\n') {
-        iov[iov_cnt++] = {const_cast<char *>(&kNewline), 1};
-    }
+    bool need_nl = (safe_len == 0 || safe_msg[safe_len - 1] != '\n');
 
     ssize_t n;
-    do {
-        n = writev(fd, iov, iov_cnt);
-    } while (n < 0 && errno == EINTR);
+    // sdcardfs 上 writev 不触发 inotify，常规行拼入栈缓冲走单次 write
+    if (safe_len <= kInlineBufCap - hdr_len - (need_nl ? 1 : 0)) {
+        if (safe_len > 0) {
+            std::memcpy(buf + hdr_len, safe_msg, safe_len);
+        }
+        size_t out_len = hdr_len + safe_len;
+        if (need_nl) {
+            buf[out_len++] = '\n';
+        }
+        do {
+            n = write(fd, buf, out_len);
+        } while (n < 0 && errno == EINTR);
+    } else {
+        struct iovec iov[3];
+        int iov_cnt = 0;
+        iov[iov_cnt++] = {buf, hdr_len};
+        if (safe_len > 0) {
+            iov[iov_cnt++] = {const_cast<char *>(safe_msg), safe_len};
+        }
+        static const char kNewline = '\n';
+        if (need_nl) {
+            iov[iov_cnt++] = {const_cast<char *>(&kNewline), 1};
+        }
+        do {
+            n = writev(fd, iov, iov_cnt);
+        } while (n < 0 && errno == EINTR);
+    }
 
     if (n > 0) {
         int64_t total = g_written.fetch_add(n, std::memory_order_relaxed) + n;
