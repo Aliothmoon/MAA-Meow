@@ -382,15 +382,21 @@ class TelemetryController(
     }
 
     /** 由 [reporter] 在后台取完证之后调用，不在锁里 */
-    private fun send(incident: Incident, evidence: Evidence) {
+    private suspend fun send(incident: Incident, evidence: Evidence) {
         val event = incident.toSentryEvent().apply { setEvidence(evidence) }
-        if (incident is ServiceDeath
-            && incident.serviceState != ServiceDeathInfo.Cause.CORE_DIED.wireValue
-            && incident.backend == SHIZUKU_BACKEND
-        ) {
-            TelemetryShizuku.enrich(event, context)
+        if (incident is ServiceDeath) {
+            when {
+                incident.serviceState == ServiceDeathInfo.Cause.CORE_DIED.wireValue ->
+                    TelemetryCoreExit.enrich(event, context, incident.servicePid, incident.diedAtMs)
+                incident.backend == SHIZUKU_BACKEND ->
+                    TelemetryShizuku.enrich(event, context)
+            }
         }
-        val logContext = event.diagnosticLogContext(incident, extraAttributes = logEnvAttributes())
+        val extraLogAttrs = buildMap {
+            putAll(logEnvAttributes())
+            event.getTag(TelemetryCoreExit.REASON_TAG)?.let { put(TelemetryCoreExit.REASON_TAG, it) }
+        }
+        val logContext = event.diagnosticLogContext(incident, extraAttributes = extraLogAttrs)
         evidence.logs?.let { emitLogs(it.entries, logContext) }
         val attachments = (evidence.attachment as? AttachmentOutcome.Attached)?.images.orEmpty()
             .map { Attachment(it.bytes, it.filename, JPEG_CONTENT_TYPE) }

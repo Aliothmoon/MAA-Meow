@@ -38,7 +38,7 @@ internal class IncidentReporter(
     private val attachmentSampleRate: Double,
     /** 发事件前在后台补刷状态（如未走开跑流程的运行环境 tag），超时或异常不挡事件 */
     private val beforeSend: suspend (Incident) -> Unit = {},
-    private val send: (Incident, Evidence) -> Unit,
+    private val send: suspend (Incident, Evidence) -> Unit,
 ) {
 
     private var workers: Job = SupervisorJob()

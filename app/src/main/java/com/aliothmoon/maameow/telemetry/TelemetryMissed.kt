@@ -108,13 +108,13 @@ internal object TelemetryMissed {
         classifyExit(mainExit.reason, mainExit.status, mainExit.description)
     }.getOrDefault("unknown")
 
-    private fun isOemBackgroundKill(desc: String): Boolean {
+    internal fun isOemBackgroundKill(desc: String): Boolean {
         if (desc.isEmpty()) return false
         val lower = desc.lowercase(Locale.ROOT)
         return OEM_BACKGROUND_KILL_MARKERS.any { it in lower }
     }
 
-    private fun isSwipeClean(desc: String): Boolean {
+    internal fun isSwipeClean(desc: String): Boolean {
         if (desc.isEmpty()) return false
         val lower = desc.lowercase(Locale.ROOT)
         return SWIPE_CLEAN_MARKERS.any { it in lower }
