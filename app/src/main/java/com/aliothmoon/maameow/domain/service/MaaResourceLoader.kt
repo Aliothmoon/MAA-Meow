@@ -57,7 +57,7 @@ class MaaResourceLoader(
     @Volatile
     private var loadedCoreBinder: IBinder? = null
 
-    /** [loadedCoreBinder] 内已完成加载的资源签名；null = 未加载或中途失败 */
+    /** [loadedCoreBinder] 已加载的资源签名；null = 不可复用 */
     @Volatile
     private var loadedSignature: CoreSignature? = null
 
@@ -404,10 +404,11 @@ class MaaResourceLoader(
         _state.value = State.Failed(":maacore process died")
     }
 
-    /** 特权进程断开或被替换但 :maacore 仍存活：仅作废 Ready，保留 :maacore 已加载签名以便快速重绑 */
+    /** 特权断开后清签名，下次加载重启 :maacore 避开重建实例 libomp abort */
     fun onRemoteServiceDisconnected() {
         if (restartingCore.get()) return
         loadedRemoteBinder = null
+        loadedSignature = null
         _state.value = State.NotLoaded
     }
 

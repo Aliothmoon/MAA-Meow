@@ -321,7 +321,7 @@ class MaaResourceLoaderTest {
     }
 
     @Test
-    fun ensureLoaded_rebindsWithoutRedundantLoadResource_whenOnlyElevatedServiceReplaced() = runBlocking {
+    fun ensureLoaded_restartsCore_whenElevatedServiceReplaced() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("Official").isSuccess)
             env.replaceService()
@@ -329,9 +329,8 @@ class MaaResourceLoaderTest {
 
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
-            // :maacore 仍存活且资源快照未变，仅重绑特权进程不重复 LoadResource
-            assertTrue(env.loadedDirs.isEmpty())
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+            assertTrue(env.loadedDirs.contains(MaaVfsPaths.BASE_ROOT))
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
         }
     }
 
@@ -396,32 +395,34 @@ class MaaResourceLoaderTest {
     }
 
     @Test
-    fun resetIfStale_dropsReady_andPreservesCoreProfile_whenServiceReplaced() = runBlocking {
+    fun resetIfStale_dropsReadyAndInvalidatesCore_whenServiceReplaced() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("YoStarJP").isSuccess)
             val fresh = env.replaceService()
 
             assertTrue(env.loader.resetIfStale(fresh))
             assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
-            assertTrue(env.loader.load("Official").isSuccess)
+            assertNull(env.loader.loadedCoreOrNull())
+            assertTrue(env.loader.load("YoStarJP").isSuccess)
             coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
         }
     }
 
     @Test
-    fun onRemoteServiceDisconnected_preservesLoadedClient_soProfileSwitchStillRestartsCore() = runBlocking {
+    fun onRemoteServiceDisconnected_restartsCore_evenForSameClient() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("YoStarJP").isSuccess)
 
             env.loader.onRemoteServiceDisconnected()
             assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
+            assertNull(env.loader.loadedCoreOrNull())
 
             assertTrue(env.loader.load("YoStarJP").isSuccess)
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
 
             env.loader.onRemoteServiceDisconnected()
             assertTrue(env.loader.load("Official").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 2) { env.coreProcessManager.restartProcess() }
         }
     }
 

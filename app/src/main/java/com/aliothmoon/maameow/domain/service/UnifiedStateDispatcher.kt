@@ -188,9 +188,9 @@ class UnifiedStateDispatcher(
                 permissionManager.grantRequiredPermissions(srv)
                 val mode = appSettingsManager.runMode.value
                 srv.setVirtualDisplayMode(mode.displayMode)
-                // 特权进程重连后通知存活中的 :maacore 重绑 SHM + BridgeClientDriver
+                // 仅提前重绑可复用的 :maacore（冷启动预热）
                 runCatching {
-                    coreProcessManager.getOrNull()?.rebindRemoteService(srv.asBinder())
+                    resourceLoader.loadedCoreOrNull()?.rebindRemoteService(srv.asBinder())
                 }.onFailure { Timber.w(it, "rebindRemoteService on reconnect failed") }
             } catch (e: RemoteException) {
                 Timber.w(e, "onServiceConnected: remote call failed")

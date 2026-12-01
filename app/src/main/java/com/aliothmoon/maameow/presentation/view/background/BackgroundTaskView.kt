@@ -334,6 +334,8 @@ fun BackgroundTaskView(
                     // 特权进程换了一个：旧 Surface 还连着上一个进程，新进程接不上，重建 SurfaceView
                     val surfaceEpoch by viewModel.previewSurfaceEpoch.collectAsStateWithLifecycle()
                     key(surfaceEpoch) {
+                        // 组合体内读状态，避开 PiP 搬迁清空 AndroidView 快照订阅
+                        val hidePreview = !currentIsActivePage() || isScreenSaverShowing
                         AndroidView(
                             factory = { ctx ->
                                 SurfaceView(ctx).apply {
@@ -370,8 +372,7 @@ fun BackgroundTaskView(
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
-                            // 离页或软件屏保遮盖时隐藏，触发 surfaceDestroyed 让远端停投屏
-                            update = { it.isInvisible = !currentIsActivePage() || isScreenSaverShowing },
+                            update = { it.isInvisible = hidePreview },
                         )
                     }
                     // 必须重新读，movableContent 是 remember 出来的，捕获外层 val 会拿到陈旧值
