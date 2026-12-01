@@ -32,7 +32,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +71,7 @@ import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
 import com.aliothmoon.maameow.presentation.components.BackendReadyFixHost
 import com.aliothmoon.maameow.presentation.components.ChangelogDialog
+import com.aliothmoon.maameow.presentation.components.PageCircularProgressIndicator
 import com.aliothmoon.maameow.presentation.components.UpdateCard
 import com.aliothmoon.maameow.presentation.components.rememberBackendReadyFixState
 import com.aliothmoon.maameow.presentation.onboarding.LocalOnboardingState
@@ -476,10 +476,10 @@ private fun ScreenInfoCard(
                         color = statusColor
                     )
                     if (serviceStatusLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
+                        PageCircularProgressIndicator(
+                            size = 12.dp,
                             strokeWidth = 1.5.dp,
-                            color = statusColor
+                            color = statusColor,
                         )
                     }
                 }
@@ -668,10 +668,7 @@ private fun PermissionRow(
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp
-                )
+                PageCircularProgressIndicator(size = 16.dp)
             } else {
                 Text(text = if (granted) grantedText else ungrantedText)
             }
@@ -937,10 +934,9 @@ private fun ForegroundModeSection(
             shape = MaterialTheme.shapes.large,
         ) {
             if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
+                PageCircularProgressIndicator(
+                    size = 20.dp,
                     color = MaterialTheme.colorScheme.onPrimary,
-                    strokeWidth = 2.dp
                 )
             } else {
                 Text(

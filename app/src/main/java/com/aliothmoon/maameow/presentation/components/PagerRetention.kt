@@ -1,7 +1,12 @@
 package com.aliothmoon.maameow.presentation.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -13,6 +18,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +47,31 @@ fun rememberPageVisible(pagerState: PagerState, page: Int): State<Boolean> {
 fun PageBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     val visible by LocalPageVisible.current
     BackHandler(enabled = enabled && visible, onBack = onBack)
+}
+
+/** 离屏停播动画 */
+@Composable
+fun PageCircularProgressIndicator(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    color: Color = ProgressIndicatorDefaults.circularColor,
+    strokeWidth: Dp = 2.dp,
+) {
+    val visible by LocalPageVisible.current
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer(),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (visible) {
+            CircularProgressIndicator(
+                modifier = Modifier.fillMaxSize(),
+                color = color,
+                strokeWidth = strokeWidth,
+            )
+        }
+    }
 }
 
 /** 离屏暂停订阅，保留最后一次值 */

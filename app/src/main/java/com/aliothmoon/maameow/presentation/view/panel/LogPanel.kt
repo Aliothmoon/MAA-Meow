@@ -36,11 +36,11 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -496,9 +496,9 @@ private fun GroupHeader(
 private fun TaskStatusIcon(status: LogTaskStatus) {
     val modifier = Modifier.size(18.dp)
     when (status) {
-        LogTaskStatus.RUNNING -> Box(modifier, contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-        }
+        LogTaskStatus.RUNNING -> Icon(
+            Icons.Rounded.PlayCircle, null, modifier, tint = MaterialTheme.colorScheme.primary
+        )
 
         LogTaskStatus.DONE -> Icon(
             Icons.Rounded.CheckCircle, null, modifier, tint = LogColorRole.SUCCESS.themedColor()

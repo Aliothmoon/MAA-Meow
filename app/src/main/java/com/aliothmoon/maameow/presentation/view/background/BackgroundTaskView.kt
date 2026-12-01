@@ -54,7 +54,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -120,6 +119,7 @@ import com.aliothmoon.maameow.presentation.components.PanelPromptDialog
 import com.aliothmoon.maameow.presentation.components.BackendReadyFixHost
 import com.aliothmoon.maameow.presentation.components.LocalPageVisible
 import com.aliothmoon.maameow.presentation.components.PageBackHandler
+import com.aliothmoon.maameow.presentation.components.PageCircularProgressIndicator
 import com.aliothmoon.maameow.presentation.components.LogExportController
 import com.aliothmoon.maameow.presentation.components.MaaWindowInsets
 import com.aliothmoon.maameow.presentation.components.collectWhilePageVisible
@@ -170,11 +170,10 @@ import kotlin.math.roundToInt
 
 @Composable
 private fun StartBarProgress(visible: Boolean, color: Color) {
-    val pageVisible by LocalPageVisible.current
-    Box(Modifier.size(20.dp)) {
-        if (visible && pageVisible) {
-            CircularProgressIndicator(modifier = Modifier.fillMaxSize(), color = color, strokeWidth = 2.dp)
-        }
+    if (visible) {
+        PageCircularProgressIndicator(size = 20.dp, color = color)
+    } else {
+        Spacer(Modifier.size(20.dp))
     }
 }
 
@@ -838,9 +837,7 @@ fun BackgroundTaskView(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(32.dp), strokeWidth = 2.dp
-                        )
+                        PageCircularProgressIndicator(size = 32.dp)
                     }
                 }
             }
@@ -1405,10 +1402,9 @@ private fun ActionTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
+                PageCircularProgressIndicator(
+                    size = 16.dp,
                     color = containerColor.copy(alpha = 0.8f),
-                    strokeWidth = 2.dp,
                 )
             } else {
                 Icon(

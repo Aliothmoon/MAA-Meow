@@ -16,6 +16,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <pthread.h>
 #include <queue>
 #include <thread>
 
@@ -32,7 +33,11 @@ struct EGLState {
     EGLSurface surface = EGL_NO_SURFACE;
     GLuint program = 0;
     GLuint textureId = 0;
+    GLint posLoc = -1;
+    GLint texLoc = -1;
 };
+
+static constexpr int64_t kPreviewMinIntervalNs = 16LL * 1000 * 1000;
 
 static const char *VERTEX_SHADER = R"(
 attribute vec4 vPosition;
@@ -67,6 +72,7 @@ static std::atomic<bool> g_renderThreadRunning{false};
 static ANativeWindow *g_pendingWindow = nullptr;
 static bool g_pendingDetach = false;
 static bool g_pendingBlank = false;
+static std::atomic<int64_t> g_lastDispatchNs{0};
 
 static GLuint LoadShader(GLenum type, const char *source) {
     GLuint shader = glCreateShader(type);
@@ -150,6 +156,8 @@ static void EnsureGlObjects() {
 
     g_eglState.program = program;
     g_eglState.textureId = textureId;
+    g_eglState.posLoc = glGetAttribLocation(program, "vPosition");
+    g_eglState.texLoc = glGetAttribLocation(program, "vTexCoord");
 }
 
 /** EGLSurface 必须先于 ANativeWindow_release 销毁 */
@@ -206,8 +214,6 @@ static bool AttachWindow(ANativeWindow *window) {
     eglQuerySurface(g_eglState.display, surface, EGL_WIDTH, &width);
     eglQuerySurface(g_eglState.display, surface, EGL_HEIGHT, &height);
     glViewport(0, 0, width, height);
-
-    eglMakeCurrent(g_eglState.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     return true;
 }
 
@@ -237,8 +243,12 @@ static bool MakeSurfaceCurrent(const char *caller) {
     return true;
 }
 
-static void ReleaseCurrent() {
-    eglMakeCurrent(g_eglState.display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+static bool EnsureSurfaceCurrent(const char *caller) {
+    if (eglGetCurrentSurface(EGL_DRAW) == g_eglState.surface &&
+        eglGetCurrentContext() == g_eglState.context) {
+        return true;
+    }
+    return MakeSurfaceCurrent(caller);
 }
 
 static void RenderPreview(AHardwareBuffer *hb) {
@@ -249,8 +259,7 @@ static void RenderPreview(AHardwareBuffer *hb) {
         !eglDestroyImageKHR || !glEGLImageTargetTexture2DOES) {
         return;
     }
-
-    if (!MakeSurfaceCurrent("RenderPreview")) {
+    if (!EnsureSurfaceCurrent("RenderPreview")) {
         return;
     }
 
@@ -260,44 +269,38 @@ static void RenderPreview(AHardwareBuffer *hb) {
                                           EGL_NATIVE_BUFFER_ANDROID, clientBuffer, attrs);
     if (image == EGL_NO_IMAGE_KHR) {
         LOGE("RenderPreview: eglCreateImageKHR failed");
-        ReleaseCurrent();
         return;
     }
 
     glBindTexture(GL_TEXTURE_EXTERNAL_OES, g_eglState.textureId);
     glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES, image);
 
-    glClear(GL_COLOR_BUFFER_BIT);
-    GLfloat vertices[] = {-1, 1, -1, -1, 1, 1, 1, -1};
-    GLfloat texCoords[] = {0, 0, 0, 1, 1, 0, 1, 1};
+    static constexpr GLfloat vertices[] = {-1, 1, -1, -1, 1, 1, 1, -1};
+    static constexpr GLfloat texCoords[] = {0, 0, 0, 1, 1, 0, 1, 1};
 
-    GLint posLoc = glGetAttribLocation(g_eglState.program, "vPosition");
-    GLint texLoc = glGetAttribLocation(g_eglState.program, "vTexCoord");
-
-    glEnableVertexAttribArray(posLoc);
-    glVertexAttribPointer(posLoc, 2, GL_FLOAT, GL_FALSE, 0, vertices);
-    glEnableVertexAttribArray(texLoc);
-    glVertexAttribPointer(texLoc, 2, GL_FLOAT, GL_FALSE, 0, texCoords);
+    glEnableVertexAttribArray(g_eglState.posLoc);
+    glVertexAttribPointer(g_eglState.posLoc, 2, GL_FLOAT, GL_FALSE, 0, vertices);
+    glEnableVertexAttribArray(g_eglState.texLoc);
+    glVertexAttribPointer(g_eglState.texLoc, 2, GL_FLOAT, GL_FALSE, 0, texCoords);
 
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     eglSwapBuffers(g_eglState.display, g_eglState.surface);
 
     eglDestroyImageKHR(g_eglState.display, image);
-    ReleaseCurrent();
 }
 
 static void RenderBlank() {
-    if (g_eglState.surface == EGL_NO_SURFACE || !MakeSurfaceCurrent("RenderBlank")) {
+    if (g_eglState.surface == EGL_NO_SURFACE || !EnsureSurfaceCurrent("RenderBlank")) {
         return;
     }
 
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     eglSwapBuffers(g_eglState.display, g_eglState.surface);
-    ReleaseCurrent();
 }
 
 static void RenderLoop() {
+    pthread_setname_np(pthread_self(), "maa-preview");
     ANativeWindow *window = nullptr;
 
     while (g_renderThreadRunning.load(std::memory_order_acquire)) {
@@ -391,6 +394,7 @@ void SetPreviewSurface(JNIEnv *env, jobject jSurface) {
         }
     }
 
+    g_lastDispatchNs.store(0, std::memory_order_relaxed);
     g_hasPreview.store(window != nullptr, std::memory_order_release);
 
     {
@@ -450,13 +454,13 @@ bool DispatchPreview(AImage *image) {
         return false;
     }
 
-    static auto lastDispatchTime = std::chrono::steady_clock::now();
-    auto now = std::chrono::steady_clock::now();
-    if (std::chrono::duration_cast<std::chrono::milliseconds>(now - lastDispatchTime).count() <
-        16) {
+    const int64_t nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    const int64_t prevNs = g_lastDispatchNs.load(std::memory_order_relaxed);
+    if (prevNs != 0 && (nowNs - prevNs) < kPreviewMinIntervalNs) {
         return false;
     }
-    lastDispatchTime = now;
+    g_lastDispatchNs.store(nowNs, std::memory_order_relaxed);
 
     AImage *imageToDelete = nullptr;
     {

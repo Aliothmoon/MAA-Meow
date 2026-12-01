@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -114,6 +113,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.presentation.components.PageCircularProgressIndicator
 import com.aliothmoon.maameow.data.model.LogColorRole
 import com.aliothmoon.maameow.data.model.UserAdditionalOper
 import com.aliothmoon.maameow.data.model.copilot.CopilotDocumentation
@@ -385,10 +385,7 @@ fun AutoBattlePanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (state.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
+                            PageCircularProgressIndicator(size = 16.dp)
                         }
                         Text(
                             text = statusMessage.ifBlank {
@@ -1884,11 +1881,9 @@ private fun BuiltinCopilotTree(
                 .animateContentSize()
         ) {
             when {
-                !loaded -> CircularProgressIndicator(
-                    modifier = Modifier
-                        .padding(12.dp)
-                        .size(16.dp),
-                    strokeWidth = 2.dp
+                !loaded -> PageCircularProgressIndicator(
+                    size = 16.dp,
+                    modifier = Modifier.padding(12.dp),
                 )
 
                 visibleNodes.isEmpty() -> Text(

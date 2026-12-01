@@ -24,9 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,20 +68,19 @@ fun FloatBall(
     )
     val textColor = if (idle) MaterialTheme.colorScheme.onPrimary else Color.White
 
-    val infiniteTransition = rememberInfiniteTransition()
-    val breathingAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-    )
-
-    val alphaModifier = if (runningState == MaaExecutionState.RUNNING || isCountdown) {
-        Modifier.alpha(breathingAlpha)
+    val pulsing = runningState == MaaExecutionState.RUNNING || isCountdown
+    val breathingAlpha = if (pulsing) {
+        rememberInfiniteTransition(label = "floatBallPulse").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.6f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "floatBallAlpha",
+        )
     } else {
-        Modifier
+        null
     }
 
     val stateDescription = stringResource(
@@ -104,7 +103,7 @@ fun FloatBall(
             .size(32.dp)
             .clip(CircleShape)
             .border(1.dp, textColor.copy(alpha = 0.15f), CircleShape)
-            .then(alphaModifier)
+            .graphicsLayer { alpha = breathingAlpha?.value ?: 1f }
             .semantics {
                 contentDescription = semanticsDescription
             },
