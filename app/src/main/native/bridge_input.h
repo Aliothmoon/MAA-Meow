@@ -7,4 +7,6 @@ bool InitInputBridge(JavaVM *vm, JNIEnv *env, const char *driverClassName);
 
 void ReleaseInputBridge(JNIEnv *env);
 
+bool RequestLatestFrameConversion();
+
 #endif // BRIDGE_INPUT_H

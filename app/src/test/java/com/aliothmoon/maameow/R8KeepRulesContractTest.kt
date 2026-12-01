@@ -39,6 +39,7 @@ class R8KeepRulesContractTest {
             "com.aliothmoon.maameow.root.RemoteLogBootstrap",
             "touchDown",
             "startApp",
+            "ensureLatestFrame",
             "org.eclipse.angus.mail.smtp.**",
             "org.eclipse.angus.mail.imap.**",
             "org.eclipse.angus.mail.pop3.**",

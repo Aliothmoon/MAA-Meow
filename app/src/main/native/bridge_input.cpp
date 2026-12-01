@@ -9,6 +9,7 @@ static jmethodID g_touch_up_method = nullptr;
 static jmethodID g_key_down_method = nullptr;
 static jmethodID g_key_up_method = nullptr;
 static jmethodID g_start_app_method = nullptr;
+static jmethodID g_ensure_latest_frame_method = nullptr;
 
 /* upcall 落到 BridgeClientDriver 再经 Binder 转给特权进程，Java 侧抛出的异常挂在 JNIEnv 上不清掉，
  * 下一次 JNI 调用就是未定义行为（表现为下一轮 upcall 开头的 NewStringUTF 里 SIGSEGV），每次 upcall 后必须清 */
@@ -76,10 +77,13 @@ bool InitInputBridge(JavaVM *vm, JNIEnv *env, const char *driverClassName) {
     g_key_up_method = env->GetStaticMethodID(g_driver_clz, "keyUp", "(II)Z");
     g_start_app_method = env->GetStaticMethodID(g_driver_clz, "startApp",
                                                 "(Ljava/lang/String;IZ)Z");
+    g_ensure_latest_frame_method = env->GetStaticMethodID(g_driver_clz, "ensureLatestFrame",
+                                                          "()Z");
 
     if (CheckJNIException(env, "GetStaticMethodID(BridgeClientDriver)") ||
         !g_touch_down_method || !g_touch_move_method || !g_touch_up_method ||
-        !g_key_down_method || !g_key_up_method || !g_start_app_method) {
+        !g_key_down_method || !g_key_up_method || !g_start_app_method ||
+        !g_ensure_latest_frame_method) {
         ReleaseInputBridge(env);
         return false;
     }
@@ -94,6 +98,7 @@ void ReleaseInputBridge(JNIEnv *env) {
     g_key_down_method = nullptr;
     g_key_up_method = nullptr;
     g_start_app_method = nullptr;
+    g_ensure_latest_frame_method = nullptr;
 
     if (g_driver_clz && env) {
         env->DeleteGlobalRef(g_driver_clz);
@@ -105,6 +110,18 @@ void ReleaseInputBridge(JNIEnv *env) {
 static JNIEnv *GetJNIEnv() {
     thread_local ThreadLocalJniEnv attacher;
     return attacher.Get(g_jvm);
+}
+
+bool RequestLatestFrameConversion() {
+    auto *env = GetJNIEnv();
+    if (!env || !g_driver_clz || !g_ensure_latest_frame_method) {
+        return false;
+    }
+    jboolean result = env->CallStaticBooleanMethod(g_driver_clz, g_ensure_latest_frame_method);
+    if (CheckJNIException(env, "BridgeClientDriver.ensureLatestFrame")) {
+        return false;
+    }
+    return result == JNI_TRUE;
 }
 
 BRIDGE_API int DispatchInputMessage(MethodParam param) {

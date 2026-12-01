@@ -308,15 +308,17 @@ fun BackgroundTaskView(
 
     var isSurfaceAvailable by remember { mutableStateOf(false) }
     var lastSentSurface by remember { mutableStateOf<Surface?>(null) }
+    val isScreenSaverShowing by screenSaverManager.showing.collectAsStateWithLifecycle()
     val currentResolution by rememberUpdatedState(displayResolution)
     val currentIsActivePage by rememberUpdatedState(isActivePage)
 
     val pipHost = context as? PipHost
     val isInPip = LocalIsInPip.current
 
-    // 竞态兜底：PiP 条件已排除全屏态，但 setPictureInPictureParams 要跨进程生效，
-    // 点开全屏后立刻按 Home 仍可能带着全屏态进小窗，进去就退掉
     LaunchedEffect(isInPip) {
+        viewModel.onPreviewPipModeChanged(isInPip)
+        // 竞态兜底：PiP 条件已排除全屏态，但 setPictureInPictureParams 要跨进程生效，
+        // 点开全屏后立刻按 Home 仍可能带着全屏态进小窗，进去就退掉
         if (isInPip) viewModel.onExitFullscreenMonitor()
     }
 
@@ -368,8 +370,8 @@ fun BackgroundTaskView(
                                 }
                             },
                             modifier = Modifier.fillMaxSize(),
-                            // 本页常驻后离页不再销毁 Surface，隐藏让远端停投屏
-                            update = { it.isInvisible = !currentIsActivePage() },
+                            // 离页或软件屏保遮盖时隐藏，触发 surfaceDestroyed 让远端停投屏
+                            update = { it.isInvisible = !currentIsActivePage() || isScreenSaverShowing },
                         )
                     }
                     // 必须重新读，movableContent 是 remember 出来的，捕获外层 val 会拿到陈旧值
@@ -416,6 +418,7 @@ fun BackgroundTaskView(
                 // 全屏预览态排除在外：auto-enter 没有前置钩子，带着强制横屏和收起的系统栏进小窗会互相打架
                 val eligible = pipOnHome &&
                         currentIsActivePage() &&
+                        !isScreenSaverShowing &&
                         !state.isFullscreenMonitor &&
                         runMode == RunMode.BACKGROUND &&
                         (maaState == MaaExecutionState.STARTING || maaState == MaaExecutionState.RUNNING) &&

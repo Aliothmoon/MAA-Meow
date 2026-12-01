@@ -207,6 +207,22 @@ BRIDGE_API FrameInfo GetLockedPixels(void) {
     }
 
     auto *ctrl = shm->mem.ctrl;
+    if (ctrl->active.load(std::memory_order_acquire) == 0) {
+        return result;
+    }
+
+    const int64_t arrived = ctrl->frame_count.load(std::memory_order_acquire);
+    const int64_t published = ctrl->published_frame.load(std::memory_order_acquire);
+    if (arrived > 0 && published < arrived) {
+        RequestLatestFrameConversion();
+        std::lock_guard lock(g_shm_mu);
+        shm = g_current_shm;
+        if (!shm || !shm->mem.ctrl || !shm->mem.pixels_base) {
+            return result;
+        }
+        ctrl = shm->mem.ctrl;
+    }
+
     std::lock_guard pin_lock(shm->pin_mu);
     if (ctrl->active.load(std::memory_order_acquire) == 0) {
         return result;

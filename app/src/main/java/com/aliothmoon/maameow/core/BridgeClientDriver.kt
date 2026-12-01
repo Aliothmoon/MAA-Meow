@@ -51,6 +51,14 @@ object BridgeClientDriver {
     fun keyUp(keyCode: Int, displayId: Int): Boolean =
         dispatchKey(KeyEvent.ACTION_UP, keyCode, displayId)
 
+    @JvmStatic
+    fun ensureLatestFrame(): Boolean {
+        val srv = remoteRef.get() ?: return false
+        return runCatching { srv.ensureLatestFrame() }
+            .onFailure { Log.w(TAG, "ensureLatestFrame failed: ${it.message}") }
+            .getOrDefault(false)
+    }
+
     private fun dispatchTouch(action: Int, x: Int, y: Int, contact: Int, displayId: Int): Boolean {
         val srv = remoteRef.get() ?: return false
         return runCatching { srv.dispatchTouch(action, x, y, contact, displayId) }

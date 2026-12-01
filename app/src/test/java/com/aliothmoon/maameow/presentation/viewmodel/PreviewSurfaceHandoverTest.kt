@@ -155,4 +155,58 @@ class PreviewSurfaceHandoverTest {
         verify(exactly = 1) { next.setMonitorSurface(surface) }
         assertEquals(0, handover.surfaceEpoch.value)
     }
+
+    @Test
+    fun `preview min interval updates deduplicate and sync across reconnect`() {
+        val handover = PreviewSurfaceHandover()
+        val first = service()
+        val second = service()
+
+        handover.setMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS, first)
+        handover.setMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS, first)
+        verify(exactly = 1) { first.setPreviewMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS) }
+
+        handover.onServiceConnected(second)
+        verify(exactly = 1) { second.setPreviewMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS) }
+
+        handover.setMinIntervalMs(PreviewSurfaceHandover.DEFAULT_MIN_INTERVAL_MS, second)
+        verify(exactly = 1) { second.setPreviewMinIntervalMs(PreviewSurfaceHandover.DEFAULT_MIN_INTERVAL_MS) }
+    }
+
+    @Test
+    fun `preview min interval clamps below default`() {
+        val handover = PreviewSurfaceHandover()
+        val service = service()
+
+        handover.setMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS, service)
+        handover.setMinIntervalMs(0, service)
+
+        verify(exactly = 1) { service.setPreviewMinIntervalMs(PreviewSurfaceHandover.DEFAULT_MIN_INTERVAL_MS) }
+    }
+
+    @Test
+    fun `fresh handover syncs default interval once to surviving service`() {
+        val handover = PreviewSurfaceHandover()
+        val surface = mockk<Surface>()
+        val surviving = service()
+
+        handover.attach(surface, service = null)
+        handover.onServiceConnected(surviving)
+
+        verify(exactly = 1) { surviving.setPreviewMinIntervalMs(PreviewSurfaceHandover.DEFAULT_MIN_INTERVAL_MS) }
+    }
+
+    @Test
+    fun `reconnect with cached surface sends pip interval once`() {
+        val handover = PreviewSurfaceHandover()
+        val surface = mockk<Surface>()
+        val next = service()
+
+        handover.attach(surface, service = null)
+        handover.setMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS, service = null)
+        handover.onServiceConnected(next)
+
+        verify(exactly = 1) { next.setPreviewMinIntervalMs(PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS) }
+        verify(exactly = 1) { next.setMonitorSurface(surface) }
+    }
 }

@@ -10,12 +10,19 @@ static jstring ping(JNIEnv *env, jclass clazz) {
 
 static jobject nativeGetFrameBufferBitmap(JNIEnv *env, jclass clazz) {
     (void) clazz;
+    EnsureLatestFrameConverted();
     return CreateFrameBufferBitmap(env);
 }
 
 static void nativeSetPreviewSurface(JNIEnv *env, jclass clazz, jobject jSurface) {
     (void) clazz;
     SetPreviewSurface(env, jSurface);
+}
+
+static void nativeSetPreviewMinIntervalMs(JNIEnv *env, jclass clazz, jint intervalMs) {
+    (void) env;
+    (void) clazz;
+    SetPreviewMinIntervalMs(static_cast<int>(intervalMs));
 }
 
 static void nativeShutdownPreview(JNIEnv *env, jclass clazz) {
@@ -47,6 +54,7 @@ static jboolean nativeBlankFrame(JNIEnv *env, jclass clazz, jlong expectedFrameC
     if (!BlankFrame(expected)) {
         return JNI_FALSE;
     }
+    DiscardPendingCaptureFrame(expected);
     BlankPreview(expected);
     return JNI_TRUE;
 }
@@ -74,19 +82,27 @@ static jboolean nativeEnsureClientAllocatedShm(JNIEnv *env, jclass clazz) {
     return EnsureClientAllocatedShm() ? JNI_TRUE : JNI_FALSE;
 }
 
+static jboolean nativeEnsureLatestFrame(JNIEnv *env, jclass clazz) {
+    (void) env;
+    (void) clazz;
+    return EnsureLatestFrameConverted() ? JNI_TRUE : JNI_FALSE;
+}
+
 static JNINativeMethod gMethods[] = {
-        {"ping",                  "()Ljava/lang/String;",        reinterpret_cast<void *>(ping)},
-        {"setupNativeCapturer",   "(II)Landroid/view/Surface;",  reinterpret_cast<void *>(nativeSetupNativeCapturer)},
-        {"releaseNativeCapturer", "()V",                         reinterpret_cast<void *>(nativeReleaseNativeCapturer)},
-        {"setPreviewSurface",     "(Ljava/lang/Object;)V",       reinterpret_cast<void *>(nativeSetPreviewSurface)},
-        {"shutdownPreview",       "()V",                         reinterpret_cast<void *>(nativeShutdownPreview)},
-        {"getFrameBufferBitmap",  "()Landroid/graphics/Bitmap;", reinterpret_cast<void *>(nativeGetFrameBufferBitmap)},
-        {"getFrameCount",         "()J",                         reinterpret_cast<void *>(nativeGetFrameCount)},
-        {"blankFrame",            "(J)Z",                        reinterpret_cast<void *>(nativeBlankFrame)},
-        {"describeReleaseStage",  "()Ljava/lang/String;",        reinterpret_cast<void *>(nativeDescribeReleaseStage)},
-        {"clearRemotePinnedSlot", "()V",                         reinterpret_cast<void *>(nativeClearRemotePinnedSlot)},
-        {"pushCurrentShm",           "()V",                         reinterpret_cast<void *>(nativePushCurrentShm)},
-        {"ensureClientAllocatedShm", "()Z",                         reinterpret_cast<void *>(nativeEnsureClientAllocatedShm)},
+        {"ping",                    "()Ljava/lang/String;",        reinterpret_cast<void *>(ping)},
+        {"setupNativeCapturer",     "(II)Landroid/view/Surface;",  reinterpret_cast<void *>(nativeSetupNativeCapturer)},
+        {"releaseNativeCapturer",   "()V",                         reinterpret_cast<void *>(nativeReleaseNativeCapturer)},
+        {"setPreviewSurface",       "(Ljava/lang/Object;)V",       reinterpret_cast<void *>(nativeSetPreviewSurface)},
+        {"setPreviewMinIntervalMs", "(I)V",                        reinterpret_cast<void *>(nativeSetPreviewMinIntervalMs)},
+        {"shutdownPreview",         "()V",                         reinterpret_cast<void *>(nativeShutdownPreview)},
+        {"getFrameBufferBitmap",    "()Landroid/graphics/Bitmap;", reinterpret_cast<void *>(nativeGetFrameBufferBitmap)},
+        {"getFrameCount",           "()J",                         reinterpret_cast<void *>(nativeGetFrameCount)},
+        {"blankFrame",              "(J)Z",                        reinterpret_cast<void *>(nativeBlankFrame)},
+        {"describeReleaseStage",    "()Ljava/lang/String;",        reinterpret_cast<void *>(nativeDescribeReleaseStage)},
+        {"clearRemotePinnedSlot",   "()V",                         reinterpret_cast<void *>(nativeClearRemotePinnedSlot)},
+        {"pushCurrentShm",          "()V",                         reinterpret_cast<void *>(nativePushCurrentShm)},
+        {"ensureClientAllocatedShm","()Z",                         reinterpret_cast<void *>(nativeEnsureClientAllocatedShm)},
+        {"ensureLatestFrame",       "()Z",                         reinterpret_cast<void *>(nativeEnsureLatestFrame)},
 };
 
 static constexpr char kNativeBridgeClass[] = "com/aliothmoon/maameow/bridge/NativeBridgeLib";

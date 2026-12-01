@@ -101,6 +101,8 @@ public class NativeBridgeLib {
 
     public static native void setPreviewSurface(Object surface);
 
+    public static native void setPreviewMinIntervalMs(int intervalMs);
+
     /** 停掉预览渲染线程并断开 Surface，阻塞到线程退出 */
     public static native void shutdownPreview();
 
@@ -122,4 +124,7 @@ public class NativeBridgeLib {
 
     /** 若当前 SHM 为本地回退分配，经已附着客户端重分配为 appdomain_tmpfs 并推送 */
     public static native boolean ensureClientAllocatedShm();
+
+    /** 若有未落盘的新帧则现场转成 BGR 写入 SHM */
+    public static native boolean ensureLatestFrame();
 }

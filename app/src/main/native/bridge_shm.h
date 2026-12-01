@@ -12,7 +12,7 @@
 namespace bridge_shm {
 
 inline constexpr uint32_t kMagic = 0x4D414146u; // 'MAAF'
-inline constexpr uint32_t kVersion = 2u;
+inline constexpr uint32_t kVersion = 3u;
 inline constexpr int kSlotCount = 3;
 inline constexpr size_t kCtrlPageSize = 4096u;
 inline constexpr int64_t kBlankFrameCount = -1;
@@ -31,6 +31,8 @@ struct alignas(64) BridgeCtrlPage {
 
     // 真帧累计数（BlankFrame 不增）
     alignas(64) std::atomic<int64_t> frame_count;
+    // 已落盘槽位（含黑帧）覆盖的真帧号
+    alignas(64) std::atomic<int64_t> published_frame;
     // 最新已发布槽位：-1 表示尚无帧，0..2 表示可读槽位
     alignas(64) std::atomic<int32_t> latest_slot;
     // 各槽位状态：>0 真帧号，-1 黑帧，0 空
@@ -121,6 +123,7 @@ inline void InitCtrlHeader(BridgeCtrlPage *ctrl,
     ctrl->slot_count = kSlotCount;
     ctrl->session_nonce = session_nonce;
     ctrl->frame_count.store(0, std::memory_order_relaxed);
+    ctrl->published_frame.store(0, std::memory_order_relaxed);
     ctrl->latest_slot.store(-1, std::memory_order_relaxed);
     for (int i = 0; i < kSlotCount; ++i) {
         ctrl->slot_frame[i].store(0, std::memory_order_relaxed);

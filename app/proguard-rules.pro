@@ -29,6 +29,7 @@
     public static boolean touchUp(int, int, int, int);
     public static boolean keyDown(int, int);
     public static boolean keyUp(int, int);
+    public static boolean ensureLatestFrame();
 }
 
 # JNA：方法名即 C 符号；嵌套 Callback 整包留

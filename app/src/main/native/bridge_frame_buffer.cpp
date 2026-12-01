@@ -515,9 +515,9 @@ bool EnsureClientAllocatedShm() {
             return false;
         }
 
-        // 迁移已渲染的最新一帧到新共享内存槽 0，避免切换后丢首帧
+        // 迁移已落盘的最新一帧到新共享内存槽 0，避免切换后丢首帧
         const int32_t oldSlot = g_shm.mem.ctrl->latest_slot.load(std::memory_order_acquire);
-        const int64_t oldCount = g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire);
+        const int64_t oldPublished = g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire);
         const int64_t oldSlotFrame = (oldSlot >= 0 && oldSlot < bridge_shm::kSlotCount)
                                      ? g_shm.mem.ctrl->slot_frame[oldSlot].load(std::memory_order_acquire)
                                      : 0;
@@ -528,7 +528,7 @@ bool EnsureClientAllocatedShm() {
             // 黑帧沿用 kBlankFrameCount，BlankFrame 的去重判断才不失效
             newCtrl->slot_frame[0].store(oldSlotFrame, std::memory_order_relaxed);
             newCtrl->latest_slot.store(0, std::memory_order_relaxed);
-            newCtrl->frame_count.store(oldCount, std::memory_order_relaxed);
+            newCtrl->published_frame.store(oldPublished, std::memory_order_relaxed);
         }
         newCtrl->active.store(1, std::memory_order_release);
 
@@ -542,6 +542,8 @@ bool EnsureClientAllocatedShm() {
         }
         {
             std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
+            const int64_t latestCount = g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire);
+            newCtrl->frame_count.store(latestCount, std::memory_order_release);
             g_active_ctrl.store(newCtrl, std::memory_order_release);
         }
         g_release_slot.store(-1, std::memory_order_release);
@@ -586,8 +588,19 @@ std::string DescribeFrameBufferRelease() {
     return buf;
 }
 
-bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer) {
-    if (!buffer || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
+void PublishArrivedFrame(int64_t frameId) {
+    if (frameId <= 0) {
+        return;
+    }
+    std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
+    if (auto *ctrl = g_active_ctrl.load(std::memory_order_acquire)) {
+        ctrl->frame_count.store(frameId, std::memory_order_release);
+        g_last_frame_count.store(frameId, std::memory_order_release);
+    }
+}
+
+bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId) {
+    if (!buffer || frameId <= 0 || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
         return false;
     }
 
@@ -595,6 +608,9 @@ bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer) {
     if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
         !g_shm.mem.ctrl || !g_shm.mem.pixels_base) {
         return false;
+    }
+    if (g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire) >= frameId) {
+        return true;
     }
     AHardwareBuffer_Desc desc{};
     AHardwareBuffer_describe(buffer, &desc);
@@ -625,10 +641,9 @@ bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer) {
                        static_cast<size_t>(desc.stride) * 4u);
     AHardwareBuffer_unlock(buffer, nullptr);
 
-    const int64_t nextCount = g_shm.mem.ctrl->frame_count.fetch_add(1, std::memory_order_acq_rel) + 1;
-    g_shm.mem.ctrl->slot_frame[slot].store(nextCount, std::memory_order_release);
+    g_shm.mem.ctrl->slot_frame[slot].store(frameId, std::memory_order_release);
     g_shm.mem.ctrl->latest_slot.store(slot, std::memory_order_seq_cst);
-    g_last_frame_count.store(nextCount, std::memory_order_release);
+    g_shm.mem.ctrl->published_frame.store(frameId, std::memory_order_release);
     return true;
 }
 
@@ -637,7 +652,7 @@ int64_t GetFrameCount() {
 }
 
 bool BlankFrame(int64_t expectedFrameCount) {
-    if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) {
+    if (expectedFrameCount <= 0 || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
         return false;
     }
 
@@ -646,14 +661,14 @@ bool BlankFrame(int64_t expectedFrameCount) {
         !g_shm.mem.ctrl || !g_shm.mem.pixels_base) {
         return false;
     }
-    if (g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire) != expectedFrameCount) {
+    if (g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire) != expectedFrameCount ||
+        g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire) > expectedFrameCount) {
         return false;
     }
     const int32_t cur = g_shm.mem.ctrl->latest_slot.load(std::memory_order_acquire);
-    if (cur < 0 || cur >= bridge_shm::kSlotCount) {
-        return false;
-    }
-    if (g_shm.mem.ctrl->slot_frame[cur].load(std::memory_order_acquire) == bridge_shm::kBlankFrameCount) {
+    if (cur >= 0 && cur < bridge_shm::kSlotCount &&
+        g_shm.mem.ctrl->slot_frame[cur].load(std::memory_order_acquire) == bridge_shm::kBlankFrameCount &&
+        g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire) >= expectedFrameCount) {
         return false;
     }
 
@@ -665,6 +680,7 @@ bool BlankFrame(int64_t expectedFrameCount) {
     std::memset(dst, 0, static_cast<size_t>(g_shm.width) * g_shm.height * 3);
     g_shm.mem.ctrl->slot_frame[slot].store(bridge_shm::kBlankFrameCount, std::memory_order_release);
     g_shm.mem.ctrl->latest_slot.store(slot, std::memory_order_seq_cst);
+    g_shm.mem.ctrl->published_frame.store(expectedFrameCount, std::memory_order_release);
     return true;
 }
 

@@ -159,4 +159,8 @@ interface RemoteService {
     String dumpAvcDenied(String packageName, in int[] pids) = 79;
 
     oneway void setLogTzOffsetSeconds(int offsetSec) = 80;
+
+    oneway void setPreviewMinIntervalMs(int intervalMs) = 81;
+
+    boolean ensureLatestFrame() = 82;
 }

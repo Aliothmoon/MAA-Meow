@@ -409,6 +409,12 @@ class BackgroundTaskViewModel(
         previewSurface.detach(RemoteServiceManager.getInstanceOrNull())
     }
 
+    fun onPreviewPipModeChanged(inPip: Boolean) {
+        val intervalMs = if (inPip) PreviewSurfaceHandover.PIP_MIN_INTERVAL_MS
+        else PreviewSurfaceHandover.DEFAULT_MIN_INTERVAL_MS
+        previewSurface.setMinIntervalMs(intervalMs, RemoteServiceManager.getInstanceOrNull())
+    }
+
     // ==================== Touch Input ====================
 
     fun onTouchDown(x: Int, y: Int, contact: Int) {
@@ -829,6 +835,10 @@ class BackgroundTaskViewModel(
     }
 
     override fun onCleared() {
+        previewSurface.setMinIntervalMs(
+            PreviewSurfaceHandover.DEFAULT_MIN_INTERVAL_MS,
+            RemoteServiceManager.getInstanceOrNull(),
+        )
         virtualDisplayInput.clear()
         touchPreviewController.onClear()
         super.onCleared()
