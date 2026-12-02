@@ -92,9 +92,11 @@ class TaskExecutionService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var progressJob: Job? = null
     private var renderJob: Job? = null
+    private var coreSyncJob: Job? = null
     private var boundToken: Long = 0L
     private var observeToken: Long = 0L
     private var corePromotedToken: Long = 0L
+    private var latestForegroundNotification: Notification? = null
 
     /** startForeground 被系统拒绝后本实例已 stopSelf，排队中的 start 不再重试 */
     private var foregroundDenied = false
@@ -115,12 +117,13 @@ class TaskExecutionService : Service() {
         // postForegroundNotification 只负责构建+notify，耗时的断网闸门已在 STARTING 时拿过
         val initial = currentSnapshot()
         val notification = postForegroundNotification(initial, firstFloat = true)
+        latestForegroundNotification = notification
         if (!startAsForeground(notification)) return
         if (isTerminal(initial.state)) {
             handleTerminalState(boundToken, initial)
             return
         }
-        launchProgressAndCoreSync(boundToken, notification)
+        launchProgressAndCoreSync(boundToken)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -135,13 +138,14 @@ class TaskExecutionService : Service() {
         // onCreate 若因终态提前 return 未启动观察，随后竞态进入 STARTING 时须在此补上
         val snapshot = currentSnapshot()
         val notification = postForegroundNotification(snapshot, firstFloat = false)
+        latestForegroundNotification = notification
         if (!startAsForeground(notification)) {
             return START_NOT_STICKY
         }
         if (isTerminal(snapshot.state)) {
             handleTerminalState(boundToken, snapshot)
         } else {
-            launchProgressAndCoreSync(boundToken, notification)
+            launchProgressAndCoreSync(boundToken)
         }
         return START_NOT_STICKY
     }
@@ -149,6 +153,7 @@ class TaskExecutionService : Service() {
     override fun onDestroy() {
         // 系统侧终止与 StateFlow 收集存在竞态；此处兜底确保 Live Update 通知被清除。
         // observeProgress 的 collector 由 serviceScope.cancel() 结构化取消
+        coreSyncJob = null
         progressJob = null
         removeActiveNotification(boundToken)
         serviceScope.cancel()
@@ -330,26 +335,39 @@ class TaskExecutionService : Service() {
     }
 
     /** 主进程挂上 FGS 后再拉升 :maacore，避免抢占焦点通知序号 */
-    private fun launchProgressAndCoreSync(token: Long, notification: Notification) {
+    private fun launchProgressAndCoreSync(token: Long) {
         if (corePromotedToken == token) {
+            if (coreSyncJob?.isActive == true) return
             ensureObserveProgress()
             ensureObserveRenderChanges()
             return
         }
+        coreSyncJob?.cancel()
         corePromotedToken = token
-        serviceScope.launch {
-            var synced = false
+        coreSyncJob = serviceScope.launch {
+            // 排在主线程队列末尾读最新通知，使 onStartCommand 覆盖 firstFloat=true 后再同步给 :maacore
+            val notification = latestForegroundNotification
+            var enterDone = false
             try {
-                withContext(Dispatchers.IO) {
-                    if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
-                        coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
+                if (notification != null) {
+                    withContext(Dispatchers.IO) {
+                        if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
+                            coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
+                        }
                     }
                 }
-                synced = liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)
+                enterDone = true
             } finally {
-                if (!synced) clearProgressNotification()
+                if (!enterDone && liveCoordinator.isCurrent(token)) {
+                    clearProgressNotification()
+                }
             }
-            if (!synced) return@launch
+            if (!liveCoordinator.isCurrent(token)) return@launch
+            val snapshot = currentSnapshot()
+            if (isTerminal(snapshot.state)) {
+                handleTerminalState(token, snapshot)
+                return@launch
+            }
             ensureObserveProgress()
             ensureObserveRenderChanges()
         }

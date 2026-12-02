@@ -142,7 +142,7 @@ class MaaCoreProcessManagerTest {
     }
 
     @Test
-    fun enterAndExitForegroundDelegatesIdempotently() = runTest {
+    fun enterAndExitForegroundAlwaysDelegateToService() = runTest {
         val connSlot = slot<ServiceConnection>()
         val context = mockk<Context>(relaxed = true) {
             every { bindService(any<Intent>(), capture(connSlot), any<Int>()) } returns true
@@ -165,13 +165,10 @@ class MaaCoreProcessManagerTest {
         connectJob.await()
 
         manager.exitForeground()
-        verify(exactly = 0) { service.exitForeground() }
-
         assertTrue(manager.enterForeground(9003, notification))
-        manager.exitForeground()
         manager.exitForeground()
 
         verify(exactly = 1) { service.enterForeground(9003, notification) }
-        verify(exactly = 1) { service.exitForeground() }
+        verify(exactly = 2) { service.exitForeground() }
     }
 }

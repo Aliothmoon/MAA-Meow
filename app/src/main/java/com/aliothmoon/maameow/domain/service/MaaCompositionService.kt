@@ -799,21 +799,29 @@ class MaaCompositionService(
         StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.VIRTUAL_DISPLAY),
     )
 
-    private fun grantGameBatteryExemption(clientType: String) {
+    private fun grantSelfBatteryExemption() {
         val remote = RemoteServiceManager.getInstanceOrNull() ?: return
-        val perms = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND
         runCatching {
             remote.grantPermissions(
                 PermissionGrantRequest(
                     packageName = context.packageName,
                     uid = context.applicationInfo.uid,
-                    permissions = perms,
+                    permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
                 )
             )
         }.onFailure { Timber.w(it, "Failed to refresh battery exemption for self") }
+    }
+
+    private fun grantGameBatteryExemption(clientType: String) {
+        val remote = RemoteServiceManager.getInstanceOrNull() ?: return
         val pkg = Packages[clientType] ?: return
         runCatching {
-            remote.grantPermissions(PermissionGrantRequest(packageName = pkg, permissions = perms))
+            remote.grantPermissions(
+                PermissionGrantRequest(
+                    packageName = pkg,
+                    permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
+                )
+            )
             Timber.d("Battery exemption granted for game: %s", pkg)
         }.onFailure {
             Timber.w(it, "Failed to grant battery exemption for game")
@@ -1031,6 +1039,7 @@ class MaaCompositionService(
 
         return withContext(Dispatchers.IO) {
             checkPreconditions(mode, clientType)?.let { return@withContext it }
+            grantSelfBatteryExemption()
 
             setRunState(MaaExecutionState.STARTING)
 

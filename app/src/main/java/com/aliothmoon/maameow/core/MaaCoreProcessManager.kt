@@ -58,11 +58,9 @@ class MaaCoreProcessManager(
         private set
 
     private val fgLock = Any()
-    private var coreForegroundActive = false
 
     fun enterForeground(notificationId: Int, notification: Notification): Boolean = synchronized(fgLock) {
         val svc = getOrNull() ?: return false
-        coreForegroundActive = true
         runCatching {
             svc.enterForeground(notificationId, notification)
         }.onFailure {
@@ -71,8 +69,6 @@ class MaaCoreProcessManager(
     }
 
     fun exitForeground(): Unit = synchronized(fgLock) {
-        if (!coreForegroundActive) return
-        coreForegroundActive = false
         runCatching { getOrNull()?.exitForeground() }
             .onFailure { Timber.w(it, "exitCoreForeground failed") }
     }
@@ -90,7 +86,6 @@ class MaaCoreProcessManager(
 
     /** 换资源档时销毁旧 :maacore 进程，等待进程真正退出以清零进程级单例 */
     suspend fun restartProcess() = mutex.withLock {
-        synchronized(fgLock) { coreForegroundActive = false }
         val (current, conn) = synchronized(connLock) {
             val pair = _service.value to activeConnection
             _service.value = null
@@ -277,7 +272,6 @@ class MaaCoreProcessManager(
             _service.value = null
             conn
         }
-        synchronized(fgLock) { coreForegroundActive = false }
         Timber.w(":maacore %s (pid=%d), unbinding stale connection", reason, deadPid)
         // 断开 BIND_AUTO_CREATE，防止 AMS 反复拉起空进程
         runCatching { context.unbindService(toUnbind) }
