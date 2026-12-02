@@ -96,7 +96,6 @@ class TaskExecutionService : Service() {
     private var boundToken: Long = 0L
     private var observeToken: Long = 0L
     private var corePromotedToken: Long = 0L
-    private var latestForegroundNotification: Notification? = null
 
     /** startForeground 被系统拒绝后本实例已 stopSelf，排队中的 start 不再重试 */
     private var foregroundDenied = false
@@ -117,13 +116,12 @@ class TaskExecutionService : Service() {
         // postForegroundNotification 只负责构建+notify，耗时的断网闸门已在 STARTING 时拿过
         val initial = currentSnapshot()
         val notification = postForegroundNotification(initial, firstFloat = true)
-        latestForegroundNotification = notification
         if (!startAsForeground(notification)) return
         if (isTerminal(initial.state)) {
             handleTerminalState(boundToken, initial)
             return
         }
-        launchProgressAndCoreSync(boundToken)
+        launchProgressAndCoreSync(boundToken, notification)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -138,14 +136,13 @@ class TaskExecutionService : Service() {
         // onCreate 若因终态提前 return 未启动观察，随后竞态进入 STARTING 时须在此补上
         val snapshot = currentSnapshot()
         val notification = postForegroundNotification(snapshot, firstFloat = false)
-        latestForegroundNotification = notification
         if (!startAsForeground(notification)) {
             return START_NOT_STICKY
         }
         if (isTerminal(snapshot.state)) {
             handleTerminalState(boundToken, snapshot)
         } else {
-            launchProgressAndCoreSync(boundToken)
+            launchProgressAndCoreSync(boundToken, notification)
         }
         return START_NOT_STICKY
     }
@@ -334,8 +331,8 @@ class TaskExecutionService : Service() {
         )
     }
 
-    /** 主进程挂上 FGS 后再拉升 :maacore，避免抢占焦点通知序号 */
-    private fun launchProgressAndCoreSync(token: Long) {
+    /** 先让 :maacore 挂上前台，再启动进度观察，保证后续进度刷新严格晚于 core 提升 */
+    private fun launchProgressAndCoreSync(token: Long, notification: Notification) {
         if (corePromotedToken == token) {
             if (coreSyncJob?.isActive == true) return
             ensureObserveProgress()
@@ -345,15 +342,11 @@ class TaskExecutionService : Service() {
         coreSyncJob?.cancel()
         corePromotedToken = token
         coreSyncJob = serviceScope.launch {
-            // 排在主线程队列末尾读最新通知，使 onStartCommand 覆盖 firstFloat=true 后再同步给 :maacore
-            val notification = latestForegroundNotification
             var enterDone = false
             try {
-                if (notification != null) {
-                    withContext(Dispatchers.IO) {
-                        if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
-                            coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
-                        }
+                withContext(Dispatchers.IO) {
+                    if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
+                        coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
                     }
                 }
                 enterDone = true

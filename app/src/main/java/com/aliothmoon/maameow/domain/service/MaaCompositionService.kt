@@ -799,32 +799,44 @@ class MaaCompositionService(
         StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.VIRTUAL_DISPLAY),
     )
 
-    private fun grantSelfBatteryExemption() {
+    private suspend fun grantSelfBatteryExemption() {
         val remote = RemoteServiceManager.getInstanceOrNull() ?: return
-        runCatching {
-            remote.grantPermissions(
-                PermissionGrantRequest(
-                    packageName = context.packageName,
-                    uid = context.applicationInfo.uid,
-                    permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
-                )
-            )
-        }.onFailure { Timber.w(it, "Failed to refresh battery exemption for self") }
+        val request = PermissionGrantRequest(
+            packageName = context.packageName,
+            uid = context.applicationInfo.uid,
+            permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
+        )
+        try {
+            remote.bounded("grantSelfBatteryExemption", PERMISSION_GRANT_TIMEOUT_MS) {
+                it.grantPermissions(request)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RemoteCallStuckException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to refresh battery exemption for self")
+        }
     }
 
-    private fun grantGameBatteryExemption(clientType: String) {
+    private suspend fun grantGameBatteryExemption(clientType: String) {
         val remote = RemoteServiceManager.getInstanceOrNull() ?: return
         val pkg = Packages[clientType] ?: return
-        runCatching {
-            remote.grantPermissions(
-                PermissionGrantRequest(
-                    packageName = pkg,
-                    permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
-                )
-            )
+        val request = PermissionGrantRequest(
+            packageName = pkg,
+            permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
+        )
+        try {
+            remote.bounded("grantGameBatteryExemption", PERMISSION_GRANT_TIMEOUT_MS) {
+                it.grantPermissions(request)
+            }
             Timber.d("Battery exemption granted for game: %s", pkg)
-        }.onFailure {
-            Timber.w(it, "Failed to grant battery exemption for game")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RemoteCallStuckException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to grant battery exemption for game")
         }
     }
 
@@ -1039,11 +1051,10 @@ class MaaCompositionService(
 
         return withContext(Dispatchers.IO) {
             checkPreconditions(mode, clientType)?.let { return@withContext it }
-            grantSelfBatteryExemption()
-
-            setRunState(MaaExecutionState.STARTING)
 
             try {
+                grantSelfBatteryExemption()
+                setRunState(MaaExecutionState.STARTING)
                 useRemoteService { service ->
                     if (mode == RunMode.BACKGROUND
                         && runCatching { service.isSmartResolutionEnabled() }.getOrDefault(false)
@@ -1084,6 +1095,7 @@ class MaaCompositionService(
                 throw e
             } catch (e: RemoteCallStuckException) {
                 Timber.e(e, "Elevated service stuck during start")
+                if (_state.value != MaaExecutionState.STARTING) liveCoordinator.beginRun()
                 failStart(
                     context.getString(R.string.runlog_remote_call_stuck), "REMOTE_CALL_STUCK",
                     StartResult.RemoteCallStuck,
@@ -1278,6 +1290,7 @@ class MaaCompositionService(
 
 // 正常毫秒级，15s 没回就是卡死
 private const val DISPLAY_CALL_TIMEOUT_MS = 15_000L
+private const val PERMISSION_GRANT_TIMEOUT_MS = 5_000L
 
 // VDM 关联最长 17s，另加逐档回退
 private const val START_DISPLAY_TIMEOUT_MS = 30_000L
