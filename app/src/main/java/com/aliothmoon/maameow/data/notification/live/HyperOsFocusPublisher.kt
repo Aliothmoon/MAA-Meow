@@ -17,6 +17,7 @@ import com.xzakota.hyper.notification.focus.FocusNotification
 import com.xzakota.hyper.notification.island.model.TextInfo
 import timber.log.Timber
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 class HyperOsFocusPublisher(
     context: Context,
@@ -31,12 +32,21 @@ class HyperOsFocusPublisher(
     private val appContext = context.applicationContext
     private val plain = PlainNotificationPublisher(appContext, factory, promotedDetector)
 
-    // xmsf 门闸含跨进程 shell 往返；持续更新与结果首浮入队后台单线程，避免阻塞调用方（主线程 collector）
-    private val publishExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "hyper-focus-pub").apply { isDaemon = true }
+    // 分队列：结果首浮的 xmsf 往返不拖住进度排空
+    private val progressExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hyper-focus-progress").apply { isDaemon = true }
     }
+    private val resultExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "hyper-focus-result").apply { isDaemon = true }
+    }
+    private val inFlightProgress = AtomicInteger(0)
     private val holdLock = Any()
+
+    @Volatile
+    private var progressGeneration = 0L
     private var progressHeld = false
+    private var holdInFlight = false
+    private var gateHeld = false
 
     // 缓存复用：进度 1Hz 刷新扛不住每次重新解码位图
     private val appIcon: Icon by lazy { loadAppIcon() }
@@ -52,30 +62,84 @@ class HyperOsFocusPublisher(
 
     /** 通知发出瞬间就会触发云端鉴权，闸门必须先拿到手；调用方保证非主线程 */
     override fun prepareProgress() {
-        holdProgress()
+        holdProgress(expectedGeneration = null)
     }
 
     override fun publish(session: LiveSession) {
-        publishExecutor.execute { publishSync(session) }
+        if (session.sessionId == LiveNotifyIds.PROGRESS_SESSION) {
+            val generation = progressGeneration
+            submitProgressTask { publishProgressSync(session, generation) }
+        } else {
+            resultExecutor.execute { publishResultSync(session) }
+        }
     }
 
     // FGS 首发保持同步：startForeground 需复用同一实例
     override fun publishForeground(session: LiveSession): Notification {
+        val generation = if (session.sessionId == LiveNotifyIds.PROGRESS_SESSION) {
+            synchronized(holdLock) { ++progressGeneration }
+        } else {
+            progressGeneration
+        }
         val notification = assemble(session)
         plain.notifyOrSkip(session.sessionId, notification)
         // 正常路径 prepareProgress 已持有；这里只兜底，且不在主线程上做 shell 往返
-        if (needsHold(session)) publishExecutor.execute { holdProgress() }
+        if (needsHold(session)) {
+            submitProgressTask { holdProgress(expectedGeneration = generation) }
+        }
         return notification
     }
 
     override fun cancel(sessionId: String) {
-        // 同步执行：协调器默认 cancel 立即生效，异步化会和随后的 FGS 通知互相覆盖
-        if (sessionId == LiveNotifyIds.PROGRESS_SESSION) releaseProgress()
+        // 在途进度可能晚于同步 cancel 落地，队尾再补一次
+        if (sessionId == LiveNotifyIds.PROGRESS_SESSION) {
+            val generation = invalidateAndReleaseProgress()
+            plain.cancel(sessionId)
+            if (inFlightProgress.get() > 0) {
+                submitProgressTask {
+                    if (generation == progressGeneration) {
+                        plain.cancel(sessionId)
+                    }
+                }
+            }
+            return
+        }
         plain.cancel(sessionId)
     }
 
-    private fun publishSync(session: LiveSession) {
-        if (needsHold(session)) holdProgress()
+    override fun flushProgress(onFlushed: () -> Unit) {
+        if (inFlightProgress.get() == 0) {
+            onFlushed()
+            return
+        }
+        progressExecutor.execute { onFlushed() }
+    }
+
+    private fun submitProgressTask(task: () -> Unit) {
+        inFlightProgress.incrementAndGet()
+        try {
+            progressExecutor.execute {
+                try {
+                    task()
+                } finally {
+                    inFlightProgress.decrementAndGet()
+                }
+            }
+        } catch (t: Throwable) {
+            inFlightProgress.decrementAndGet()
+            throw t
+        }
+    }
+
+    private fun publishProgressSync(session: LiveSession, generation: Long) {
+        if (generation != progressGeneration) return
+        if (needsHold(session) && !holdProgress(expectedGeneration = generation)) return
+        val notification = assemble(session)
+        if (generation != progressGeneration) return
+        plain.notifyOrSkip(session.sessionId, notification)
+    }
+
+    private fun publishResultSync(session: LiveSession) {
         val notification = assemble(session)
         val firstResultFloat = session.category == LiveCategory.RESULT &&
                 session.firstFloat &&
@@ -92,24 +156,57 @@ class HyperOsFocusPublisher(
 
     private fun isHeld(): Boolean = synchronized(holdLock) { progressHeld }
 
-    private fun holdProgress() {
-        // 先置位再 acquire，保证 acquire/release 严格配对
+    // acquire 期间被撤销则补 release，保证严格配对
+    private fun holdProgress(expectedGeneration: Long?): Boolean {
         synchronized(holdLock) {
-            if (progressHeld) return
+            if (expectedGeneration != null && expectedGeneration != progressGeneration) {
+                return false
+            }
+            if (progressHeld) return true
             progressHeld = true
+            if (gateHeld || holdInFlight) return true
+            holdInFlight = true
         }
-        xmsfGate.acquire()
+
+        var acquired = false
+        try {
+            xmsfGate.acquire()
+            acquired = true
+        } finally {
+            var needRelease = false
+            synchronized(holdLock) {
+                holdInFlight = false
+                if (!acquired) {
+                    progressHeld = false
+                } else if (progressHeld) {
+                    gateHeld = true
+                } else {
+                    gateHeld = false
+                    needRelease = true
+                }
+            }
+            if (needRelease) xmsfGate.release()
+        }
+        return expectedGeneration == null || expectedGeneration == progressGeneration
     }
 
-    override fun onDeactivated() = releaseProgress()
+    override fun onDeactivated() {
+        invalidateAndReleaseProgress()
+    }
 
-    private fun releaseProgress() {
-        val held = synchronized(holdLock) {
-            val previous = progressHeld
+    private fun invalidateAndReleaseProgress(): Long {
+        var shouldRelease = false
+        val generation = synchronized(holdLock) {
+            progressGeneration++
             progressHeld = false
-            previous
+            if (gateHeld) {
+                gateHeld = false
+                shouldRelease = true
+            }
+            progressGeneration
         }
-        if (held) xmsfGate.release()
+        if (shouldRelease) xmsfGate.release()
+        return generation
     }
 
     private fun assemble(session: LiveSession): Notification {

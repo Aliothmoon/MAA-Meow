@@ -12,6 +12,7 @@ interface LiveUpdatePublisher {
 
     fun notifyId(sessionId: String): Int = LiveNotifyIds.of(sessionId)
     fun build(session: LiveSession): Notification
+    fun buildPlain(session: LiveSession): Notification = build(session)
     fun publish(session: LiveSession)
 
     /** 不走超级岛 / 实时更新，只发普通通知 */
@@ -27,6 +28,9 @@ interface LiveUpdatePublisher {
     /** 构建一次、先 notify、返回同一实例供 FGS startForeground 用 */
     fun publishForeground(session: LiveSession): Notification
     fun cancel(sessionId: String)
+
+    /** 在途进度通知都发出后回调，可能在后台线程 */
+    fun flushProgress(onFlushed: () -> Unit) = onFlushed()
 
     /** 被 Router 切走时释放本后端占用的资源 */
     fun onDeactivated() = Unit
