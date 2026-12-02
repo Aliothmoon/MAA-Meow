@@ -21,7 +21,6 @@ import com.aliothmoon.maameow.data.repository.DepotSnapshot
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
 import com.aliothmoon.maameow.data.repository.OperBoxSnapshot
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
-import com.aliothmoon.maameow.data.resource.LocalDiskVfs
 import com.aliothmoon.maameow.maa.task.MaaTaskType
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import io.mockk.coEvery
@@ -72,7 +71,6 @@ class AnalyzeTaskChainUseCaseTest {
         dropsRefresher = mockk(relaxed = true),
         appSettingsManager = appSettingsManager,
         metadataGate = mockk { coEvery { awaitCurrent(any()) } returns true },
-        vfs = LocalDiskVfs,
     )
 
     @Test

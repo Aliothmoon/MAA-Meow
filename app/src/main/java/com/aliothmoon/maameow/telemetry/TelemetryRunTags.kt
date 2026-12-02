@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.PowerManager
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
+import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
-import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
@@ -26,14 +26,15 @@ internal object TelemetryRunTags {
         context: Context,
         settings: AppSettingsManager,
         taskChainState: TaskChainState,
-        fileSystem: MaaFileSystem,
+        pathConfig: MaaPathConfig,
         screenPowerOff: ScreenPowerController.Origin?,
     ): Map<String, String> = buildMap {
         val clientType = taskChainState.clientType
         put("client_type", clientType)
         put("run_mode", settings.runMode.value.name.lowercase())
         put("backend", RemoteAccessCoordinator.configuredBackend().name.lowercase())
-        fileSystem.version()?.let { put("resource.version", it) }
+        put("core_location", pathConfig.coreLocation.name.lowercase())
+        pathConfig.readDiskResourceVersion()?.let { put("resource.version", it) }
         put("background_resolution", settings.backgroundResolution.value.name.lowercase())
         put("game.version", gameVersion(context, clientType))
         put("shizuku.identity", shizukuIdentity())

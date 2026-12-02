@@ -9,10 +9,12 @@ import com.aliothmoon.maameow.data.resource.ItemInfo
 import com.aliothmoon.maameow.data.resource.StageApCostHelper
 import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.maa.callback.SubTaskHandler
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.maa.task.TaskSlot
+import com.aliothmoon.maameow.manager.RemoteServiceManager
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
@@ -44,7 +46,7 @@ class FightDropsRefresherTest {
         // 默认按「没有指定开跑档」处理，即沿用活跃配置档
         every { runProfileId } returns null
     }
-    private val coreProcessManager: MaaCoreProcessManager = mockk()
+    private val remoteService: RemoteService = mockk()
     private val maaCore: MaaCoreService = mockk()
     private lateinit var refresher: FightDropsRefresher
 
@@ -56,7 +58,9 @@ class FightDropsRefresherTest {
         every { itemHelper.getItemInfo(ITEM) } returns ItemInfo(id = ITEM, name = "源岩")
         every { itemHelper.getItemInfo(match { it != ITEM }) } returns null
 
-        every { coreProcessManager.getOrNull() } returns maaCore
+        mockkObject(RemoteServiceManager)
+        every { RemoteServiceManager.getInstanceOrNull() } returns remoteService
+        every { remoteService.maaCoreService } returns maaCore
         every { maaCore.SetTaskParams(any(), any()) } answers {
             lastParamsJson = secondArg()
             true
@@ -73,7 +77,6 @@ class FightDropsRefresherTest {
             itemHelper,
             stageApCostHelper,
             subTaskHandler,
-            coreProcessManager,
         )
         lastParamsJson = null
     }
@@ -89,6 +92,11 @@ class FightDropsRefresherTest {
             max = max,
             reportTimeMillis = System.currentTimeMillis() - reportedMinutesAgo * 60_000,
         )
+    }
+
+    @After
+    fun tearDown() {
+        unmockkObject(RemoteServiceManager)
     }
 
     private fun target(
@@ -289,7 +297,7 @@ class FightDropsRefresherTest {
     @Test
     fun serviceUnavailable_reportsAppliedFalse() {
         every { depotRepository.countOf(any(), any()) } returns 0
-        every { coreProcessManager.getOrNull() } returns null
+        every { RemoteServiceManager.getInstanceOrNull() } returns null
         stageAndBind(1, target(dropCount = 10))
         val outcome = refresher.onTaskStarted(1)
         assertTrue(outcome is FightDropsRefresher.RefreshOutcome.Updated)

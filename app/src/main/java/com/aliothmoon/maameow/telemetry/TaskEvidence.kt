@@ -17,7 +17,7 @@ internal object TaskEvidence {
     /** App 侧日志稀疏，同样的字节数会带出几天前的无关报错 */
     private const val APP_LOG_PRELUDE_BYTES = 4L * 1024
     private const val MAX_LOG_RAW_BYTES = 1024L * 1024
-    internal const val MAX_LOG_FILE_BYTES = 512L * 1024
+    private const val MAX_LOG_FILE_BYTES = 512L * 1024
 
     /** 开跑时没量到长度的文件说不清哪些是这一轮写的，只带一小截 */
     private const val NO_BASELINE_TAIL_BYTES = 128L * 1024
@@ -44,7 +44,7 @@ internal object TaskEvidence {
     fun captureStart(store: EvidenceStore, files: List<EvidenceFile>): EvidenceStart = EvidenceStart(
         files = files,
         lengths = buildMap { files.forEach { file -> store.length(file)?.let { put(file.path, it) } } },
-        images = store.list(IMAGE_DIR)?.toSet(),
+        images = store.list(IMAGE_DIR, core = true)?.toSet(),
     )
 
     /** 都取尾巴：失败的细节通常写在最后；读不了的跳过并留一条 warning */
@@ -72,11 +72,7 @@ internal object TaskEvidence {
                     (length - NO_BASELINE_TAIL_BYTES).coerceAtLeast(0)
                 }
                 length > previous -> {
-                    val prelude = when {
-                        !start.applyPrelude -> 0L
-                        file.core -> CORE_LOG_PRELUDE_BYTES
-                        else -> APP_LOG_PRELUDE_BYTES
-                    }
+                    val prelude = if (file.core) CORE_LOG_PRELUDE_BYTES else APP_LOG_PRELUDE_BYTES
                     (previous - prelude).coerceAtLeast(0)
                 }
                 length < previous -> {
@@ -86,7 +82,7 @@ internal object TaskEvidence {
                 else -> continue
             }
             val selected = length - from
-            val readLength = minOf(selected, file.maxBytes, remaining)
+            val readLength = minOf(selected, MAX_LOG_FILE_BYTES, remaining)
             val readFrom = length - readLength
             val bytes = try {
                 store.read(file, readFrom, readLength.toInt())
@@ -115,7 +111,7 @@ internal object TaskEvidence {
         // 开跑时没列到目录就分不出新旧，宁可不带
         val existing = start.images
             ?: return AttachmentOutcome.Omitted("no_baseline", "screenshot directory was unreadable at task start")
-        val current = store.list(IMAGE_DIR)
+        val current = store.list(IMAGE_DIR, core = true)
             ?: return AttachmentOutcome.Omitted("unavailable", "screenshot directory is unreadable")
         val fresh = current
             .filter { it !in existing && it.substringAfterLast('.', "").lowercase() in IMAGE_EXTENSIONS }
@@ -151,21 +147,18 @@ internal data class EvidenceFile(
     val kind: String,
     /** Core 侧写的文件；数据目录独立时 App 读不到，得经提权进程取 */
     val core: Boolean,
-    val maxBytes: Long = TaskEvidence.MAX_LOG_FILE_BYTES,
 )
 
 internal interface EvidenceStore {
     /** 不存在或读不了返回 null */
     fun length(file: EvidenceFile): Long?
 
-    fun lastModified(file: EvidenceFile): Long? = null
-
     /** 读 `[from, from + length)`，文件比量的时候短就读到多少算多少 */
     @Throws(IOException::class)
     fun read(file: EvidenceFile, from: Long, length: Int): ByteArray
 
     /** 目录下的文件名；目录不存在返回空，读不了返回 null */
-    fun list(dir: String): List<String>?
+    fun list(dir: String, core: Boolean): List<String>?
 }
 
 internal class EvidenceStart(
@@ -174,8 +167,6 @@ internal class EvidenceStart(
     val lengths: Map<String, Long>,
     /** 开跑前就在的出错截图文件名；null = 当时没列到 */
     val images: Set<String>?,
-    /** 仅取尾部时不额外倒推 prelude */
-    val applyPrelude: Boolean = true,
 )
 
 internal class DiagnosticLog(

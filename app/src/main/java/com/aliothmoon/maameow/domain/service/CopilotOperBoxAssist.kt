@@ -47,7 +47,7 @@ class CopilotOperBoxAssist(
         try {
             file.parentFile?.mkdirs()
             file.writeText(encodeCoreData(operBoxRepository.snapshot.value.owned), Charsets.UTF_8)
-            file.absolutePath
+            pathConfig.toCorePath(file.absolutePath)
         } catch (e: IOException) {
             Timber.e(e, "write operbox data failed")
             null

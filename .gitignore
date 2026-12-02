@@ -32,8 +32,8 @@ __pycache__/
 *.iml
 .idea/
 
-# MaaResource (build input for MaaResourcePackPlugin -> maa_base.pak)
-/app/maa-resources/
+# MaaResource
+/app/src/main/assets/MaaSync
 /app/src/main/jniLibs/*/*.so
 !/app/src/main/jniLibs/*/libjnidispatch.so
 
@@ -51,5 +51,3 @@ __pycache__/
 .pi/
 tmp.txt
 .cache/
-
-.tmp/

@@ -12,7 +12,6 @@ import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.PlanSideTask
 import com.aliothmoon.maameow.domain.service.AchievementReporter
-import com.aliothmoon.maameow.data.resource.LocalDiskVfs
 import com.aliothmoon.maameow.domain.service.AppAliveChecker
 import com.aliothmoon.maameow.remote.AppAliveStatus
 import com.aliothmoon.maameow.utils.i18n.uiTextDynamic
@@ -61,7 +60,6 @@ class PrepareTaskStartUseCaseTest {
             every { operBoxUseYituliuApi } returns operBoxViaYituliu
         },
         metadataGate = mockk { coEvery { awaitCurrent(any()) } returns true },
-        vfs = LocalDiskVfs,
     )
 
     private fun useCase(aliveStatus: Int) = PrepareTaskStartUseCase(

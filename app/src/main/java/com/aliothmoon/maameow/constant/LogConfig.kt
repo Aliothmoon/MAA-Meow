@@ -12,13 +12,7 @@ object LogConfig {
     const val MAX_ERROR_LOG_SIZE = 2L * 1024 * 1024 // 2MB
 
     /** 错误日志最大文件数 */
-    const val MAX_ERROR_LOG_FILES = 16
-
-    const val CORE_LOG_SEGMENT_BYTES = 4L * 1024 * 1024
-    const val CORE_LOG_MAX_FILES = 8
-
-    const val REMOTE_LOG_SEGMENT_BYTES = 4L * 1024 * 1024
-    const val REMOTE_LOG_RING_SLOTS = 8
+    const val MAX_ERROR_LOG_FILES = 5
 
     /** 崩溃日志最大文件数 */
     const val MAX_CRASH_LOG_FILES = 10
@@ -35,12 +29,12 @@ object LogConfig {
     /** 导出包体积预算，GitHub issue 附件上限 25MB */
     const val EXPORT_MAX_ZIP_BYTES = 24L * 1024 * 1024
 
-    const val EXPORT_MAX_LOG_COMPRESSED_BYTES = 18L * 1024 * 1024
-
     /** logcat 抓取文件保留天数 */
     const val LOGCAT_KEEP_DAYS = 7
 
     /** logcat 抓取目录总量上限 */
     const val LOGCAT_MAX_TOTAL_BYTES = 64L * 1024 * 1024
 
+    /** 单次 logcat 抓取上限，分两段滚动，只留最新 */
+    const val LOGCAT_MAX_CAPTURE_BYTES = 16L * 1024 * 1024
 }

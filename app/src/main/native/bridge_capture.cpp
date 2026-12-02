@@ -11,16 +11,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <mutex>
 #include <thread>
 
 struct NativeCapturer {
     AImageReader *reader = nullptr;
     ANativeWindow *window = nullptr;
     AImageReader_ImageListener listener{};
-    std::atomic<bool> closing{false};
-    std::atomic<int> callbacksInFlight{0};
-    std::shared_ptr<std::atomic<int>> liveImages = std::make_shared<std::atomic<int>>(0);
     int width = 0;
     int height = 0;
 };
@@ -48,12 +44,8 @@ static std::atomic<int64_t> g_release_stage_since_ms{0};
 
 // AImageReader_delete 持 reader 锁等回调线程退出，回调里 acquire 也要这把锁
 // 关闭前须让进行中的回调放完，之后到来的回调不再碰 reader
-static constexpr int64_t kLiveImageWaitTimeoutMs = 1000;
 static std::atomic<bool> g_closing{false};
-static std::atomic<int64_t> g_arrived_seq{0};
-static std::mutex g_latest_mutex;
-static ImagePtr g_latest_image;
-static int64_t g_latest_frame_id = 0;
+static std::atomic<int> g_callbacks_in_flight{0};
 
 static int64_t NowMs() {
     using namespace std::chrono;
@@ -65,92 +57,35 @@ static void EnterReleaseStage(ReleaseStage stage) {
     g_release_stage.store(stage, std::memory_order_release);
 }
 
-static void SetLatestImage(ImagePtr image, int64_t frameId) {
-    ImagePtr stale;
-    {
-        std::lock_guard lock(g_latest_mutex);
-        stale = std::move(g_latest_image);
-        g_latest_image = std::move(image);
-        g_latest_frame_id = frameId;
-    }
-}
-
-static bool WaitUntilZero(const std::atomic<int> &counter, int64_t timeoutMs = -1) {
-    const int64_t startMs = timeoutMs >= 0 ? NowMs() : 0;
-    while (counter.load(std::memory_order_seq_cst) != 0) {
-        if (timeoutMs >= 0 && (NowMs() - startMs) >= timeoutMs) {
-            return false;
-        }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    return true;
-}
-
-static void ConsumeLatestImage(NativeCapturer *capturer, AImageReader *reader) {
-    AImage *rawImage = nullptr;
-    if (AImageReader_acquireLatestImage(reader, &rawImage) != AMEDIA_OK || !rawImage) {
+static void ConsumeLatestImage(AImageReader *reader) {
+    AImage *image = nullptr;
+    if (AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) {
         return;
-    }
-    auto live = capturer->liveImages;
-    live->fetch_add(1, std::memory_order_acq_rel);
-    ImagePtr image(rawImage, [live = std::move(live)](AImage *img) {
-        if (img) AImage_delete(img);
-        live->fetch_sub(1, std::memory_order_acq_rel);
-    });
-
-    const int64_t frameId = g_arrived_seq.fetch_add(1, std::memory_order_acq_rel) + 1;
-    SetLatestImage(image, frameId);
-
-    // 先暂存再公开帧号：消费端看到新 frame_count 时 g_latest_image 必然已就位
-    PublishArrivedFrame(frameId);
-    DispatchPreview(image);
-}
-
-bool EnsureLatestFrameConverted() {
-    if (g_closing.load(std::memory_order_acquire)) {
-        return false;
-    }
-
-    ImagePtr image;
-    int64_t frameId = 0;
-    {
-        std::lock_guard lock(g_latest_mutex);
-        image = g_latest_image;
-        frameId = g_latest_frame_id;
-    }
-    if (!image || frameId <= 0) {
-        return false;
     }
 
     AHardwareBuffer *hb = nullptr;
-    if (AImage_getHardwareBuffer(image.get(), &hb) != AMEDIA_OK || !hb) {
-        return false;
+    if (AImage_getHardwareBuffer(image, &hb) == AMEDIA_OK && hb) {
+        WriteHardwareBufferToFrame(hb);
     }
-    return WriteHardwareBufferToFrame(hb, frameId);
-}
 
-void DiscardPendingCaptureFrame(int64_t expectedFrameCount) {
-    ImagePtr stale;
-    {
-        std::lock_guard lock(g_latest_mutex);
-        if (g_latest_frame_id <= expectedFrameCount) {
-            stale = std::move(g_latest_image);
-            g_latest_frame_id = 0;
-        }
+    bool handedOver = false;
+    if (IsPreviewEnabled()) {
+        handedOver = DispatchPreview(image);
+    }
+
+    if (!handedOver) {
+        AImage_delete(image);
     }
 }
 
 static void onImageAvailable(void *context, AImageReader *reader) {
-    auto *capturer = static_cast<NativeCapturer *>(context);
-    if (!capturer) {
-        return;
+    (void) context;
+    // 先登记再看标志，与 Release 的先置标志再等归零配对
+    g_callbacks_in_flight.fetch_add(1);
+    if (!g_closing.load()) {
+        ConsumeLatestImage(reader);
     }
-    // 先登记再判关闭；超时泄漏的旧实例永久保持 closing=true
-    capturer->callbacksInFlight.fetch_add(1);
-    if (!capturer->closing.load()) {
-        ConsumeLatestImage(capturer, reader);
-    }
-    capturer->callbacksInFlight.fetch_sub(1);
+    g_callbacks_in_flight.fetch_sub(1);
 }
 
 jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
@@ -161,10 +96,9 @@ jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
     g_capturer->width = width;
     g_capturer->height = height;
 
-    g_arrived_seq.store(0, std::memory_order_release);
     media_status_t status = AImageReader_newWithUsage(
             width, height, AIMAGE_FORMAT_RGBA_8888,
-            AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 6,
+            AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 5,
             &g_capturer->reader);
     if (status != AMEDIA_OK) {
         LOGE("AImageReader_newWithUsage failed: %d", status);
@@ -204,38 +138,26 @@ jobject SetupNativeCapturer(JNIEnv *env, int width, int height) {
 
 void ReleaseNativeCapturer() {
     if (g_capturer && g_capturer->reader) {
-        g_closing.store(true, std::memory_order_release);
-        g_capturer->closing.store(true);
+        g_closing.store(true);
         EnterReleaseStage(RELEASE_DETACH_LISTENER);
         AImageReader_setImageListener(g_capturer->reader, nullptr);
         EnterReleaseStage(RELEASE_WAIT_CALLBACK);
-        WaitUntilZero(g_capturer->callbacksInFlight);
+        while (g_callbacks_in_flight.load() != 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
     }
 
-    SetLatestImage(nullptr, 0);
-
-    // 超时连同 capturer 一起泄漏，避免旧 looper 滞后回调 UAF 或串帧
+    // 回调已放完，不会再往队里塞图
     EnterReleaseStage(RELEASE_DRAIN_PREVIEW);
     DrainPreviewQueue();
 
-    bool imagesDrained = true;
-    if (g_capturer && g_capturer->liveImages) {
-        imagesDrained = WaitUntilZero(*g_capturer->liveImages, kLiveImageWaitTimeoutMs);
-        if (!imagesDrained) {
-            LOGW("ReleaseNativeCapturer: %d AImage(s) still live after %lldms, leaking reader/capturer",
-                 g_capturer->liveImages->load(std::memory_order_acquire),
-                 static_cast<long long>(kLiveImageWaitTimeoutMs));
-        }
-    }
-
     if (g_capturer) {
-        if (imagesDrained) {
-            if (g_capturer->reader) {
-                EnterReleaseStage(RELEASE_DELETE_READER);
-                AImageReader_delete(g_capturer->reader);
-            }
-            delete g_capturer;
+        if (g_capturer->reader) {
+            EnterReleaseStage(RELEASE_DELETE_READER);
+            AImageReader_delete(g_capturer->reader);
         }
+
+        delete g_capturer;
         g_capturer = nullptr;
         LOGI("NativeCapturer released");
     }

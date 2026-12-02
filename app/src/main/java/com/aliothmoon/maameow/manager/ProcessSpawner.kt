@@ -16,9 +16,6 @@ interface ProcessSpawner {
 
     /** 按 pid 硬杀：被 SIGSTOP 停住的也杀得掉 */
     fun forceKill(pids: List<Int>)
-
-    /** 回捞特权目录日志文件尾部，不支持或文件不存在时返回 null */
-    fun readFileTail(path: String, maxBytes: Int = 32_768): String? = null
 }
 
 data class ResidualProcess(val pid: Int, val elapsed: String)
@@ -58,6 +55,3 @@ internal fun parseProcesses(lines: List<String>): List<ResidualProcess> = lines.
 }
 
 internal fun forceKillCommand(pids: List<Int>): String = "kill -9 ${pids.joinToString(" ")} 2>/dev/null"
-
-internal fun readFileTailCommand(path: String, maxBytes: Int): String =
-    "tail -c $maxBytes ${shellQuote(path)} 2>/dev/null"

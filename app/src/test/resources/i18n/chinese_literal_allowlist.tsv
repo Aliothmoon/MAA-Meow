@@ -196,5 +196,8 @@ data/model/activity/StageActivityInfo.kt	资源收集
 data/api/MirrorChyanApiClient.kt	数据为空
 data/api/MirrorChyanApiClient.kt	更新服务不可用
 data/api/MirrorChyanApiClient.kt	请输入正确的 CDK
+data/datasource/AssetExtractor.kt	Assets 清单文件不存在，请重新构建项目
+data/repository/CopilotRepository.kt	重命名 ${tmp.name} 失败
 data/resource/BackgroundImageStore.kt	重命名背景文件失败
-manager/RemoteServiceManager.kt	still CONNECTING after ${timeoutMs}ms (backend=$backend attempt=$attempt) — 服务进程疑似启动失败/未回投 binder，见 launch_debug.log
+domain/service/MaaResourceLoader.kt	资源未就绪，请重新初始化
+manager/RemoteServiceManager.kt	still CONNECTING after ${timeoutMs}ms (backend=$backend attempt=$attempt) — 服务进程疑似启动失败/未回投 binder，见 service_boot_debug.log

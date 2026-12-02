@@ -3,29 +3,27 @@ package com.aliothmoon.maameow.remote
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Build
-import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.view.Surface
 import androidx.core.graphics.scale
-import com.aliothmoon.maameow.BuildConfig
-import com.aliothmoon.maameow.IBridgeShmCallback
 import com.aliothmoon.maameow.ITouchEventCallback
+import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.bridge.NativeBridgeLib
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.DisplayMode
 import com.aliothmoon.maameow.constant.TextInjectResult
-import android.view.KeyEvent
-import android.view.MotionEvent
-import java.io.RandomAccessFile
+import com.aliothmoon.maameow.constant.MaaFiles
+import com.aliothmoon.maameow.maa.DriverClass
 import com.aliothmoon.maameow.maa.InputControlUtils
 import com.aliothmoon.maameow.remote.internal.ActivityUtils
 import com.aliothmoon.maameow.remote.internal.BackgroundDisplay
+import com.aliothmoon.maameow.remote.internal.CoreDataStore
 import com.aliothmoon.maameow.remote.internal.GameAudioMuteController
 import com.aliothmoon.maameow.remote.internal.GameFpsMonitor
 import com.aliothmoon.maameow.remote.internal.GestureRecorder
-import com.aliothmoon.maameow.remote.internal.LegacyElevatedFiles
+import com.aliothmoon.maameow.remote.internal.LogcatRetention
 import com.aliothmoon.maameow.remote.internal.PermissionGrantHelper
 import com.aliothmoon.maameow.remote.internal.PowerController
 import com.aliothmoon.maameow.remote.internal.PrimaryDisplayManager
@@ -36,7 +34,7 @@ import com.aliothmoon.maameow.remote.internal.ScreenManager
 import com.aliothmoon.maameow.remote.internal.StaleFrameGuard
 import com.aliothmoon.maameow.remote.internal.SystemLogDump
 import com.aliothmoon.maameow.remote.internal.ThreadDump
-import java.util.concurrent.atomic.AtomicBoolean
+import com.aliothmoon.maameow.remote.internal.UserDirProbe
 import com.aliothmoon.maameow.remote.internal.WakeUnlockController
 import com.aliothmoon.maameow.remote.internal.XmsfFirewall
 import com.aliothmoon.maameow.remote.recovery.RecoveryCoordinator
@@ -45,7 +43,6 @@ import com.aliothmoon.maameow.root.RootUserService
 import com.aliothmoon.maameow.third.Command
 import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
-import com.aliothmoon.maameow.utils.log.NativeLogLib
 import com.aliothmoon.maameow.third.Workarounds
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -61,8 +58,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
         private const val TAG = "RemoteService"
         private const val JPEG_MAX_EDGE = 1280
         private const val PREVIEW_SHUTDOWN_TIMEOUT_MS = 1_000L
-        private const val FIRST_FRAME_TIMEOUT_MS = 5_000L
-        private const val FIRST_FRAME_POLL_MS = 50L
 
         /**
          * 逐项兜错，一项失败不连累后面的；退出期限可能截断，用户看得见又不会自愈的排前面
@@ -77,6 +72,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
                 cleanupStep("game audio") { GameAudioMuteController.restoreAll() }
                 cleanupStep("xmsf firewall") { XmsfFirewall.restoreIfNeeded() }
             }
+            cleanupStep("maa core") { MaaCoreManager.destroy() }
         }
 
         private inline fun cleanupStep(name: String, block: () -> Unit) {
@@ -94,46 +90,8 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     private val virtualDisplayMode = AtomicInteger(DisplayMode.PRIMARY)
     /** 同一进程内 setup 幂等：成功后再调直接返回 OK，失败则下次重试 */
-    @Volatile
     private var setup = false
-    private val setupLock = Any()
-    private val staleGuardActive = AtomicBoolean(false)
-
-    // 当前附着的 :maacore 桥接会话（通道 1：只读 SHM 推送 + linkToDeath 清 pinned_slot）
-    private val bridgeLock = Any()
-    private var bridgeToken: IBinder? = null
-    private var bridgeDeathRecipient: IBinder.DeathRecipient? = null
-    private var bridgeShmCallback: IBridgeShmCallback? = null
-
-    private val shmListener = object : NativeBridgeLib.ShmListener {
-        override fun allocateShmPair(pixelsBytes: Long, ctrlBytes: Int): IntArray? {
-            val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return null
-            val pair = runCatching { cb.allocateShmPair(pixelsBytes, ctrlBytes) }
-                .onFailure { Ln.w("$TAG: allocateShmPair via :maacore failed: ${it.message}") }
-                .getOrNull() ?: return null
-            if (pair.size != 2 || pair[0] == null || pair[1] == null) {
-                pair.forEach { pfd -> runCatching { pfd?.close() } }
-                return null
-            }
-            return intArrayOf(pair[0].detachFd(), pair[1].detachFd())
-        }
-
-        override fun onShmChanged(
-            pixelsFd: ParcelFileDescriptor,
-            ctrlFd: ParcelFileDescriptor,
-        ) {
-            val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return
-            runCatching {
-                cb.onShmAttached(pixelsFd, ctrlFd)
-            }.onFailure { Ln.w("$TAG: push onShmAttached failed: ${it.message}") }
-        }
-
-        override fun onShmDetached(epoch: Int) {
-            val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return
-            runCatching { cb.onShmDetached(epoch) }
-                .onFailure { Ln.w("$TAG: push onShmDetached failed: ${it.message}") }
-        }
-    }
+    private val coreData = CoreDataStore()
 
     // 主屏真实触摸会占满全局 userActivity 节流，预览或任务期间单独给 VD 续命
     private val keepAliveLock = Any()
@@ -142,9 +100,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     init {
         // ctor 必须轻量：重活放 setup()，attach 前零阻塞
-        if (NativeBridgeLib.LOADED) {
-            NativeBridgeLib.setShmListener(shmListener)
-        }
         Workarounds.apply()
         Ln.i("$TAG: RemoteServiceImpl created (lightweight ctor)")
         RemoteBootTrace.mark("CTOR_DONE")
@@ -152,11 +107,8 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun destroy() {
         ProcessExit.exit("destroy requested") {
-            NativeBridgeLib.setShmListener(null)
-            clearBridgeSession(null)
             InputControlUtils.setTouchCallback(null)
             GameFpsMonitor.stop()
-            staleGuardActive.set(false)
             StaleFrameGuard.stop()
             shutdownPreview()
             performEmergencyCleanup()
@@ -183,10 +135,16 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun exit() = destroy()
 
+    override fun getMaaCoreService(): MaaCoreService {
+        return MaaCoreManager.maaService
+    }
+
     override fun version(): String {
+        val maaVersion = MaaCoreManager.MaaContext?.AsstGetVersion() ?: "Not loaded"
         return """
             ==== Build Info ====
             BridgeInfo: ${NativeBridgeLib.ping()}
+            MaaCore Version: $maaVersion
             =====================
         """.trimIndent()
     }
@@ -196,202 +154,90 @@ class RemoteServiceImpl : RemoteService.Stub() {
     private fun ensureRecoveryReady(): Boolean =
         RecoveryCoordinator.ensureSessionReady(userId = RootUserService.callerUserId())
 
-    override fun setup() {
-        if (setup) return
-        synchronized(setupLock) {
-            if (setup) return
-            RemoteBootTrace.mark("SETUP_BEGIN")
-            ensureRecoveryReady()
-            // 清上一实例可能残留的断网规则，同步执行先于业务 AIDL
-            runCatching { XmsfFirewall.ensureRestored() }
-                .onFailure { Ln.w("XmsFw boot restore failed: ${it.message}") }
-            RemoteBootTrace.mark("SETUP_XMSF_RESTORED")
-            Ln.i("NativeBridgeLib ping ${NativeBridgeLib.ping()}")
-            // 不阻塞启动
-            Thread({ PermissionGrantHelper.disablePhantomProcessKiller() }, "phantom-killer-setup").apply {
-                isDaemon = true
-                start()
-            }
-            setup = true
-            RemoteBootTrace.mark("SETUP_DONE")
+    override fun setup(userDir: String?, isDebug: Boolean): Int {
+        if (setup) return SetupResult.OK
+        RemoteBootTrace.mark("SETUP_BEGIN")
+        ensureRecoveryReady()
+        // 清上一实例可能残留的断网规则，同步执行先于业务 AIDL
+        runCatching { XmsfFirewall.ensureRestored() }
+            .onFailure { Ln.w("XmsFw boot restore failed: ${it.message}") }
+        RemoteBootTrace.mark("SETUP_XMSF_RESTORED")
+        // 不可访问的路径进 AsstSetUserDir 会 abort 整个进程（#227），这里只报告，换到哪由用户在设置里决定
+        val dir = File(userDir.orEmpty())
+        val probeFailure = UserDirProbe.probe(dir)
+        if (probeFailure != null) {
+            Ln.e("$TAG: setup failed - userDir inaccessible: $probeFailure (uid=${Process.myUid()} sdk=${Build.VERSION.SDK_INT})")
+            RemoteBootTrace.mark("SETUP_USER_DIR_INACCESSIBLE", probeFailure)
+            return SetupResult.ERR_USER_DIR_INACCESSIBLE
         }
+        RemoteBootTrace.bindUserDir(dir)
+        val ctx = MaaCoreManager.MaaContext ?: run {
+            Ln.e("$TAG: setup failed - MaaContext is null")
+            return SetupResult.ERR_CORE_NOT_LOADED
+        }
+        Ln.i("NativeBridgeLib ping ${NativeBridgeLib.ping()}")
+        with(ctx) {
+            if (!AsstSetUserDir(dir.path)) {
+                Ln.e("$TAG: setup failed - AsstSetUserDir($dir) returned false")
+                return SetupResult.ERR_SET_USER_DIR
+            }
+            Ln.i("MaaCore ${AsstGetVersion()} userDir=$dir")
+        }
+        PermissionGrantHelper.disablePhantomProcessKiller()
+        pruneLogcatCaptures(dir)
+        setup = true
+        RemoteBootTrace.mark("SETUP_DONE")
+        return SetupResult.OK
+    }
+
+    /** 放在这里而非 logcat 进程：调试模式关掉后不再起 logcat 进程，旧文件也得有人收 */
+    private fun pruneLogcatCaptures(userDir: File) {
+        Thread {
+            runCatching { LogcatRetention.prune(File(userDir, "${MaaFiles.DEBUG}/logcat")) }
+                .onSuccess { if (it > 0) Ln.i("$TAG: pruned $it old logcat captures") }
+                .onFailure { Ln.w("$TAG: prune logcat captures failed: ${it.message}") }
+        }.apply { name = "logcat-prune"; isDaemon = true }.start()
     }
 
     override fun test(map: MutableMap<String, String>) {
     }
 
-    // ---- :maacore 跨进程桥接（3 槽只读 SHM + linkToDeath + 统一控制分发）----
+    // ---- 独立数据目录 ----
 
-    override fun attachBridgeSession(clientToken: IBinder?, shmCallback: IBridgeShmCallback?) {
-        if (clientToken == null || shmCallback == null) return
-        val death = IBinder.DeathRecipient {
-            Ln.w("$TAG: :maacore client died, clearing pinned SHM slot and stale guard")
-            clearBridgeSession(clientToken)
-        }
-        val linked = synchronized(bridgeLock) {
-            unlinkCurrentBridgeLocked()
-            val ok = runCatching {
-                clientToken.linkToDeath(death, 0)
-                true
-            }.onFailure {
-                Ln.w("$TAG: bridge client linkToDeath failed: ${it.message}")
-            }.getOrDefault(false)
-            if (ok) {
-                bridgeToken = clientToken
-                bridgeDeathRecipient = death
-                bridgeShmCallback = shmCallback
-            }
-            ok
-        }
-        if (!linked) {
-            if (NativeBridgeLib.LOADED) {
-                NativeBridgeLib.clearRemotePinnedSlot()
-            }
-            if (staleGuardActive.getAndSet(false)) {
-                StaleFrameGuard.stop()
-            }
-            return
-        }
-        // 虚拟屏先于 :maacore 启动时，优先升级为客户端分配；已升级则经同一 onShmChanged 通道重推
-        if (NativeBridgeLib.LOADED && !NativeBridgeLib.ensureClientAllocatedShm()) {
-            NativeBridgeLib.pushCurrentShm()
-        }
-    }
-
-    override fun detachBridgeSession(clientToken: IBinder?) {
-        clearBridgeSession(clientToken)
-    }
-
-    private fun clearBridgeSession(expectedToken: IBinder?) {
-        synchronized(bridgeLock) {
-            if (expectedToken != null && bridgeToken !== expectedToken) return
-            unlinkCurrentBridgeLocked()
-        }
-        if (NativeBridgeLib.LOADED) {
-            NativeBridgeLib.clearRemotePinnedSlot()
-        }
-        if (staleGuardActive.getAndSet(false)) {
-            StaleFrameGuard.stop()
-        }
-    }
-
-    private fun unlinkCurrentBridgeLocked() {
-        val tok = bridgeToken
-        val dr = bridgeDeathRecipient
-        if (tok != null && dr != null) {
-            runCatching { tok.unlinkToDeath(dr, 0) }
-        }
-        bridgeToken = null
-        bridgeDeathRecipient = null
-        bridgeShmCallback = null
-    }
-
-    override fun dispatchTouch(action: Int, x: Int, y: Int, contact: Int, displayId: Int): Boolean =
-        when (action) {
-            MotionEvent.ACTION_DOWN -> InputControlUtils.down(x, y, contact, displayId)
-            MotionEvent.ACTION_MOVE -> InputControlUtils.move(x, y, contact, displayId)
-            MotionEvent.ACTION_UP -> InputControlUtils.up(x, y, contact, displayId)
-            else -> false
-        }
-
-    override fun dispatchKey(action: Int, keyCode: Int, displayId: Int): Boolean =
-        when (action) {
-            KeyEvent.ACTION_DOWN -> InputControlUtils.keyDown(keyCode, displayId)
-            KeyEvent.ACTION_UP -> InputControlUtils.keyUp(keyCode, displayId)
-            else -> false
-        }
-
-    // MaaCore 拉起与 launchGame 共用：虚拟屏上校验没漂走、排除出最近任务，并等到首帧再返回
-    override fun startGameOnDisplay(packageName: String?, displayId: Int, forceStop: Boolean): Boolean {
-        if (packageName.isNullOrBlank()) return false
-        if (displayId == PrimaryDisplayManager.DISPLAY_ID) {
-            return ActivityUtils.startApp(packageName, displayId, forceStop)
-        }
-        val baseFrames = if (NativeBridgeLib.LOADED) NativeBridgeLib.getFrameCount() else 0L
-        var ok = ActivityUtils.startApp(packageName, displayId, forceStop, true)
-        if (ok) {
-            ok = ActivityUtils.ensureAppOnDisplay(packageName, displayId)
-            if (!ok) {
-                Ln.e("$TAG: $packageName could not be pinned on display $displayId")
-            }
-        }
-        if (ok) {
-            ActivityUtils.excludeFromRecents(packageName, displayId)
-            awaitFrameAfter(baseFrames)
-            GameFpsMonitor.start(packageName)
-        }
+    override fun ensureCoreResources(apkPath: String?, stamp: String?): Boolean {
+        if (apkPath.isNullOrBlank() || stamp.isNullOrBlank()) return false
+        val start = System.currentTimeMillis()
+        val ok = coreData.ensureResources(File(apkPath), stamp)
+        Ln.i("$TAG: ensureCoreResources stamp=$stamp ok=$ok in ${System.currentTimeMillis() - start}ms")
         return ok
     }
 
-    private fun awaitFrameAfter(baseFrames: Long) {
-        if (!NativeBridgeLib.LOADED) return
-        var waited = 0L
-        while (NativeBridgeLib.getFrameCount() <= baseFrames) {
-            if (waited >= FIRST_FRAME_TIMEOUT_MS) {
-                Ln.w("$TAG: no new frame within ${FIRST_FRAME_TIMEOUT_MS}ms after start")
-                return
-            }
-            try {
-                Thread.sleep(FIRST_FRAME_POLL_MS)
-            } catch (_: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return
-            }
-            waited += FIRST_FRAME_POLL_MS
+    override fun applyCoreHotUpdate(zip: ParcelFileDescriptor?): Boolean {
+        zip ?: return false
+        val ok = ParcelFileDescriptor.AutoCloseInputStream(zip).use { coreData.applyHotUpdate(it) }
+        Ln.i("$TAG: applyCoreHotUpdate ok=$ok version=${coreData.resourceVersion()}")
+        return ok
+    }
+
+    override fun getCoreResourceVersion(): String = coreData.resourceVersion()
+
+    override fun putCoreFile(relPath: String?, src: ParcelFileDescriptor?): Boolean {
+        if (relPath == null || src == null) {
+            src?.close()
+            return false
         }
+        return ParcelFileDescriptor.AutoCloseInputStream(src).use { coreData.putFile(relPath, it) }
+            .also { if (!it) Ln.w("$TAG: putCoreFile rejected: $relPath") }
     }
 
-    override fun setStaleFrameGuardActive(active: Boolean) {
-        if (active) {
-            staleGuardActive.set(true)
-            StaleFrameGuard.blankIfVacant()
-            StaleFrameGuard.start { staleGuardActive.get() }
-        } else {
-            staleGuardActive.set(false)
-            StaleFrameGuard.stop()
-        }
+    override fun listCoreDebugFiles(): MutableList<String> = coreData.listDebugFiles().toMutableList()
+
+    override fun openCoreDebugFile(relPath: String?): ParcelFileDescriptor? {
+        val file = relPath?.let(coreData::debugFile) ?: return null
+        return runCatching { ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY) }.getOrNull()
     }
 
-    override fun purgeLegacyElevatedFiles(appRootDir: String?): Int {
-        // 只认本包外置目录，防止误删别处的 shell 文件
-        if (appRootDir.isNullOrBlank() || "/Android/data/${BuildConfig.APPLICATION_ID}/" !in appRootDir) return 0
-        val deleted = runCatching { LegacyElevatedFiles.purge(File(appRootDir)) }
-            .onFailure { Ln.w("$TAG: purge legacy elevated files failed: ${it.message}") }
-            .getOrDefault(0)
-        Ln.i("$TAG: purged $deleted legacy elevated-owned entries under $appRootDir")
-        return deleted
-    }
-
-    override fun readRuntimeLogTail(fileName: String?, maxBytes: Int): String {
-        if (fileName.isNullOrBlank() || '/' in fileName || ".." in fileName) return ""
-        val file = File(RemoteRuntimePaths.RUNTIME_DIR, fileName)
-        if (!file.isFile) return ""
-        return runCatching {
-            val cap = maxBytes.coerceIn(256, 65_536)
-            RandomAccessFile(file, "r").use { raf ->
-                val total = raf.length()
-                if (total <= 0L) return@use ""
-                val start = (total - cap).coerceAtLeast(0L)
-                val toRead = (total - start).toInt()
-                raf.seek(start)
-                val buf = ByteArray(toRead)
-                var filled = 0
-                while (filled < toRead) {
-                    val n = raf.read(buf, filled, toRead - filled)
-                    if (n < 0) break
-                    filled += n
-                }
-                var offset = 0
-                if (start > 0L) {
-                    // 跳过截断落在 UTF-8 多字节字符中间的前导续字节 (10xxxxxx)
-                    while (offset < filled && (buf[offset].toInt() and 0xC0) == 0x80) {
-                        offset++
-                    }
-                }
-                if (offset >= filled) "" else String(buf, offset, filled - offset, Charsets.UTF_8)
-            }
-        }.getOrDefault("")
-    }
+    override fun clearCoreData(): Boolean = coreData.clear().also { Ln.i("$TAG: clearCoreData ok=$it") }
 
     override fun screencap(width: Int, height: Int) {
     }
@@ -434,17 +280,25 @@ class RemoteServiceImpl : RemoteService.Stub() {
         }
     }
 
-    override fun captureFramePngToFd(outFd: ParcelFileDescriptor?): Boolean {
-        if (outFd == null) {
-            Ln.w("$TAG: captureFramePngToFd - null fd")
-            return false
+    override fun captureFramePng(dirPath: String?): String? {
+        if (dirPath.isNullOrBlank()) {
+            Ln.w("$TAG: captureFramePng - blank dirPath")
+            return null
         }
-        return ParcelFileDescriptor.AutoCloseOutputStream(outFd).use { out ->
-            withFrameBitmap("captureFramePngToFd") { bitmap ->
-                val ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                if (!ok) Ln.e("$TAG: captureFramePngToFd - PNG compress failed")
-                ok
-            } ?: false
+        return withFrameBitmap("captureFramePng") { bitmap ->
+            val dir = File(dirPath).apply { mkdirs() }
+            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+            val file = File(dir, "screenshot_$timestamp.png")
+            val ok = FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            if (!ok) {
+                Ln.e("$TAG: captureFramePng - PNG compress failed")
+                file.delete()
+                return@withFrameBitmap null
+            }
+            Ln.i("$TAG: captureFramePng saved ${file.absolutePath}")
+            file.absolutePath
         }
     }
 
@@ -498,6 +352,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
         }
     }
 
+    override fun setPreviewMinIntervalMs(intervalMs: Int) {
+        if (NativeBridgeLib.LOADED) NativeBridgeLib.setPreviewMinIntervalMs(intervalMs)
+    }
+
     override fun setMonitorSurface(surface: Surface?) {
         Ln.i("$TAG: setMonitorSurface(${surface != null})")
         try {
@@ -512,13 +370,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
             syncUserActivityKeepAlive()
         }
     }
-
-    override fun setPreviewMinIntervalMs(intervalMs: Int) {
-        if (NativeBridgeLib.LOADED) NativeBridgeLib.setPreviewMinIntervalMs(intervalMs)
-    }
-
-    override fun ensureLatestFrame(): Boolean =
-        NativeBridgeLib.LOADED && NativeBridgeLib.ensureLatestFrame()
 
     override fun setTouchCallback(callback: ITouchEventCallback?) {
         Ln.i("$TAG: setTouchCallback(${callback != null})")
@@ -653,10 +504,11 @@ class RemoteServiceImpl : RemoteService.Stub() {
         ActivityUtils.forceStop(packageName, gameDisplayId())
     }
 
+    // 与 MaaCore 拉起游戏同一条路：虚拟屏上要校验没漂走、排除出最近任务
     override fun launchGame(packageName: String): Boolean {
         val displayId = gameDisplayId()
         if (packageName.isBlank() || displayId == DefaultDisplayConfig.DISPLAY_NONE) return false
-        return startGameOnDisplay(packageName, displayId, false)
+        return DriverClass.startApp(packageName, displayId, false)
     }
 
     private fun gameDisplayId(): Int =
@@ -743,23 +595,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
         // 空前缀行行命中，会把整份系统日志带出设备
         if (processPrefix.isNullOrEmpty()) return "# missing process prefix"
         return SystemLogDump.dump(sinceMs, untilMs, pid, processPrefix)
-    }
-
-    override fun setLogMinPriority(priority: Int) {
-        NativeLogLib.setMinPriority(priority)
-    }
-
-    override fun setLogTzOffsetSeconds(offsetSec: Int) {
-        NativeLogLib.setTzOffsetSeconds(offsetSec)
-    }
-
-    override fun dumpCrashLog(deadPid: Int, processName: String?, sinceMs: Long): String {
-        return SystemLogDump.dumpCrashLog(deadPid, processName.orEmpty(), sinceMs)
-    }
-
-    override fun dumpAvcDenied(packageName: String?, pids: IntArray?): String {
-        if (packageName.isNullOrBlank()) return ""
-        return SystemLogDump.dumpAvcDenied(packageName, pids ?: IntArray(0))
     }
 
     override fun getProcessExitRecords(packageName: String?, sinceMs: Long, maxNum: Int): List<ProcessExitRecord> =

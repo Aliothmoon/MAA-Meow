@@ -9,7 +9,6 @@ import com.aliothmoon.maameow.domain.models.PlanSideTask
 import com.aliothmoon.maameow.domain.models.ReportOptions
 import com.aliothmoon.maameow.domain.models.TaskFallbackChain
 import com.aliothmoon.maameow.domain.service.FightDropsRefresher
-import com.aliothmoon.maameow.domain.service.MaaVfs
 import com.aliothmoon.maameow.utils.i18n.UiText
 
 /**
@@ -30,7 +29,8 @@ class TaskParamContext(
     val report: ReportOptions = ReportOptions.DEFAULT,
     /** 干员识别改走一图流，不再下发 Core 任务 */
     val operBoxUseYituliuApi: Boolean = false,
-    val vfs: MaaVfs,
+    /** App 侧绝对路径映射到 core 读的路径（独立目录模式），见 MaaPathConfig.toCorePath */
+    val relocatePath: (String) -> String = { it },
     /** 启动时捕获的配置档 ID，预检读库存与运行时保持同一档 */
     val profileId: String? = null,
 ) {

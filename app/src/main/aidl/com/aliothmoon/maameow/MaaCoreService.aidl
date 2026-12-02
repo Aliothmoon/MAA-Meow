@@ -1,25 +1,21 @@
 package com.aliothmoon.maameow;
 
-import android.app.Notification;
-import android.os.IBinder;
 import com.aliothmoon.maameow.MaaCoreCallback;
+import android.os.ParcelFileDescriptor;
+
 
 interface MaaCoreService {
 
+
     oneway void destroy();
 
-    boolean initCoreEnv(
-        String overlayPackPath,
-        String userDir,
-        IBinder mainProcessToken,
-        IBinder remoteServiceBinder
-    );
 
-    void rebindRemoteService(IBinder remoteServiceBinder);
-
-    int pid();
+    boolean SetUserDir(String path);
 
     boolean LoadResource(String path);
+
+    boolean SetStaticOption(int key, String value);
+
 
     boolean CreateInstance(MaaCoreCallback callback);
 
@@ -47,13 +43,17 @@ interface MaaCoreService {
 
     boolean Running();
 
+    boolean BackToHome();
+
+    int AsyncClick(int x, int y, boolean block);
+
+    int AsyncScreencap(boolean block);
+
+    ParcelFileDescriptor GetImage();
+
+    ParcelFileDescriptor GetImageBgr();
+
     String GetVersion();
 
-    oneway void setLogMinPriority(int priority);
-
-    oneway void setLogTzOffsetSeconds(int offsetSec);
-
-    boolean enterForeground(int notificationId, in Notification notification);
-
-    void exitForeground();
+    String GetUUID();
 }

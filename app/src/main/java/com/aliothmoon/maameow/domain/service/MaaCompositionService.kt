@@ -11,7 +11,6 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.Packages
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -97,11 +96,10 @@ class MaaCompositionService(
     private val dropsRefresher: FightDropsRefresher,
     private val setParamsErrors: SetParamsErrorSignal,
     private val toolboxResultCollector: ToolboxResultCollector,
-    private val coreProcessManager: MaaCoreProcessManager,
+    private val coreDataPusher: CoreDataPusher,
     private val telemetry: RunTelemetry,
     private val screenGate: ForegroundScreenGate,
     private val processExitJournal: ProcessExitJournal,
-    private val hotUpdate: HotUpdateGate,
 ) : MaaExecutionStateHolder, CoreFilesGate {
 
     private val _state = MutableStateFlow(MaaExecutionState.IDLE)
@@ -169,18 +167,12 @@ class MaaCompositionService(
         // 服务自身观察状态流，startForeground 后对 IDLE/ERROR 自行 stopSelf
         if (state != MaaExecutionState.STARTING) {
             // 自然完成走回调直接置 IDLE，不经过 finishStop，统一在这里撤掉计时、唤醒锁和后台监视
-            val enteringTerminal = state == MaaExecutionState.IDLE || state == MaaExecutionState.ERROR
-            if (enteringTerminal) {
+            if (state == MaaExecutionState.IDLE || state == MaaExecutionState.ERROR) {
                 runDeadlineGuard.disarm()
                 runWakeLock.release()
-                appWatchdog.stopWatching()
-                gameFpsWatcher.stop()
-                coreProcessManager.exitForeground()
+                stopBackgroundMonitors()
             }
             _state.value = state
-            if (enteringTerminal) {
-                stopRemoteMonitors()
-            }
             return
         }
         runWakeLock.acquire()
@@ -284,46 +276,14 @@ class MaaCompositionService(
 
     init {
         scope.launch {
-            unifiedStateDispatcher.serviceDiedEvent.collect { death ->
-                telemetry.onServiceDied(_state.value, death)
-                stopBackgroundMonitors()
+            unifiedStateDispatcher.serviceDiedEvent.collect {
+                telemetry.onServiceDied(_state.value)
                 setRunState(MaaExecutionState.ERROR)
-                when (death.cause) {
-                    ServiceDeathInfo.Cause.CORE_DIED -> {
-                        sessionLogger.appendAndWait(
-                            context.getString(R.string.runlog_core_terminated),
-                            LogLevel.ERROR,
-                        )
-                        val cause = processExitJournal.explainCoreDeath(death.pid, death.diedAtMs)
-                        if (cause != null) {
-                            sessionLogger.appendAndWait(describeCoreExit(cause), LogLevel.WARNING)
-                        }
-                        if (GameExitOemHints.shouldShowKeepAliveHint(cause)) {
-                            sessionLogger.appendAndWait(
-                                context.getString(OemPowerHints.hintResOrGeneric()),
-                                LogLevel.WARNING,
-                            )
-                        }
-                        sessionLogger.completeSessionAndWait("SERVICE_DIED")
-                    }
-
-                    ServiceDeathInfo.Cause.REMOTE_DIED,
-                    ServiceDeathInfo.Cause.REMOTE_ERROR -> {
-                        sessionLogger.completeSessionAndWait(
-                            "SERVICE_DIED",
-                            context.getString(R.string.runlog_remote_service_disconnected),
-                            LogLevel.ERROR,
-                        )
-                    }
-
-                    ServiceDeathInfo.Cause.REMOTE_REPLACED -> {
-                        sessionLogger.completeSessionAndWait(
-                            "SERVICE_DIED",
-                            context.getString(R.string.runlog_service_terminated),
-                            LogLevel.ERROR,
-                        )
-                    }
-                }
+                sessionLogger.completeSessionAndWait(
+                    "SERVICE_DIED",
+                    context.getString(R.string.runlog_service_terminated),
+                    LogLevel.ERROR
+                )
                 notificationCenter.notifyServiceDied()
             }
         }
@@ -370,18 +330,6 @@ class MaaCompositionService(
     private fun describeGameExit(cause: GameExitCause): String {
         val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
         return context.getString(cause.kind.messageRes, time, cause.tag)
-    }
-
-    private fun describeCoreExit(cause: GameExitCause): String {
-        val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
-        val res = when (cause.kind) {
-            GameExitCause.Kind.LOW_MEMORY -> R.string.runlog_core_exit_low_memory
-            GameExitCause.Kind.BACKGROUND_KILL -> R.string.runlog_core_exit_background_kill
-            GameExitCause.Kind.FORCE_STOPPED -> R.string.runlog_core_exit_force_stopped
-            GameExitCause.Kind.CRASH -> R.string.runlog_core_exit_crash
-            else -> R.string.runlog_game_exit_other
-        }
-        return context.getString(res, time, cause.tag)
     }
 
     fun handleCallback(msg: Int, json: String?) {
@@ -478,25 +426,8 @@ class MaaCompositionService(
      * 启动前对齐资源档，必须早于 mute——换进程会让旧进程收尾时解除游戏静音
      * 持 [startMutex] 挡住并发启动，加锁顺序与 [executeStart] 一致
      * 失败交给 [checkPreconditions] 统一报错
-     *
-     * @param awaitHotUpdate 调用方刚按 [HotUpdateGate.AWAIT_BUDGET] 等过热更时传 false，免得弱网下再叠一轮
      */
-    suspend fun prepareResources(clientType: String, awaitHotUpdate: Boolean = true) {
-        // 锁外快判：busy 时热更落盘要等任务结束，等了也白等
-        if (!_state.value.isIdle) {
-            Timber.i("Skip resource prepare while busy: %s", _state.value)
-            return
-        }
-        if (awaitHotUpdate) {
-            // 必须在锁外等：热更落盘走 whenIdle，与这里共用 startMutex
-            hotUpdate.awaitFresh(clientType, HotUpdateGate.PRELOAD_BUDGET)
-            // 连切多服时这一档已过期，交给后面那次
-            if (taskChainState.clientType != clientType) return
-        }
-        prepareResourcesLocked(clientType)
-    }
-
-    private suspend fun prepareResourcesLocked(clientType: String) = startMutex.withLock {
+    suspend fun prepareResources(clientType: String) = startMutex.withLock {
         // 换进程会杀掉虚拟显示器
         if (!_state.value.isIdle) {
             Timber.i("Skip resource prepare while busy: %s", _state.value)
@@ -517,8 +448,12 @@ class MaaCompositionService(
 
     private suspend fun checkPreconditions(mode: RunMode, clientType: String): StartResult? {
         // 服务连接中时直接拒绝，避免与后台自动 load() 并发触发 LoadResource
+        // 换进程重连是资源加载自己发起的，不算，交给 ensureLoaded 等它结束
         val serviceState = RemoteServiceManager.state.value
-        if (serviceState is RemoteServiceManager.ServiceState.Connecting) {
+        val resourceState = resourceLoader.state.value
+        val reconnectingForResource = resourceState is MaaResourceLoader.State.Loading ||
+                resourceState is MaaResourceLoader.State.Reloading
+        if (serviceState is RemoteServiceManager.ServiceState.Connecting && !reconnectingForResource) {
             return rejectStart(
                 context.getString(R.string.runlog_service_connecting),
                 "SERVICE_CONNECTING",
@@ -546,20 +481,9 @@ class MaaCompositionService(
 
         val loaded = resourceLoader.ensureLoaded(clientType)
         if (loaded.isFailure) {
-            val error = loaded.exceptionOrNull()
-            if (error is MaaResourceLoader.RemoteServiceConnectException) {
-                val rootCause = error.cause ?: error
-                return rejectStart(
-                    context.getString(R.string.runlog_remote_connect_failed, rootCause.message ?: ""),
-                    "REMOTE_ACCESS_UNAVAILABLE",
-                    StartResult.RemoteAccessUnavailable(backend),
-                    cause = rootCause,
-                )
-            }
             return rejectStart(
-                context.getString(R.string.runlog_resource_load_failed),
-                "RESOURCE_ERROR",
-                StartResult.ResourceError(error)
+                context.getString(R.string.runlog_resource_load_failed), "RESOURCE_ERROR",
+                StartResult.ResourceError(loaded.exceptionOrNull())
             )
         }
         // 前台（含定时 / LAUNCH_PROFILE）必须横屏且 16:9；后台走虚拟屏自带 16:9
@@ -799,26 +723,6 @@ class MaaCompositionService(
         StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.VIRTUAL_DISPLAY),
     )
 
-    private suspend fun grantSelfBatteryExemption() {
-        val remote = RemoteServiceManager.getInstanceOrNull() ?: return
-        val request = PermissionGrantRequest(
-            packageName = context.packageName,
-            uid = context.applicationInfo.uid,
-            permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
-        )
-        try {
-            remote.bounded("grantSelfBatteryExemption") {
-                it.grantPermissions(request)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: RemoteCallStuckException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.w(e, "Failed to refresh battery exemption for self")
-        }
-    }
-
     private suspend fun grantGameBatteryExemption(clientType: String) {
         val remote = RemoteServiceManager.getInstanceOrNull() ?: return
         val pkg = Packages[clientType] ?: return
@@ -876,6 +780,15 @@ class MaaCompositionService(
         mode: RunMode,
         runDurationLimitMinutes: Int?,
     ): StartResult {
+        // 独立目录：先投递用户文件，送不过去 core 那边就是 file-not-found，直接报资源错误
+        if (!coreDataPusher.pushUserData()) {
+            Timber.e("core user data push failed before start")
+            return failStart(
+                context.getString(R.string.runlog_resource_load_failed),
+                "CORE_DATA_PUSH_ERROR",
+                StartResult.ResourceError(IllegalStateException("core user data push failed")),
+            )
+        }
         taskChainStatusTracker.clear()
         // 不清 dropsRefresher：stage 已在 Analyze 完成，会话结束/下次 Analyze 再清
         val setParamsErrorsBefore = setParamsErrors.current
@@ -1052,11 +965,9 @@ class MaaCompositionService(
         return withContext(Dispatchers.IO) {
             checkPreconditions(mode, clientType)?.let { return@withContext it }
 
-            var enteredStarting = false
+            setRunState(MaaExecutionState.STARTING)
+
             try {
-                grantSelfBatteryExemption()
-                setRunState(MaaExecutionState.STARTING)
-                enteredStarting = true
                 useRemoteService { service ->
                     if (mode == RunMode.BACKGROUND
                         && runCatching { service.isSmartResolutionEnabled() }.getOrDefault(false)
@@ -1067,12 +978,7 @@ class MaaCompositionService(
                         )
                         Timber.w("smart resolution enabled at runtime (low_resolution_switch=1)")
                     }
-                    val maa = resourceLoader.loadedCoreOrNull()
-                        ?: return@useRemoteService failStart(
-                            context.getString(R.string.runlog_resource_load_failed),
-                            "CORE_NOT_LOADED",
-                            StartResult.ResourceError(IllegalStateException(":maacore exited after resource load")),
-                        )
+                    val maa = service.maaCoreService
                     ensureMaaInstance(maa)?.let { return@useRemoteService it }
 
                     setupDisplayAndConnect(
@@ -1097,7 +1003,6 @@ class MaaCompositionService(
                 throw e
             } catch (e: RemoteCallStuckException) {
                 Timber.e(e, "Elevated service stuck during start")
-                if (!enteredStarting) liveCoordinator.beginRun()
                 failStart(
                     context.getString(R.string.runlog_remote_call_stuck), "REMOTE_CALL_STUCK",
                     StartResult.RemoteCallStuck,
@@ -1137,7 +1042,7 @@ class MaaCompositionService(
 
     private fun buildConnectConfig(width: Int, height: Int, displayId: Int): String {
         return buildJsonObject {
-            put("library_path", "libbridge_client.so")
+            put("library_path", "libbridge.so")
             put("screen_resolution", buildJsonObject {
                 put("width", width)
                 put("height", height)
@@ -1180,27 +1085,28 @@ class MaaCompositionService(
 
         return withContext(Dispatchers.IO) {
             try {
-                val maa = coreProcessManager.getOrNull()
-                    ?: return@withContext finishStop(StopResult.Success)
-                if (!maa.Running()) {
-                    return@withContext finishStop(StopResult.Success)
-                }
+                useRemoteService { service ->
+                    val maa = service.maaCoreService
+                    if (!maa.Running()) {
+                        return@useRemoteService finishStop(StopResult.Success)
+                    }
 
-                if (!maa.Stop()) {
-                    return@withContext finishStop(StopResult.Failed)
-                }
+                    if (!maa.Stop()) {
+                        return@useRemoteService finishStop(StopResult.Failed)
+                    }
 
-                // 轮询等待 Core 真正停止，60 秒超时
-                var elapsed = 0
-                while (maa.Running() && elapsed < 60_000) {
-                    delay(100)
-                    elapsed += 100
-                }
+                    // 轮询等待 Core 真正停止，60 秒超时
+                    var elapsed = 0
+                    while (maa.Running() && elapsed < 60_000) {
+                        delay(100)
+                        elapsed += 100
+                    }
 
-                if (maa.Running()) {
-                    finishStop(StopResult.Failed)
-                } else {
-                    finishStop(StopResult.Success)
+                    if (maa.Running()) {
+                        finishStop(StopResult.Failed)
+                    } else {
+                        finishStop(StopResult.Success)
+                    }
                 }
             } catch (e: RemoteException) {
                 // 进程已死，Core 随之没了；不收尾会卡在 STOPPING
@@ -1225,11 +1131,6 @@ class MaaCompositionService(
     private fun stopBackgroundMonitors() {
         appWatchdog.stopWatching()
         gameFpsWatcher.stop()
-        stopRemoteMonitors()
-    }
-
-    private fun stopRemoteMonitors() {
-        // 残影守卫由 :maacore 开关，特权侧在它死亡时兜底关闭
         setUserActivityKeepAlive(false)
     }
 
@@ -1290,7 +1191,7 @@ class MaaCompositionService(
     )
 }
 
-// 常规调用毫秒级，省电授权首轮含 shell 命令；15s 没回视为卡死
+// 常规调用毫秒级，授权含 shell 命令；15s 没回视为卡死
 private const val DISPLAY_CALL_TIMEOUT_MS = 15_000L
 
 // VDM 关联最长 17s，另加逐档回退

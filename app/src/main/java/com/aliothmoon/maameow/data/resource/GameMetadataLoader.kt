@@ -5,6 +5,8 @@ import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.domain.models.GameMetadataKey
 import com.aliothmoon.maameow.domain.service.GameMetadataGate
+import com.aliothmoon.maameow.domain.service.ResourceInitService
+import com.aliothmoon.maameow.domain.state.ResourceInitState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +33,7 @@ import kotlin.time.TimeSource
 /**
  * 界面用的本地游戏数据：干员、公招 Tag、肉鸽推荐、地图、材料、活动关卡
  *
- * 直接从 [MaaFileSystem] 只读映射读取，不依赖解压、提权服务或联网
+ * 只读 App 侧磁盘，不依赖提权服务也不联网；独立目录模式下 App 也读不到 core 那份
  * 按「客户端档 + 显示语言 + 资源版本 + 热更版本」加载，同一档不重复解析
  */
 class GameMetadataLoader(
@@ -39,7 +41,7 @@ class GameMetadataLoader(
     private val itemHelper: ItemHelper,
     private val activityManager: ActivityManager,
     private val hotUpdateSync: HotUpdateSync,
-    private val fileSystem: MaaFileSystem,
+    private val resourceInitService: ResourceInitService,
     private val chainState: TaskChainState,
     private val appSettings: AppSettingsManager,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -47,6 +49,7 @@ class GameMetadataLoader(
 ) : GameMetadataGate {
 
     sealed interface State {
+        /** 本地资源未就绪 */
         data object Idle : State
         data class Loading(val key: GameMetadataKey) : State
         data class Ready(val key: GameMetadataKey) : State
@@ -70,6 +73,7 @@ class GameMetadataLoader(
             // 未读盘时 clientType 会先落到 Official
             chainState.isLoaded.first { it }
             combine(targetFlow(), retryToken) { key, _ -> key }
+                // 读文件取消不掉，每轮跑完再取最新
                 .conflate()
                 .collect { key ->
                     if (key == null) _state.value = State.Idle else load(key)
@@ -79,17 +83,18 @@ class GameMetadataLoader(
 
     /** 每次收集都现读各来源，不会落后于调用方刚做的切换 */
     private fun targetFlow(): Flow<GameMetadataKey?> = combine(
-        fileSystem.revision,
+        resourceInitService.state.map { it is ResourceInitState.Ready },
+        resourceInitService.revision,
         chainState.clientTypeFlow.map(ClientResourceProfile::metadataClient),
         appSettings.displayLanguageFlow,
         hotUpdateSync.revision,
-    ) { revision, client, language, hotUpdate ->
-        GameMetadataKey(client, language, revision, hotUpdate)
+    ) { ready, revision, client, language, hotUpdate ->
+        if (ready) GameMetadataKey(client, language, revision, hotUpdate) else null
     }.distinctUntilChanged()
 
     private suspend fun load(key: GameMetadataKey) {
         if (_state.value == State.Ready(key)) return
-        // 热更后缺图记忆作废
+        // 重解或热更后缺图记忆作废
         templateImageLoaders.forEach { it.invalidateMissing() }
         _state.value = State.Loading(key)
         val mark = TimeSource.Monotonic.markNow()
@@ -108,6 +113,7 @@ class GameMetadataLoader(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // 不能让异常结束收集；等待方据此立即放弃，下次等待时重试
             Timber.e(e, "UI metadata load failed: %s", key)
             _state.value = State.Failed(key, e)
             return
@@ -121,10 +127,12 @@ class GameMetadataLoader(
         val ready = withTimeoutOrNull(timeout) {
             chainState.isLoaded.first { it }
             retryIfFailed()
-            combine(targetFlow(), _state) { want, have ->
+            combine(targetFlow(), _state, resourceInitService.state) { want, have, init ->
                 when {
                     want != null && have == State.Ready(want) -> true
                     want != null && have is State.Failed && have.key == want -> false
+                    // 等不来，不白耗超时
+                    init is ResourceInitState.Failed -> false
                     else -> null
                 }
             }.filterNotNull().first()

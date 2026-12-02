@@ -56,7 +56,6 @@ class UpdateViewModelStartupPolicyTest {
         updateService = mockk {
             every { resourceProcessState } returns MutableStateFlow(UpdateProcessState.Idle)
             every { appProcessState } returns MutableStateFlow(UpdateProcessState.Idle)
-            every { currentResourceVersion() } returns "2026-01-01"
             coEvery { checkAppUpdate(any()) } returns UpdateCheckResult.Available(appInfo)
             coEvery { checkResourceUpdate(any()) } returns UpdateCheckResult.Available(resInfo)
             coEvery { downloadApp(any(), any(), any()) } returns Result.success(Unit)
@@ -82,7 +81,7 @@ class UpdateViewModelStartupPolicyTest {
     private fun createViewModel(isUnmetered: Boolean): UpdateViewModel {
         val context = mockk<Context>(relaxed = true)
         val pathConfig = mockk<MaaPathConfig> {
-            every { overlayPackFile } returns File(System.getProperty("java.io.tmpdir"), "maameow-test-maa_overlay.pak")
+            every { resourceDir } returns File(System.getProperty("java.io.tmpdir"), "maameow-test-nonexistent").path
         }
         val cdkStatus = mockk<MirrorChyanCdkStatus> {
             every { state } returns MutableStateFlow(MirrorChyanCdkStatus.State.Unknown)

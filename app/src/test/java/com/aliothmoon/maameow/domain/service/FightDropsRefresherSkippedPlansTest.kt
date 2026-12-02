@@ -30,7 +30,6 @@ class FightDropsRefresherSkippedPlansTest {
         itemHelper,
         mockk(),
         mockk { every { runProfileId } returns null },
-        mockk(relaxed = true),
     )
 
     @Before

@@ -1,13 +1,15 @@
 package com.aliothmoon.maameow.data.resource
 
+import com.aliothmoon.maameow.data.config.MaaPathConfig
+
 /**
  * 职业图标，复用 core 干员识别的职业旗标模板，对应 WPF OperAvatarHelper.GetRoleIcon
  *
  * template/OperBox/OperBoxFlagRole{n}.png，30×30
  */
 class OperRoleIconLoader(
-    fileSystem: MaaFileSystem
-) : TemplateImageLoader(fileSystem, "template/OperBox", cacheSize = 16) {
+    pathConfig: MaaPathConfig
+) : TemplateImageLoader(pathConfig, "template/OperBox", cacheSize = 16) {
 
     companion object {
         /** 顺序与 core OperBoxImageAnalyzer 的职业旗标一致 */

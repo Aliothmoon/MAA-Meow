@@ -25,6 +25,7 @@ import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.models.AppSettings
 import com.aliothmoon.maameow.domain.models.AutoDownloadPolicy
 import com.aliothmoon.maameow.domain.models.AppSettingsSchema
+import com.aliothmoon.maameow.domain.models.CoreDataLocation
 import com.aliothmoon.maameow.domain.models.OverlayControlMode
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunDurationLimit
@@ -263,6 +264,15 @@ class AppSettingsManager internal constructor(
     suspend fun setStartupBackend(backend: RemoteBackend) {
         with(AppSettingsSchema) {
             context.dataStore.edit { it[startupBackend] = backend.name }
+        }
+    }
+
+    // MaaCore 数据目录
+    val coreDataLocation: StateFlow<CoreDataLocation> = setting { CoreDataLocation.parse(it.coreDataLocation) }
+
+    suspend fun setCoreDataLocation(location: CoreDataLocation) {
+        with(AppSettingsSchema) {
+            context.dataStore.edit { it[coreDataLocation] = location.name }
         }
     }
 

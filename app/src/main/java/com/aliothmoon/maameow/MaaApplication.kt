@@ -1,20 +1,13 @@
 package com.aliothmoon.maameow
 
 import android.app.Application
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.Configuration
-import android.os.Build
-import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.datasource.AppDownloader
-import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
@@ -22,7 +15,6 @@ import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
 import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.data.resource.GameMetadataLoader
 import com.aliothmoon.maameow.data.resource.HotUpdateSync
-import com.aliothmoon.maameow.data.storage.LegacyStorageCleanup
 import com.aliothmoon.maameow.domain.service.GameMuteCoordinator
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
@@ -31,7 +23,6 @@ import com.aliothmoon.maameow.koin.appModule
 import com.aliothmoon.maameow.koin.floatingWindowModule
 import com.aliothmoon.maameow.koin.useCaseModule
 import com.aliothmoon.maameow.koin.viewModelModule
-import com.aliothmoon.maameow.manager.LogcatRetention
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.overlay.OverlayController
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
@@ -42,11 +33,8 @@ import com.aliothmoon.maameow.telemetry.TelemetryController
 import com.aliothmoon.maameow.utils.CrashHandler
 import com.aliothmoon.maameow.utils.NightModeBootstrap
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
-import com.aliothmoon.maameow.data.log.ApplicationLogWriter
-import com.aliothmoon.maameow.data.log.ProcessExitRecorder
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
-import com.aliothmoon.maameow.utils.log.NativeLogLib
+import com.aliothmoon.maameow.data.log.ProcessExitRecorder
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
@@ -63,7 +51,6 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
-import timber.log.Timber
 
 class MaaApplication : Application() {
 
@@ -99,7 +86,6 @@ class MaaApplication : Application() {
         Packages.bindOverrides(appSettingsManager.gamePackages)
         // 不等设置读盘，冷启动 receiver / FGS 的日志与崩溃才接得住
         treeHolder.setup()
-        registerTimezoneWatcher()
         crashHandler.init(this)
         NightModeBootstrap.applyCached(this)
 
@@ -123,9 +109,12 @@ class MaaApplication : Application() {
     }
 
     private fun postCreateApplication() {
-        observeDebugModeLogging()
         telemetry.setup()
         applicationScope.launch { get<ProcessExitRecorder>().recordSelf() }
+        // 0.29.0-beta.1 的 pak 与热更内部目录，回滚后不再使用
+        applicationScope.launch(Dispatchers.IO) {
+            File(filesDir, "maa").takeIf { it.exists() }?.deleteRecursively()
+        }
         RemoteServiceManager.initialize(this, appSettingsManager, pathConfig)
         overlayController.setup()
         unifiedStateDispatcher.start()
@@ -139,46 +128,10 @@ class MaaApplication : Application() {
         cleanCachedUpdateApks()
         get<ShizukuDownMonitor>().start(applicationScope)
         applicationScope.launch {
-            get<LegacyStorageCleanup>().cleanupExternalResourcesIfNeeded()
-            get<ResourcePackRepacker>().deleteStaleStaging(pathConfig.overlayPackFile)
-            // 关掉调试模式后不再抓 logcat，旧文件只能在这里收
-            runCatching { LogcatRetention.prune(File(pathConfig.debugDir, "logcat")) }
-                .onFailure { Timber.w(it, "prune logcat captures failed") }
             crashHandler.cleanOldCrashLogs()
             get<MaaSessionLogger>().cleanupOldLogs()
         }
         doSyncScheduleAlarms()
-    }
-
-    private fun registerTimezoneWatcher() {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context?, intent: Intent?) {
-                val offset = NativeLogLib.currentTzOffsetSeconds()
-                NativeLogLib.setTzOffsetSeconds(offset)
-                runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogTzOffsetSeconds(offset) }
-                runCatching { get<MaaCoreProcessManager>().getOrNull()?.setLogTzOffsetSeconds(offset) }
-            }
-        }
-        val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(receiver, filter)
-        }
-    }
-
-    private fun observeDebugModeLogging() {
-        val writer = get<ApplicationLogWriter>()
-        val coreProcessManager = get<MaaCoreProcessManager>()
-        applicationScope.launch {
-            appSettingsManager.debugMode.collect { enabled ->
-                val minPrio = if (enabled) Log.VERBOSE else Log.WARN
-                writer.setDebugMode(enabled)
-                runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogMinPriority(minPrio) }
-                runCatching { coreProcessManager.getOrNull()?.setLogMinPriority(minPrio) }
-            }
-        }
     }
 
     private fun cleanCachedUpdateApks() {

@@ -32,6 +32,5 @@ rootProject.name = "MaaMeow"
 include(":app")
 include(":hidden-api")
 include(":annotation-api")
-include(":pack-format")
 include(":ksp-processor")
  

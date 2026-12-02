@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.resource
 
+import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.domain.models.GameMetadataKey
@@ -22,11 +23,12 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
+import java.io.File
 
 /**
  * see DataHelper
  */
-class ResourceDataManager(private val fileSystem: MaaFileSystem) {
+class ResourceDataManager(val pathConfig: MaaPathConfig) {
 
     private val json = JsonUtils.common
 
@@ -319,12 +321,12 @@ class ResourceDataManager(private val fileSystem: MaaFileSystem) {
     // ---- 数据加载 ----
 
     private fun doLoadCharacters(): Map<String, CharacterInfo> = try {
-        val content = fileSystem.readUtf8(BATTLE_DATA_FILE)
-        if (content == null) {
-            Timber.w("$BATTLE_DATA_FILE 不存在")
+        val file = File(pathConfig.resourceDir, BATTLE_DATA_FILE)
+        if (!file.exists()) {
+            Timber.w("$BATTLE_DATA_FILE 不存在: ${file.absolutePath}")
             emptyMap()
         } else {
-            doParseBattleDataJson(content)
+            doParseBattleDataJson(file.readText())
         }
     } catch (e: Exception) {
         Timber.e(e, "加载 battle_data.json 失败")
@@ -336,17 +338,17 @@ class ResourceDataManager(private val fileSystem: MaaFileSystem) {
         nameIndex: Map<String, CharacterInfo>,
     ): Map<String, List<String>> {
         return try {
-            val themes = fileSystem.list(ROGUELIKE_DIR).filter { it.isDir }
-            if (themes.isEmpty()) {
+            val dir = File(pathConfig.resourceDir, ROGUELIKE_DIR)
+            if (!dir.isDirectory) {
                 emptyMap()
             } else {
                 val language = CLIENT_LANGUAGE_MAPPER[clientType] ?: "zh-cn"
                 val result = mutableMapOf<String, List<String>>()
-                themes.forEach { theme ->
-                    val content = fileSystem.readUtf8("$ROGUELIKE_DIR/${theme.name}/$RECRUITMENT_FILE")
-                    if (content != null) {
+                dir.listFiles()?.filter { it.isDirectory }?.forEach { theme ->
+                    val file = File(theme, RECRUITMENT_FILE)
+                    if (file.exists()) {
                         try {
-                            val rawNames = doParseRecruitmentJson(content)
+                            val rawNames = doParseRecruitmentJson(file.readText())
                             // 过滤: 干员在当前客户端可用 + 获取本地化名称
                             result[theme.name] = rawNames.mapNotNull { name ->
                                 val info = lookup(nameIndex, name) ?: return@mapNotNull name
@@ -391,14 +393,22 @@ class ResourceDataManager(private val fileSystem: MaaFileSystem) {
                 else -> "" // zh-cn: 根目录
             }
 
-            val clientRel = if (clientSubPath.isEmpty()) RECRUITMENT_FILE else "$clientSubPath/$RECRUITMENT_FILE"
-            val clientTags = doParseRecruitTags(clientRel)
+            val clientFile = if (clientSubPath.isEmpty()) {
+                File(pathConfig.resourceDir, RECRUITMENT_FILE)
+            } else {
+                File(pathConfig.resourceDir, "$clientSubPath/$RECRUITMENT_FILE")
+            }
+            val clientTags = doParseRecruitTags(clientFile)
 
             val displayTags = if (displaySubPath == clientSubPath) {
                 clientTags
             } else {
-                val displayRel = if (displaySubPath.isEmpty()) RECRUITMENT_FILE else "$displaySubPath/$RECRUITMENT_FILE"
-                doParseRecruitTags(displayRel)
+                val displayFile = if (displaySubPath.isEmpty()) {
+                    File(pathConfig.resourceDir, RECRUITMENT_FILE)
+                } else {
+                    File(pathConfig.resourceDir, "$displaySubPath/$RECRUITMENT_FILE")
+                }
+                doParseRecruitTags(displayFile)
             }
 
             // key=标签中文名, value=(显示名, 客户端名)
@@ -415,11 +425,12 @@ class ResourceDataManager(private val fileSystem: MaaFileSystem) {
 
     private fun doLoadMapData(): List<MapInfo> {
         return try {
-            val content = fileSystem.readUtf8(MAP_DATA_FILE)
-            if (content == null) {
-                Timber.w("地图数据文件不存在: $MAP_DATA_FILE")
+            val file = File(pathConfig.resourceDir, MAP_DATA_FILE)
+            if (!file.exists()) {
+                Timber.w("地图数据文件不存在: ${file.absolutePath}")
                 emptyList()
             } else {
+                val content = file.readText()
                 val mapObj = json.parseToJsonElement(content).jsonObject
                 mapObj.values.mapNotNull { element ->
                     try {
@@ -487,9 +498,10 @@ class ResourceDataManager(private val fileSystem: MaaFileSystem) {
     private fun doLoadStrongholdPriority(
         characters: Map<String, CharacterInfo>, displayLanguage: String
     ): StrongholdPriority {
-        val content = fileSystem.readUtf8(STRONGHOLD_PURCHASE_FILE) ?: return StrongholdPriority.EMPTY
+        val file = File(pathConfig.resourceDir, STRONGHOLD_PURCHASE_FILE)
+        if (!file.exists()) return StrongholdPriority.EMPTY
         return try {
-            val priority = json.parseToJsonElement(content).jsonObject["priority"]?.jsonArray
+            val priority = json.parseToJsonElement(file.readText()).jsonObject["priority"]?.jsonArray
                 ?: return StrongholdPriority.EMPTY
             val squad = mutableListOf<String>()
             val shop = mutableListOf<String>()
@@ -551,16 +563,17 @@ class ResourceDataManager(private val fileSystem: MaaFileSystem) {
         return characters.toList()
     }
 
-    private fun doParseRecruitTags(relPath: String): Map<String, String> {
-        val content = fileSystem.readUtf8(relPath) ?: return emptyMap()
+    private fun doParseRecruitTags(file: File): Map<String, String> {
+        if (!file.exists()) return emptyMap()
         try {
+            val content = file.readText()
             val obj = json.parseToJsonElement(content).jsonObject
             val tags = obj["tags"]?.jsonObject ?: return emptyMap()
             return tags.entries.associate { (key, value) ->
                 key to (value.jsonPrimitive.contentOrNull ?: key)
             }
         } catch (e: Exception) {
-            Timber.w(e, "解析公招标签失败: %s", relPath)
+            Timber.w(e, "解析公招标签失败: ${file.absolutePath}")
             return emptyMap()
         }
     }

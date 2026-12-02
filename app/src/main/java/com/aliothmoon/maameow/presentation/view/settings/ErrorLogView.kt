@@ -273,7 +273,7 @@ private fun getErrorLogLineColor(line: String): Color {
     return when {
         line.contains("[ERROR]") -> Color(0xFFF44336)
         line.contains("[WARN]") -> Color(0xFFFF9800)
-        line.contains("[FATAL]") || line.contains("[ASSERT]") -> Color(0xFFB71C1C)
+        line.contains("[ASSERT]") -> Color(0xFFB71C1C)
         else -> Color.Unspecified
     }
 }

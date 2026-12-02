@@ -14,9 +14,7 @@ class RootServiceBootstrapProvider : ContentProvider() {
     override fun onCreate(): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
-        if (method != RootServiceBootstrapRegistry.METHOD_ATTACH_REMOTE_SERVICE &&
-            method != RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP
-        ) {
+        if (method != RootServiceBootstrapRegistry.METHOD_ATTACH_REMOTE_SERVICE || extras == null) {
             return super.call(method, arg, extras)
         }
         val callingUid = Binder.getCallingUid()
@@ -25,15 +23,6 @@ class RootServiceBootstrapProvider : ContentProvider() {
             Timber.w("Rejecting root bootstrap caller uid=%s", callingUid)
             return null
         }
-
-        if (method == RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP) {
-            if (!arg.isNullOrEmpty()) {
-                RootServiceBootstrapRegistry.closeHandshakeFds(arg)
-            }
-            return Bundle.EMPTY
-        }
-
-        if (extras == null) return null
 
         val token = extras.getString(RootServiceBootstrapRegistry.KEY_TOKEN)
             ?: return null
@@ -45,25 +34,9 @@ class RootServiceBootstrapProvider : ContentProvider() {
             return null
         }
 
-        val lifeline = RootServiceBootstrapRegistry.lifelineReadEnd()
-        val logHandshake = RootServiceBootstrapRegistry.openRemoteLogHandshake()
-        val tracked = ArrayList<java.io.Closeable>(1 + (logHandshake?.fds?.size ?: 0))
-        tracked.add(lifeline)
-        if (logHandshake != null) {
-            tracked.addAll(logHandshake.fds)
-        }
-        // Bundle 不向嵌套 PFD 传 WRITE_RETURN_VALUE，由对端 ack 后主动关
-        RootServiceBootstrapRegistry.trackHandshakeFds(token, binder, tracked)
-
         return Bundle().apply {
             putBinder(RootServiceBootstrapRegistry.KEY_APP_BINDER, appBinder)
-            putParcelable(RootServiceBootstrapRegistry.KEY_LIFELINE, lifeline)
-            if (logHandshake != null) {
-                putParcelableArrayList(RootServiceBootstrapRegistry.KEY_LOG_FDS, logHandshake.fds)
-                putLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, logHandshake.maxSegmentBytes)
-                putInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, logHandshake.minPriority)
-                putInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, logHandshake.tzOffsetSec)
-            }
+            putParcelable(RootServiceBootstrapRegistry.KEY_LIFELINE, RootServiceBootstrapRegistry.lifelineReadEnd())
         }
     }
 

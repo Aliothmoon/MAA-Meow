@@ -15,8 +15,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.nio.ByteBuffer
-import com.aliothmoon.maameow.constant.MaaFiles
-import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import java.nio.ByteOrder
 import java.security.MessageDigest
 
@@ -38,7 +36,7 @@ internal class IncidentReporter(
     private val attachmentSampleRate: Double,
     /** 发事件前在后台补刷状态（如未走开跑流程的运行环境 tag），超时或异常不挡事件 */
     private val beforeSend: suspend (Incident) -> Unit = {},
-    private val send: suspend (Incident, Evidence) -> Unit,
+    private val send: (Incident, Evidence) -> Unit,
 ) {
 
     private var workers: Job = SupervisorJob()
@@ -49,22 +47,17 @@ internal class IncidentReporter(
     @Volatile
     private var sessionLog: EvidenceFile? = null
 
-    @Volatile
-    private var remoteLog: EvidenceFile? = null
-
     /** 这一轮里已经配过截图的失败；同一个失败反复出现时画面几乎一样，再带是白占附件额度 */
     private val imagedFailures = HashSet<List<String>>()
 
     fun onRunStarted() {
         taskStart = null
         sessionLog = null
-        remoteLog = null
         imagedFailures.clear()
         runStart = scope.async(workers + io) {
             val evidenceStore = store()
             val session = latestSessionLog(evidenceStore).also { sessionLog = it }
-            val remote = latestRemoteLog(evidenceStore).also { remoteLog = it }
-            TaskEvidence.captureStart(evidenceStore, runFiles(session, remote))
+            TaskEvidence.captureStart(evidenceStore, runFiles(session))
         }
     }
 
@@ -72,8 +65,7 @@ internal class IncidentReporter(
         taskStart = scope.async(workers + io) {
             val evidenceStore = store()
             val session = sessionLog ?: latestSessionLog(evidenceStore)
-            val remote = remoteLog ?: latestRemoteLog(evidenceStore)
-            TaskEvidence.captureStart(evidenceStore, taskFiles(session, remote))
+            TaskEvidence.captureStart(evidenceStore, taskFiles(session))
         }
     }
 
@@ -88,12 +80,9 @@ internal class IncidentReporter(
             } else {
                 CompletableDeferred(wholeFile(incident.logFile))
             }
-            // 本地日志里没有 Shizuku 的死因
-            is ShizukuDown -> null
-            // 预加载不复用旧轮次的 runStart
-            is StartFailure -> (if (incident.runId != null) runStart else null)
-                ?: scope.async(workers + io) { preloadLogTails(store()) }
-            // 进程死亡与调用卡死看整轮的
+            // 本地日志里没有 Shizuku 的死因；资源初始化失败自带内存诊断正文（外置 debug/ 可能已不可写）
+            is ShizukuDown, is ResourceInitFailure -> null
+            // 启动失败与进程死亡看整轮的
             else -> runStart
         }
         // null = 去取截图
@@ -107,7 +96,11 @@ internal class IncidentReporter(
         }
         scope.launch(workers + io) {
             val evidence = try {
-                collect(start, noImages)
+                if (incident is ResourceInitFailure) {
+                    collectInlineResourceInitLog(incident.diagnosticLog)
+                } else {
+                    collect(start, noImages)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -147,7 +140,6 @@ internal class IncidentReporter(
         runStart = null
         taskStart = null
         sessionLog = null
-        remoteLog = null
         imagedFailures.clear()
     }
 
@@ -156,11 +148,47 @@ internal class IncidentReporter(
         // 遥测先于各处理器收到回调，等它们把那条出错日志落盘
         delay(LOG_SETTLE_MS)
         val evidenceStore = store()
-        val resolved = withLatestRemoteLog(evidenceStore, snapshot)
-        val logs = TaskEvidence.collectLogs(evidenceStore, resolved)
+        val logs = TaskEvidence.collectLogs(evidenceStore, snapshot)
             .redacted(SecretRedaction.redactable(secrets()))
         val attachment = noImages ?: TaskEvidence.collectImages(evidenceStore, snapshot, encodeImage)
         return Evidence(logs, attachment)
+    }
+
+    private suspend fun collectInlineResourceInitLog(diagnosticLog: String?): Evidence {
+        val text = diagnosticLog?.takeIf { it.isNotBlank() }
+            ?: return Evidence(null, AttachmentOutcome.NotSelected)
+        val rawBytes = text.encodeToByteArray().size.toLong()
+        val trimmed = if (rawBytes > MAX_INLINE_DIAG_BYTES) {
+            truncateUtf8(text, MAX_INLINE_DIAG_BYTES)
+        } else {
+            text
+        }
+        val redacted = SecretRedaction.redact(trimmed, SecretRedaction.redactable(secrets()))
+        val logs = DiagnosticLogs(
+            entries = listOf(DiagnosticLog(RESOURCE_INIT_LOG_SOURCE, kind = "resource_init", redacted, rawBytes)),
+            selectedRawBytes = redacted.encodeToByteArray().size.toLong(),
+            truncated = rawBytes > MAX_INLINE_DIAG_BYTES,
+            warnings = emptyList(),
+        )
+        return Evidence(logs, AttachmentOutcome.NotSelected)
+    }
+
+    private fun truncateUtf8(text: String, maxBytes: Int): String {
+        var bytes = 0
+        var index = 0
+        while (index < text.length) {
+            val cp = text.codePointAt(index)
+            val cpBytes = when {
+                cp < 0x80 -> 1
+                cp < 0x800 -> 2
+                cp < 0x10000 -> 3
+                else -> 4
+            }
+            if (bytes + cpBytes > maxBytes) break
+            bytes += cpBytes
+            index += Character.charCount(cp)
+        }
+        return text.substring(0, index)
     }
 
     private fun DiagnosticLogs.redacted(secrets: List<String>) = DiagnosticLogs(
@@ -173,7 +201,7 @@ internal class IncidentReporter(
     )
 
     private fun latestSessionLog(store: EvidenceStore): EvidenceFile? =
-        store.list(SESSION_LOG_DIR).orEmpty()
+        store.list(SESSION_LOG_DIR, core = false).orEmpty()
             .filter { it.startsWith(SESSION_LOG_PREFIX) }
             // 文件名里是 yyyyMMdd_HHmmss，字典序即时间序
             .maxOrNull()
@@ -182,11 +210,6 @@ internal class IncidentReporter(
     internal companion object {
         private const val SESSION_LOG_DIR = "gui"
         private const val SESSION_LOG_PREFIX = "meow_log_"
-        private const val REMOTE_LOG_DIR = "logcat/remote"
-        private val REMOTE_SLOT_REGEX = Regex("""^remote\.\d+\.log$""")
-
-        /** 进程 logcat 限额，防挤占 asst.log */
-        private const val PROCESS_LOG_MAX_BYTES = 128L * 1024
 
         /** 会话日志按批落盘，周期不到 100ms */
         private const val LOG_SETTLE_MS = 500L
@@ -200,30 +223,8 @@ internal class IncidentReporter(
 
         val CORE_LOG = EvidenceFile("asst.log", kind = "maacore", core = true)
         val APP_LOG = EvidenceFile("error_logs/error.log", kind = "app", core = false)
-        val CORE_PROCESS_LOG = EvidenceFile(
-            "logcat/core/core.log",
-            kind = "core_logcat",
-            core = false,
-            maxBytes = PROCESS_LOG_MAX_BYTES,
-        )
-        private val CRASH_LOG = EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, kind = "maacore", core = true)
 
-        fun latestRemoteLog(store: EvidenceStore): EvidenceFile? =
-            store.list(REMOTE_LOG_DIR).orEmpty()
-                .filter { REMOTE_SLOT_REGEX.matches(it) }
-                .map {
-                    EvidenceFile(
-                        "$REMOTE_LOG_DIR/$it",
-                        kind = "remote_logcat",
-                        core = false,
-                        maxBytes = PROCESS_LOG_MAX_BYTES,
-                    )
-                }
-                .filter { (store.length(it) ?: 0L) > 0L }
-                .maxWithOrNull(compareBy<EvidenceFile> { store.lastModified(it) ?: 0L }.thenBy { it.path })
-
-        fun taskFiles(session: EvidenceFile?, remoteLog: EvidenceFile? = null): List<EvidenceFile> =
-            listOfNotNull(CORE_LOG, session, APP_LOG, CORE_PROCESS_LOG, remoteLog)
+        fun taskFiles(session: EvidenceFile?): List<EvidenceFile> = listOfNotNull(CORE_LOG, session, APP_LOG)
 
         /** 基线长度记 0，取证时整份算新写的 */
         fun wholeFile(path: String) = EvidenceStart(
@@ -235,61 +236,34 @@ internal class IncidentReporter(
         /** 不分轮次，只取最近一段 */
         val BOOT_LOGS = listOf(
             EvidenceFile("service_bind_debug.log", kind = "boot", core = false),
-        ) + RemoteRuntimePaths.RUNTIME_LOG_NAMES.map {
-            EvidenceFile(it, kind = "boot", core = true)
-        }
+            EvidenceFile("shizuku_launch_debug.log", kind = "boot", core = true),
+            EvidenceFile("root_launch_debug.log", kind = "boot", core = true),
+        )
         const val BOOT_LOG_TAIL_BYTES = 8L * 1024
-        const val PRELOAD_LOG_TAIL_BYTES = 16L * 1024
-
-        private fun tailLengths(
-            store: EvidenceStore,
-            files: List<EvidenceFile>,
-            tailBytes: Long,
-        ): Map<String, Long> = files.mapNotNull { file ->
-            store.length(file)?.let { file.path to (it - tailBytes).coerceAtLeast(0) }
-        }.toMap()
-
-        /** 补收中途起写或轮转后的最新提权日志槽 */
-        private fun withLatestRemoteLog(store: EvidenceStore, snapshot: EvidenceStart): EvidenceStart {
-            val coreIdx = snapshot.files.indexOf(CORE_PROCESS_LOG)
-            if (coreIdx < 0) return snapshot
-            val latest = latestRemoteLog(store) ?: return snapshot
-            if (snapshot.files.any { it.path == latest.path }) return snapshot
-            val files = snapshot.files.toMutableList().apply { add(coreIdx + 1, latest) }
-            return EvidenceStart(files, snapshot.lengths, snapshot.images, snapshot.applyPrelude)
-        }
+        const val RESOURCE_INIT_LOG_SOURCE = "resource_init_diag.txt"
+        const val MAX_INLINE_DIAG_BYTES = 128 * 1024
 
         /** 基线往回退一段，取证时这一段就算新写的 */
         fun withBootLogTails(store: EvidenceStore, triggerLog: String): EvidenceStart {
             val trigger = wholeFile(triggerLog)
-            val extra = BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG, latestRemoteLog(store))
+            val tails = BOOT_LOGS.mapNotNull { file ->
+                store.length(file)?.let { file.path to (it - BOOT_LOG_TAIL_BYTES).coerceAtLeast(0) }
+            }
             return EvidenceStart(
-                files = trigger.files + extra,
-                lengths = trigger.lengths + tailLengths(store, extra, BOOT_LOG_TAIL_BYTES),
+                files = trigger.files + BOOT_LOGS,
+                lengths = trigger.lengths + tails,
                 images = null,
-                applyPrelude = false,
             )
         }
 
-        fun preloadLogTails(store: EvidenceStore): EvidenceStart {
-            val files = listOf(CRASH_LOG) + BOOT_LOGS + listOfNotNull(
-                CORE_PROCESS_LOG,
-                latestRemoteLog(store),
-                CORE_LOG,
-                APP_LOG,
-            )
-            return EvidenceStart(
-                files = files,
-                lengths = tailLengths(store, files, PRELOAD_LOG_TAIL_BYTES),
-                images = null,
-                applyPrelude = false,
-            )
-        }
-
-        /** Core 的崩溃现场、启动诊断与双子进程日志排在前面，免得被大日志挤掉 */
-        fun runFiles(session: EvidenceFile?, remoteLog: EvidenceFile? = null): List<EvidenceFile> =
-            listOf(CRASH_LOG) + BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG, remoteLog) +
-                listOfNotNull(CORE_LOG, session, APP_LOG)
+        /** Core 的崩溃现场与启动诊断日志体积小却最要紧，排在前面免得被大日志挤掉 */
+        fun runFiles(session: EvidenceFile?): List<EvidenceFile> = listOf(
+            EvidenceFile("crash.log", kind = "maacore", core = true),
+            EvidenceFile("service_bind_debug.log", kind = "boot", core = false),
+            EvidenceFile("service_boot_debug.log", kind = "boot", core = true),
+            EvidenceFile("shizuku_launch_debug.log", kind = "boot", core = true),
+            EvidenceFile("root_launch_debug.log", kind = "boot", core = true),
+        ) + taskFiles(session)
     }
 }
 

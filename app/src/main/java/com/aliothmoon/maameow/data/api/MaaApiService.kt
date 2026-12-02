@@ -3,15 +3,12 @@ package com.aliothmoon.maameow.data.api
 import android.content.Context
 import com.aliothmoon.maameow.constant.MaaApi.API_URLS
 import com.aliothmoon.maameow.data.config.MaaPathConfig
-import com.aliothmoon.maameow.data.resource.TasksJsonLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 class MaaApiService(
     private val context: Context,
@@ -24,38 +21,19 @@ class MaaApiService(
     }
 
     private val diskCacheDir: File by lazy {
-        pathConfig.syncRootDir.also { it.mkdirs() }
+        File(pathConfig.cacheDir).also { it.mkdirs() }
     }
 
     private val internalCache by lazy {
         DiskCache(diskCacheDir)
     }
 
-    /** tasks.json 有几 MB 且 App 不读内容，不常驻内存；直接按 MaaCore 期望的 tasks/tasks.json 布局落盘 */
+    /** tasks.json 有几 MB 且 App 不读内容，不常驻内存 */
     internal class DiskCache(
         val root: File
     ) {
-        companion object {
-            internal fun storageRelPath(key: String): String {
-                val rel = key.removePrefix("resource/")
-                if (rel == key) return key
-                return TasksJsonLayout.nestedPath(rel)?.let { "resource/$it" } ?: key
-            }
-        }
-
         private fun calc(key: String): File {
-            val mapped = storageRelPath(key)
-            val target = File(root, mapped)
-            if (mapped != key && !target.isFile) {
-                val legacy = File(root, key)
-                if (legacy.isFile) {
-                    runCatching {
-                        target.parentFile?.mkdirs()
-                        Files.move(legacy.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                    }
-                }
-            }
-            return target
+            return File(root, key)
         }
 
         fun exists(key: String): Boolean = calc(key).isFile
@@ -75,7 +53,7 @@ class MaaApiService(
                 file.parentFile?.mkdirs()
                 val tmp = File(file.path + ".tmp")
                 tmp.writeText(value)
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                check(tmp.renameTo(file)) { "rename failed: $tmp" }
                 Timber.d("$TAG: cache saved: ${file.name}")
                 true
             } catch (e: Exception) {

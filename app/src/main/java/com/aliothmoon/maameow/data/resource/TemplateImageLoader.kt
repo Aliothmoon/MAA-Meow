@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.aliothmoon.maameow.data.config.MaaPathConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,15 +12,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 按 id 取 template 子目录下的图：内存 LRU + 缺失记忆，解码在 IO 线程
  *
- * 从 [MaaFileSystem] 按 maa_overlay.pak > maa_base.pak 优先级读取原始字节
+ * {subDir}/{id}.png，热更目录优先：新干员、新材料的图先随热更到
  */
 abstract class TemplateImageLoader(
-    private val fileSystem: MaaFileSystem,
+    private val pathConfig: MaaPathConfig,
     private val subDir: String,
     cacheSize: Int,
 ) {
@@ -50,11 +52,14 @@ abstract class TemplateImageLoader(
             cache.get(id)?.let { return@withContext it }
             if (id in missing) return@withContext null
 
-            val bytes = listOfNotNull(id, fallbackOf(id)).asSequence()
-                .mapNotNull { name -> fileSystem.readBytes("$subDir/$name.png") }
-                .firstOrNull()
+            val file = listOfNotNull(id, fallbackOf(id)).asSequence()
+                .flatMap { name ->
+                    sequenceOf(pathConfig.cacheResourceDir, pathConfig.resourceDir)
+                        .map { File(it, "$subDir/$name.png") }
+                }
+                .firstOrNull { it.isFile }
             val bitmap = try {
-                bytes?.let(::decode)
+                file?.let(::decode)
             } catch (e: Exception) {
                 Timber.w(e, "加载图片失败: $subDir/$id")
                 null
@@ -70,8 +75,8 @@ abstract class TemplateImageLoader(
 
     protected open fun fallbackOf(id: String): String? = null
 
-    protected open fun decode(bytes: ByteArray): ImageBitmap? {
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    protected open fun decode(file: File): ImageBitmap? {
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
         // 提前上传纹理
         bitmap.prepareToDraw()
         return bitmap.asImageBitmap()

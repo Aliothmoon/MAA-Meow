@@ -40,12 +40,6 @@ object ShizukuSpawner : ProcessSpawner {
             .onFailure { Timber.w(it, "force kill %s failed", pids) }
     }
 
-    override fun readFileTail(path: String, maxBytes: Int): String? =
-        runCatching { run(readFileTailCommand(path, maxBytes)).joinToString("\n") }
-            .onFailure { Timber.w(it, "read tail %s failed", path) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-
     /** 同步跑完再返回，避免与下一次拉起交错 */
     private fun run(command: String): List<String> {
         val process = requireServer().newProcess(arrayOf("sh", "-c", command), null, null)

@@ -225,24 +225,4 @@ class LogExportCollectorTest {
         val missing = File(tempFolder.root, "no_such_debug")
         assertTrue(LogExportCollector.collect(missing).isEmpty())
     }
-
-    @Test
-    fun partitionLogsForExport_keepsActiveAndNewestRemoteInPriority_sortsOlderNewestFirst() {
-        val now = System.currentTimeMillis()
-        val asst = fileAt("asst.log", 50, now)
-        val errActive = fileAt("error_logs/error.log", 50, now)
-        val errOld1 = fileAt("error_logs/error.1.log", 50, now - 1_000)
-        val errOld2 = fileAt("error_logs/error.2.log", 50, now - 5_000)
-        val coreActive = fileAt("logcat/core/core.log", 50, now)
-        val coreOld1 = fileAt("logcat/core/core.1.log", 50, now - 2_000)
-        val remoteNew = fileAt("logcat/remote/remote.3.log", 50, now)
-        val remoteOld = fileAt("logcat/remote/remote.2.log", 50, now - 3_000)
-        val legacy = fileAt("logcat/app/logcat_2026-01-01.log", 50, now - 4_000)
-
-        val all = listOf(asst, errActive, errOld1, errOld2, coreActive, coreOld1, remoteNew, remoteOld, legacy)
-        val (priority, older) = LogExportCollector.partitionLogsForExport(all, debugDir)
-
-        assertEquals(setOf(asst, errActive, coreActive, remoteNew), priority.toSet())
-        assertEquals(listOf(errOld1, coreOld1, remoteOld, legacy, errOld2), older)
-    }
 }

@@ -7,9 +7,9 @@ import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.domain.models.DualChipConversion
 import com.aliothmoon.maameow.domain.models.SkippedDepotPlans
 import com.aliothmoon.maameow.domain.models.StaleSkippedPlan
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.maa.callback.SubTaskHandler
 import com.aliothmoon.maameow.maa.task.TaskSlot
+import com.aliothmoon.maameow.manager.RemoteServiceManager
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -25,7 +25,6 @@ class FightDropsRefresher(
     private val itemHelper: ItemHelper,
     private val stageApCostHelper: StageApCostHelper,
     private val subTaskHandler: SubTaskHandler,
-    private val coreProcessManager: MaaCoreProcessManager,
 ) {
     private val targets = ConcurrentHashMap<TaskSlot, DropTarget>()
     private val registry = ConcurrentHashMap<Int, TaskSlot>()
@@ -193,7 +192,7 @@ class FightDropsRefresher(
         DualChipConversion.count(t.dropId, t.countDualChips) { depotRepository.countOf(it, profileId) }
 
     private fun setParams(taskId: Int, paramsJson: String): Boolean {
-        val maa = coreProcessManager.getOrNull()
+        val maa = RemoteServiceManager.getInstanceOrNull()?.maaCoreService
         val ok = if (maa == null) {
             Timber.w("SetTaskParams 时 MaaCore 服务不可用，taskId=%d", taskId)
             false

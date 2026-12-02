@@ -81,7 +81,7 @@ class MaaApiServiceTest {
         }
 
         pathConfig = mockk()
-        every { pathConfig.syncRootDir } returns cacheRoot
+        every { pathConfig.cacheDir } returns cacheRoot.absolutePath
     }
 
     /** 每次调用当作一个新进程：内存缓存清空，validator 与磁盘正文保留 */
@@ -195,28 +195,6 @@ class MaaApiServiceTest {
         responder = { url, _ -> ok(url, "V1", etag = "\"e2\"") }
         assertEquals(MaaApiService.FetchResult.NotModified, service.fetch(api))
         assertEquals("\"e2\"", storedETags[api])
-    }
-
-    @Test
-    fun tasksApi_writesDirectlyToTasksSubdir_andMigratesLegacyFlatFile() = runBlocking {
-        val service = newService()
-        responder = { url, _ -> ok(url, """{"HotTask":{}}""", etag = "\"t1\"") }
-
-        val cnChanged = service.fetch(MaaApi.TASKS_API) as MaaApiService.FetchResult.Changed
-        assertTrue(service.commit(MaaApi.TASKS_API, cnChanged))
-        assertTrue(File(cacheRoot, "resource/tasks/tasks.json").isFile)
-
-        val enApi = MaaApi.getGlobalTasksApi("YoStarEN")
-        val enChanged = service.fetch(enApi) as MaaApiService.FetchResult.Changed
-        assertTrue(service.commit(enApi, enChanged))
-        assertTrue(File(cacheRoot, "resource/global/YoStarEN/resource/tasks/tasks.json").isFile)
-
-        // 模拟旧版遗留扁平 resource/tasks.json，304 校验时原地迁移到 resource/tasks/tasks.json
-        File(cacheRoot, "resource/tasks/tasks.json").delete()
-        File(cacheRoot, "resource/tasks.json").writeText("""{"LegacyHotTask":{}}""")
-        responder = { url, _ -> notModified(url) }
-        assertEquals(MaaApiService.FetchResult.NotModified, service.fetch(MaaApi.TASKS_API))
-        assertEquals("""{"LegacyHotTask":{}}""", File(cacheRoot, "resource/tasks/tasks.json").readText())
     }
 
     private suspend fun MaaApiService.sync(): String? = when (val r = fetch(api)) {

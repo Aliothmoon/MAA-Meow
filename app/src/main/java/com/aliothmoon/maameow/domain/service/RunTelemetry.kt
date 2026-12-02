@@ -30,10 +30,8 @@ interface RunTelemetry {
     /** [code] 是失败环节的状态码；哪些算故障由实现筛 */
     fun onStartFailed(code: String, cause: Throwable? = null)
 
-    fun onPreloadFailed(code: String, cause: Throwable? = null)
-
     /** [state] 须是置 ERROR 之前的执行状态 */
-    fun onServiceDied(state: MaaExecutionState, info: ServiceDeathInfo)
+    fun onServiceDied(state: MaaExecutionState)
 
     /** 启动以外的提权侧调用卡死；启动时的走 [onStartFailed] */
     fun onRemoteCallStuck(call: String, threadDump: String?)
@@ -43,6 +41,9 @@ interface RunTelemetry {
 
     /** 发出 Shizuku 未运行提醒时调 */
     fun onShizukuDown(afterBoot: Boolean, enabledSchedules: Int)
+
+    /** 资源初始化（从内置资产解压）失败时调 */
+    fun onResourceInitFailed(report: ResourceInitFailureReport)
 
     /** 进程马上要退出：挂起到在途上报发完，再关 SDK 把队列发出去 */
     suspend fun onAppExit()
@@ -81,6 +82,35 @@ data class UnlockAttempt(
     val dismissCb: String? = null,
 )
 
+/** 一次资源初始化（从内置资产解压）失败的结构化摘要，供遥测归组与附带诊断日志 */
+data class ResourceInitFailureReport(
+    /** checkAndInit / reInitialize / direct */
+    val trigger: String,
+    /** manifest / mkdirs / assets.open / FileOutputStream / copy / close / unknown */
+    val phase: String,
+    /** JDK / Android 标准异常简单名，避免 R8 混淆自家异常类 */
+    val errorType: String,
+    /** ErrnoException 的 POSIX 错误名（如 ENOENT / EACCES / ENOSPC），无则为 null */
+    val errnoName: String?,
+    val cause: String,
+    val extractedCount: Int,
+    val totalCount: Int,
+    val attemptFailures: Int,
+    val durationMs: Long,
+    /** Environment.getExternalStorageState() */
+    val externalStorageState: String,
+    /** 失败后外置包目录是否仍存在 */
+    val externalDirPresent: Boolean,
+    /** 失败后内部 filesDir 写入探针结果 */
+    val internalWritable: Boolean?,
+    /** 失败后目标 asset 直读探针结果 */
+    val assetReadable: Boolean?,
+    /** 目标存储分区可用空间（MB） */
+    val availStorageMb: Long?,
+    /** 单次运行的完整诊断报告正文，脱敏后走 Sentry Logs */
+    val diagnosticLog: String?,
+)
+
 enum class RunKind(val value: String) {
     CHAIN("chain"),
 
@@ -92,17 +122,4 @@ enum class RunLaunchSource(val value: String) {
     MANUAL("manual"),
     SCHEDULE("schedule"),
     EXTERNAL("external"),
-}
-
-data class ServiceDeathInfo(
-    val cause: Cause,
-    val pid: Int? = null,
-    val diedAtMs: Long = System.currentTimeMillis(),
-) {
-    enum class Cause(val wireValue: String) {
-        REMOTE_DIED("died"),
-        REMOTE_ERROR("error"),
-        REMOTE_REPLACED("replaced"),
-        CORE_DIED("core_died"),
-    }
 }

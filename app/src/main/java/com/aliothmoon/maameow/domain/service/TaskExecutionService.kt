@@ -8,7 +8,6 @@ import android.content.Intent
 import android.os.IBinder
 import android.os.SystemClock
 import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.domain.notification.LiveCategory
 import com.aliothmoon.maameow.domain.notification.LiveNotifyIds
 import com.aliothmoon.maameow.domain.notification.LiveSession
@@ -27,7 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import timber.log.Timber
 
@@ -84,7 +82,6 @@ class TaskExecutionService : Service() {
     }
 
     private val compositionService: MaaCompositionService by inject()
-    private val coreProcessManager: MaaCoreProcessManager by inject()
     private val sessionLogger: MaaSessionLogger by inject()
     private val taskChainStatusTracker: TaskChainStatusTracker by inject()
     private val liveCoordinator: LiveSessionCoordinator by inject()
@@ -92,10 +89,8 @@ class TaskExecutionService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var progressJob: Job? = null
     private var renderJob: Job? = null
-    private var coreSyncJob: Job? = null
     private var boundToken: Long = 0L
     private var observeToken: Long = 0L
-    private var corePromotedToken: Long = 0L
 
     /** startForeground 被系统拒绝后本实例已 stopSelf，排队中的 start 不再重试 */
     private var foregroundDenied = false
@@ -115,13 +110,13 @@ class TaskExecutionService : Service() {
         // ForegroundServiceDidNotStartInTimeException。
         // postForegroundNotification 只负责构建+notify，耗时的断网闸门已在 STARTING 时拿过
         val initial = currentSnapshot()
-        val notification = postForegroundNotification(initial, firstFloat = true)
-        if (!startAsForeground(notification)) return
+        if (!startAsForeground(postForegroundNotification(initial, firstFloat = true))) return
         if (isTerminal(initial.state)) {
             handleTerminalState(boundToken, initial)
             return
         }
-        launchProgressAndCoreSync(boundToken, notification)
+        ensureObserveProgress()
+        ensureObserveRenderChanges()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -135,14 +130,14 @@ class TaskExecutionService : Service() {
         // 系统可能只走 onStartCommand；再保证一次 FGS 提升
         // onCreate 若因终态提前 return 未启动观察，随后竞态进入 STARTING 时须在此补上
         val snapshot = currentSnapshot()
-        val notification = postForegroundNotification(snapshot, firstFloat = false)
-        if (!startAsForeground(notification)) {
+        if (!startAsForeground(postForegroundNotification(snapshot, firstFloat = false))) {
             return START_NOT_STICKY
         }
         if (isTerminal(snapshot.state)) {
             handleTerminalState(boundToken, snapshot)
         } else {
-            launchProgressAndCoreSync(boundToken, notification)
+            ensureObserveProgress()
+            ensureObserveRenderChanges()
         }
         return START_NOT_STICKY
     }
@@ -150,7 +145,6 @@ class TaskExecutionService : Service() {
     override fun onDestroy() {
         // 系统侧终止与 StateFlow 收集存在竞态；此处兜底确保 Live Update 通知被清除。
         // observeProgress 的 collector 由 serviceScope.cancel() 结构化取消
-        coreSyncJob = null
         progressJob = null
         removeActiveNotification(boundToken)
         serviceScope.cancel()
@@ -331,41 +325,6 @@ class TaskExecutionService : Service() {
         )
     }
 
-    /** 先让 :maacore 挂上前台，再启动进度观察，保证后续进度刷新严格晚于 core 提升 */
-    private fun launchProgressAndCoreSync(token: Long, notification: Notification) {
-        if (corePromotedToken == token) {
-            if (coreSyncJob?.isActive == true) return
-            ensureObserveProgress()
-            ensureObserveRenderChanges()
-            return
-        }
-        coreSyncJob?.cancel()
-        corePromotedToken = token
-        coreSyncJob = serviceScope.launch {
-            var enterDone = false
-            try {
-                withContext(Dispatchers.IO) {
-                    if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
-                        coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
-                    }
-                }
-                enterDone = true
-            } finally {
-                if (!enterDone && liveCoordinator.isCurrent(token)) {
-                    clearProgressNotification()
-                }
-            }
-            if (!liveCoordinator.isCurrent(token)) return@launch
-            val snapshot = currentSnapshot()
-            if (isTerminal(snapshot.state)) {
-                handleTerminalState(token, snapshot)
-                return@launch
-            }
-            ensureObserveProgress()
-            ensureObserveRenderChanges()
-        }
-    }
-
     /** 样式或后端设置变化时重发当前进度，不等下一次任务事件 */
     private fun ensureObserveRenderChanges() {
         if (renderJob?.isActive == true) return
@@ -447,7 +406,6 @@ class TaskExecutionService : Service() {
     }
 
     private fun clearProgressNotification() {
-        coreProcessManager.exitForeground()
         stopForeground(STOP_FOREGROUND_REMOVE)
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         try {

@@ -40,10 +40,4 @@ object SuSpawner : ProcessSpawner {
         runCatching { Shell.cmd(forceKillCommand(pids)).exec() }
             .onFailure { Timber.w(it, "force kill %s failed", pids) }
     }
-
-    override fun readFileTail(path: String, maxBytes: Int): String? =
-        runCatching { Shell.cmd(readFileTailCommand(path, maxBytes)).exec().out.joinToString("\n") }
-            .onFailure { Timber.w(it, "read tail %s failed", path) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
 }

@@ -37,6 +37,8 @@ import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.service.AchievementReporter
 import com.aliothmoon.maameow.domain.service.ExternalNotificationService
+import com.aliothmoon.maameow.domain.service.ResourceInitService
+import com.aliothmoon.maameow.domain.state.ResourceInitState
 import com.aliothmoon.maameow.overlay.OverlayController
 import com.aliothmoon.maameow.presentation.LocalToaster
 import com.aliothmoon.maameow.presentation.components.AnnouncementDialog
@@ -96,6 +98,7 @@ fun AppNavigation(
     overlayController: OverlayController = koinInject(),
     announcementManager: AnnouncementManager = koinInject(),
     achievementReporter: AchievementReporter = koinInject(),
+    resourceInitService: ResourceInitService = koinInject(),
     mainTabNavigator: MainTabNavigator = koinInject(),
     telemetry: TelemetryController = koinInject(),
     appEventsViewModel: AppEventsViewModel = koinViewModel(),
@@ -128,8 +131,10 @@ fun AppNavigation(
     val needsOnboarding by appSettings.needsOnboarding.collectAsStateWithLifecycle()
     val onboardingState = remember { OnboardingState(pending = needsOnboarding) }
     LaunchedEffect(needsOnboarding) { onboardingState.pending = needsOnboarding }
-    LaunchedEffect(needsOnboarding) {
-        if (!needsOnboarding) return@LaunchedEffect
+    val resourceInitState by resourceInitService.state.collectAsStateWithLifecycle()
+    val resourceReady = resourceInitState is ResourceInitState.Ready
+    LaunchedEffect(resourceReady, needsOnboarding) {
+        if (!resourceReady || !needsOnboarding) return@LaunchedEffect
         appSettings.awaitLoaded()
         // 从没看完过才强制；上次没走完（被杀 / 崩溃 / 退出）再弹时放开跳过，免得卡死的设备进不来
         val forced = appSettings.onboardingNeverSeen.value

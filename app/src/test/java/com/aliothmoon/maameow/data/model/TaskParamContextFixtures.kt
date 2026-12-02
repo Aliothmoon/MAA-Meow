@@ -8,8 +8,6 @@ import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.data.resource.StageItem
 import com.aliothmoon.maameow.domain.models.ReportOptions
 import com.aliothmoon.maameow.domain.service.FightDropsRefresher
-import com.aliothmoon.maameow.data.resource.LocalDiskVfs
-import com.aliothmoon.maameow.domain.service.MaaVfs
 import io.mockk.every
 import io.mockk.mockk
 
@@ -35,7 +33,6 @@ fun testTaskParamContext(
     logSink: PreflightLogSink = CollectingPreflightLogSink(),
     report: ReportOptions = ReportOptions.DEFAULT,
     operBoxUseYituliuApi: Boolean = false,
-    vfs: MaaVfs = LocalDiskVfs,
     profileId: String? = null,
 ): TaskParamContext = TaskParamContext(
     clientType = clientType,
@@ -50,7 +47,6 @@ fun testTaskParamContext(
     logSink = logSink,
     report = report,
     operBoxUseYituliuApi = operBoxUseYituliuApi,
-    vfs = vfs,
     profileId = profileId,
 )
 

@@ -9,10 +9,10 @@ static jmethodID g_touch_up_method = nullptr;
 static jmethodID g_key_down_method = nullptr;
 static jmethodID g_key_up_method = nullptr;
 static jmethodID g_start_app_method = nullptr;
-static jmethodID g_ensure_latest_frame_method = nullptr;
 
-/* upcall 落到 BridgeClientDriver 再经 Binder 转给特权进程，Java 侧抛出的异常挂在 JNIEnv 上不清掉，
- * 下一次 JNI 调用就是未定义行为（表现为下一轮 upcall 开头的 NewStringUTF 里 SIGSEGV），每次 upcall 后必须清 */
+/* upcall 落到 DriverClass -> InputControlUtils/ActivityUtils，那边全是对隐藏 API 的反射，
+ * 各家 ROM 上抛异常是常态。异常挂在 JNIEnv 上不清掉，下一次 JNI 调用就是未定义行为
+ * （表现为下一轮 upcall 开头的 NewStringUTF 里 SIGSEGV），每次 upcall 后必须清 */
 static int FinishUpcall(JNIEnv *env, jboolean result, const char *context) {
     if (CheckJNIException(env, context)) {
         return -1;
@@ -29,7 +29,7 @@ static int UpcallTouch(JNIEnv *env, MethodType method, const TouchArgs &touch, i
     }
     jboolean result = env->CallStaticBooleanMethod(g_driver_clz, mid, touch.p.x, touch.p.y,
                                                    touch.contact, displayId);
-    return FinishUpcall(env, result, "BridgeClientDriver.touch");
+    return FinishUpcall(env, result, "DriverClass.touch");
 }
 
 static int UpcallKey(JNIEnv *env, MethodType method, int keyCode, int displayId) {
@@ -38,7 +38,7 @@ static int UpcallKey(JNIEnv *env, MethodType method, int keyCode, int displayId)
         return -1;
     }
     jboolean result = env->CallStaticBooleanMethod(g_driver_clz, mid, keyCode, displayId);
-    return FinishUpcall(env, result, "BridgeClientDriver.key");
+    return FinishUpcall(env, result, "DriverClass.key");
 }
 
 static int UpcallStartApp(JNIEnv *env, const char *packageName, int displayId, bool forceStop) {
@@ -50,7 +50,7 @@ static int UpcallStartApp(JNIEnv *env, const char *packageName, int displayId, b
     jboolean result = env->CallStaticBooleanMethod(g_driver_clz, g_start_app_method, jPackageName,
                                                    displayId, static_cast<jboolean>(forceStop));
     env->DeleteLocalRef(jPackageName);
-    return FinishUpcall(env, result, "BridgeClientDriver.startApp");
+    return FinishUpcall(env, result, "DriverClass.startApp");
 }
 
 bool InitInputBridge(JavaVM *vm, JNIEnv *env, const char *driverClassName) {
@@ -77,13 +77,10 @@ bool InitInputBridge(JavaVM *vm, JNIEnv *env, const char *driverClassName) {
     g_key_up_method = env->GetStaticMethodID(g_driver_clz, "keyUp", "(II)Z");
     g_start_app_method = env->GetStaticMethodID(g_driver_clz, "startApp",
                                                 "(Ljava/lang/String;IZ)Z");
-    g_ensure_latest_frame_method = env->GetStaticMethodID(g_driver_clz, "ensureLatestFrame",
-                                                          "()Z");
 
-    if (CheckJNIException(env, "GetStaticMethodID(BridgeClientDriver)") ||
+    if (CheckJNIException(env, "GetStaticMethodID(DriverClass)") ||
         !g_touch_down_method || !g_touch_move_method || !g_touch_up_method ||
-        !g_key_down_method || !g_key_up_method || !g_start_app_method ||
-        !g_ensure_latest_frame_method) {
+        !g_key_down_method || !g_key_up_method || !g_start_app_method) {
         ReleaseInputBridge(env);
         return false;
     }
@@ -98,7 +95,6 @@ void ReleaseInputBridge(JNIEnv *env) {
     g_key_down_method = nullptr;
     g_key_up_method = nullptr;
     g_start_app_method = nullptr;
-    g_ensure_latest_frame_method = nullptr;
 
     if (g_driver_clz && env) {
         env->DeleteGlobalRef(g_driver_clz);
@@ -107,21 +103,33 @@ void ReleaseInputBridge(JNIEnv *env) {
     g_jvm = nullptr;
 }
 
-static JNIEnv *GetJNIEnv() {
-    thread_local ThreadLocalJniEnv attacher;
-    return attacher.Get(g_jvm);
-}
+struct JniThreadAttacher {
+    JNIEnv *env = nullptr;
+    bool needs_detach = false;
 
-bool RequestLatestFrameConversion() {
-    auto *env = GetJNIEnv();
-    if (!env || !g_driver_clz || !g_ensure_latest_frame_method) {
-        return false;
+    JniThreadAttacher() {
+        if (!g_jvm) return;
+        if (g_jvm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) {
+            if (g_jvm->AttachCurrentThreadAsDaemon(&env, nullptr) == JNI_OK) {
+                needs_detach = true;
+                LOGI("JniThreadAttacher: attached thread %d", gettid());
+            } else {
+                LOGE("JniThreadAttacher: attach failed for thread %d", gettid());
+            }
+        }
     }
-    jboolean result = env->CallStaticBooleanMethod(g_driver_clz, g_ensure_latest_frame_method);
-    if (CheckJNIException(env, "BridgeClientDriver.ensureLatestFrame")) {
-        return false;
+
+    ~JniThreadAttacher() {
+        if (needs_detach && g_jvm) {
+            LOGI("JniThreadAttacher: detaching thread %d", gettid());
+            g_jvm->DetachCurrentThread();
+        }
     }
-    return result == JNI_TRUE;
+};
+
+static JNIEnv *GetJNIEnv() {
+    thread_local JniThreadAttacher attacher;
+    return attacher.env;
 }
 
 BRIDGE_API int DispatchInputMessage(MethodParam param) {

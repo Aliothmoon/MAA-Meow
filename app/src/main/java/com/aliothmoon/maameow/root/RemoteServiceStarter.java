@@ -10,8 +10,6 @@ import com.aliothmoon.maameow.third.Ln;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.Method;
-import java.util.ArrayList;
 
 /** Shizuku / Root 共用的提权服务入口 */
 public final class RemoteServiceStarter {
@@ -29,7 +27,6 @@ public final class RemoteServiceStarter {
     // app_process 进程没有系统建好的主 Looper，只能自己建
     @SuppressWarnings("deprecation")
     public static void main(String[] args) {
-        Ln.setEarlyBootStderr(true);
         System.err.println("[" + TAG + "] main() entry");
         if (Looper.getMainLooper() == null) {
             Looper.prepareMainLooper();
@@ -76,7 +73,6 @@ public final class RemoteServiceStarter {
             Ln.e(TAG + ": failed to link app lifecycle binder", tr);
             return false;
         }
-        attachRemoteLogRing(result, createdService.serviceClassLoader());
         watchLifeline(result.lifeline(), service);
         return true;
     }
@@ -84,65 +80,6 @@ public final class RemoteServiceStarter {
     /** 两路死讯先到先走：binder 通知要等线程池，被卡住的调用占满时送不到，lifeline 独占线程不受影响 */
     private static void onAppGone(String reason, IBinder service) {
         ProcessExit.exit(reason, () -> destroyService(service));
-    }
-
-    private static void attachRemoteLogRing(
-            RootServiceBootstrapClient.BootstrapResult result,
-            ClassLoader serviceClassLoader
-    ) {
-        ArrayList<ParcelFileDescriptor> logFds = result.logFds();
-        if (logFds == null || logFds.isEmpty()) {
-            clampRemoteLogMinPriority(serviceClassLoader);
-            return;
-        }
-        boolean attached = false;
-        try {
-            int[] rawFds = new int[logFds.size()];
-            for (int i = 0; i < logFds.size(); i++) {
-                ParcelFileDescriptor pfd = logFds.get(i);
-                rawFds[i] = pfd != null ? pfd.getFd() : -1;
-            }
-            Class<?> bridge = serviceClassLoader.loadClass(RemoteLogBootstrap.class.getName());
-            Method attach = bridge.getMethod("attachFdRing", int[].class, long.class, int.class, int.class);
-            if (Boolean.TRUE.equals(attach.invoke(
-                    null,
-                    rawFds,
-                    result.logMaxSegmentBytes(),
-                    result.logMinPriority(),
-                    result.logTzOffsetSec()
-            ))) {
-                attached = true;
-                Method isHooked = bridge.getMethod("isLiblogHooked");
-                if (Boolean.TRUE.equals(isHooked.invoke(null))) {
-                    Ln.setEarlyBootStderr(false);
-                    Ln.setNativeLogActive(true);
-                }
-            }
-        } catch (Throwable tr) {
-            Ln.w(TAG + ": attachRemoteLogRing failed", tr);
-        } finally {
-            if (!attached) {
-                clampRemoteLogMinPriority(serviceClassLoader);
-            }
-            for (ParcelFileDescriptor pfd : logFds) {
-                if (pfd != null) {
-                    try {
-                        pfd.close();
-                    } catch (IOException ignored) {
-                    }
-                }
-            }
-        }
-    }
-
-    private static void clampRemoteLogMinPriority(ClassLoader serviceClassLoader) {
-        if (serviceClassLoader == null) return;
-        try {
-            Class<?> bridge = serviceClassLoader.loadClass(RemoteLogBootstrap.class.getName());
-            Method clamp = bridge.getMethod("clampMinPriorityWarn");
-            clamp.invoke(null);
-        } catch (Throwable ignored) {
-        }
     }
 
     private static void watchLifeline(ParcelFileDescriptor lifeline, IBinder service) {

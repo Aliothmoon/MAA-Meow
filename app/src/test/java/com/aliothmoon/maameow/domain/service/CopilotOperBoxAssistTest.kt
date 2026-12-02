@@ -60,6 +60,7 @@ class CopilotOperBoxAssistTest {
         }
         val paths = mockk<MaaPathConfig> {
             every { rootDir } returns root.absolutePath
+            every { toCorePath(any()) } answers { "core:" + firstArg<String>().removePrefix(root.absolutePath) }
         }
         return CopilotOperBoxAssist(settings, repo, paths)
     }
@@ -109,7 +110,7 @@ class CopilotOperBoxAssistTest {
     fun writeCoreDataReturnsCorePathOfWrittenFile() = runTest {
         val path = assist().writeCoreData()
 
-        assertEquals(File(tmp.root, "operbox/OperBoxData.json").absolutePath, path)
+        assertEquals("core:/operbox/OperBoxData.json".replace('/', File.separatorChar), path)
         val written = File(tmp.root, "operbox/OperBoxData.json").readText()
         assertEquals(CopilotOperBoxAssist.encodeCoreData(listOf(trained)), written)
     }

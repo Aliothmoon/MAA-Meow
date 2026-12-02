@@ -17,12 +17,11 @@ import com.aliothmoon.maameow.data.api.MirrorChyanApiClient
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
 import com.aliothmoon.maameow.data.api.YituliuApiService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.datasource.AppDownloader
+import com.aliothmoon.maameow.data.datasource.AssetExtractor
 import com.aliothmoon.maameow.data.datasource.ResourceDownloader
-import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
-import com.aliothmoon.maameow.data.resource.MaaFileSystem
-import com.aliothmoon.maameow.data.storage.LegacyStorageCleanup
+import com.aliothmoon.maameow.data.datasource.ResourceInitDiagnostics
+import com.aliothmoon.maameow.data.datasource.ZipExtractor
 import com.aliothmoon.maameow.data.datasource.update.AndroidUnmeteredNetworkChecker
 import com.aliothmoon.maameow.data.datasource.update.MirrorChyanAppVersionChecker
 import com.aliothmoon.maameow.data.datasource.update.MirrorChyanResourceVersionChecker
@@ -84,6 +83,7 @@ import com.aliothmoon.maameow.domain.service.AppWatchdog
 import com.aliothmoon.maameow.domain.service.CopilotManager
 import com.aliothmoon.maameow.domain.service.CopilotOperBoxAssist
 import com.aliothmoon.maameow.domain.service.CopilotOperatorMatching
+import com.aliothmoon.maameow.domain.service.CoreDataPusher
 import com.aliothmoon.maameow.domain.service.CoreFilesGate
 import com.aliothmoon.maameow.domain.service.ExternalNotificationService
 import com.aliothmoon.maameow.domain.service.FightDropsRefresher
@@ -93,8 +93,6 @@ import com.aliothmoon.maameow.domain.service.GameDataReporter
 import com.aliothmoon.maameow.domain.service.GameFpsReader
 import com.aliothmoon.maameow.domain.service.GameFpsWatcher
 import com.aliothmoon.maameow.domain.service.GameMetadataGate
-import com.aliothmoon.maameow.domain.service.HotUpdateGate
-import com.aliothmoon.maameow.domain.service.MaaVfs
 import com.aliothmoon.maameow.domain.service.GameMuteCoordinator
 import com.aliothmoon.maameow.domain.service.LogExportService
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
@@ -106,6 +104,7 @@ import com.aliothmoon.maameow.domain.service.OperBoxYituliuSync
 import com.aliothmoon.maameow.domain.service.RemoteAppAliveChecker
 import com.aliothmoon.maameow.domain.service.RemoteFrameSnapshotter
 import com.aliothmoon.maameow.domain.service.RemoteGameFpsReader
+import com.aliothmoon.maameow.domain.service.ResourceInitService
 import com.aliothmoon.maameow.domain.service.RunTelemetry
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
 import com.aliothmoon.maameow.domain.service.ScreenSaverController
@@ -113,9 +112,7 @@ import com.aliothmoon.maameow.domain.service.TaskEndRegistry
 import com.aliothmoon.maameow.domain.service.ToolboxExportService
 import com.aliothmoon.maameow.domain.service.UnifiedStateDispatcher
 import com.aliothmoon.maameow.domain.service.ProcessExitJournal
-import com.aliothmoon.maameow.data.log.CrashLogRecovery
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
-import com.aliothmoon.maameow.domain.service.CrashRecoveryRecorder
 import com.aliothmoon.maameow.domain.service.UnlockGestureReader
 import com.aliothmoon.maameow.domain.service.WakeCredentialSource
 import com.aliothmoon.maameow.domain.service.WakeUnlockEngine
@@ -197,7 +194,7 @@ val appModule = module {
     singleOf(::ETagCacheManager)
     singleOf(::MaaApiService)
     // 与 MaaCompositionService 循环依赖，只能懒取
-    single { HotUpdateSync(get(), get(), inject()) } bind HotUpdateGate::class
+    single { HotUpdateSync(get(), get(), inject()) }
     singleOf(::YituliuApiService)
     singleOf(::AnnouncementManager)
     singleOf(::PermissionManager)
@@ -304,12 +301,12 @@ val appModule = module {
     singleOf(::TaskChainState)
     singleOf(::ConfigBackupManager)
     singleOf(::MaaPathConfig)
-    singleOf(::MaaFileSystem) { bind<MaaVfs>() }
-    singleOf(::ResourcePackRepacker)
-    singleOf(::MaaCoreProcessManager)
-    singleOf(::LegacyStorageCleanup)
+    singleOf(::CoreDataPusher)
     singleOf(::ResourceDownloader)
     singleOf(::AppDownloader)
+    singleOf(::ZipExtractor)
+    singleOf(::ResourceInitDiagnostics)
+    single { AssetExtractor(get(), get()) }
 
     // MirrorChyan API Client
     single { MirrorChyanCdkStatus(get()) }
@@ -322,6 +319,8 @@ val appModule = module {
     single<UnmeteredNetworkChecker> { AndroidUnmeteredNetworkChecker(get()) }
     singleOf(::UpdateService)
 
+    // 与 MaaCompositionService 循环依赖，只能懒取
+    single { ResourceInitService(get(), get(), get(), inject(), get(), get()) }
     singleOf(::MaaResourceLoader)
     // scope 走构造默认值
     single {
@@ -400,7 +399,6 @@ val appModule = module {
     singleOf(::WakeCredentialSource)
 
     singleOf(::UnifiedStateDispatcher)
-    singleOf(::CrashLogRecovery) { bind<CrashRecoveryRecorder>() }
     singleOf(::ProcessExitRecorder) { bind<ProcessExitJournal>() }
     // scope 走构造默认值，singleOf 会试图解析它
     single {

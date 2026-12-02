@@ -158,18 +158,6 @@
                 android:value="Scheduled MAA task execution via Shizuku privileged service" />
         </service>
 
-        <!-- 独立 :maacore 核心进程 -->
-        <service
-            android:name=".core.MaaCoreProcessService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse"
-            android:process=":maacore"
-            tools:ignore="ForegroundServicePermission">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Background MAA automation core execution" />
-        </service>
-
         <!-- 后台任务执行进度通知服务 -->
         <service
             android:name=".domain.service.TaskExecutionService"

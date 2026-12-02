@@ -20,9 +20,9 @@ class MirrorChyanDownloadUrlResolverTest {
         every { mirrorChyanCdk } returns MutableStateFlow("cdk")
     }
 
-    private fun apiReturning(url: String?, updateType: String? = null): MirrorChyanApiClient = mockk {
+    private fun apiReturning(url: String?): MirrorChyanApiClient = mockk {
         coEvery { getLatest(any(), any(), any()) } returns
-                Result.success(MirrorChyanData(versionName = "0.23.1", url = url, updateType = updateType))
+                Result.success(MirrorChyanData(versionName = "0.23.1", url = url))
     }
 
     @Test
@@ -41,20 +41,6 @@ class MirrorChyanDownloadUrlResolverTest {
                 .resolve("2026-10-01")
         }
         assertTrue(result.exceptionOrNull() is LocalizedException)
-    }
-
-    @Test
-    fun resourceResolveDownloadPropagatesIncrementalFlag() = runBlocking {
-        val inc = MirrorChyanResourceDownloadUrlResolver(apiReturning(URL, "incremental"), appSettings)
-            .resolveDownload("2026-10-01")
-            .getOrThrow()
-        assertEquals(URL, inc.url)
-        assertTrue(inc.incremental)
-
-        val full = MirrorChyanResourceDownloadUrlResolver(apiReturning(URL, "full"), appSettings)
-            .resolveDownload("2026-10-01")
-            .getOrThrow()
-        assertEquals(false, full.incremental)
     }
 
     @Test

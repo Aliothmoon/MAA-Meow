@@ -290,6 +290,7 @@
     <string name="search_keywords_theme">主题 深色 夜间 暗色 黑色 莫奈 配色 颜色</string>
     <string name="search_keywords_font_size">字体 字号 文字大小 缩放 放大</string>
     <string name="search_keywords_backend">提权 Shizuku Root 权限</string>
+    <string name="search_keywords_data_location">数据目录 存储 路径 位置</string>
     <string name="search_keywords_resolution">分辨率 虚拟屏 虚拟显示器 1080 720 画质</string>
     <string name="search_keywords_pip">画中画 小窗 悬浮 PiP</string>
     <string name="search_keywords_wake_unlock">锁屏 解锁 唤醒 密码 PIN 手势 定时</string>
@@ -303,7 +304,7 @@
     <!-- settings: update section -->
     <string name="settings_section_update">更新管理</string>
     <string name="settings_reinit_resource_title">重新初始化资源</string>
-    <string name="settings_reinit_resource_desc">清除已下载的资源更新，恢复内置资源</string>
+    <string name="settings_reinit_resource_desc">从内置资源包重新解压</string>
     <string name="settings_auto_check_update_title">启动时检查更新</string>
     <string name="settings_auto_check_update_desc">启动应用时自动检查应用和资源更新</string>
     <string name="settings_auto_download_update_title">自动下载更新</string>
@@ -340,8 +341,21 @@
     <string name="settings_section_task">任务设置</string>
     <string name="settings_startup_backend_title">启动模式</string>
     <string name="settings_startup_backend_desc">选择应用获取系统权限的方式</string>
+    <string name="settings_core_data_location_title">MAA 资源目录</string>
+    <string name="settings_core_data_location_app_dir">应用目录</string>
+    <string name="settings_core_data_location_local_tmp">独立目录</string>
+    <string name="dialog_core_data_location_switch_title">切换 MAA 资源目录</string>
+    <string name="dialog_core_data_location_switch_message">切换到「%1$s」需要重启应用，是否继续？</string>
+    <string name="dialog_core_data_location_switch_confirm">切换并重启</string>
+    <string name="settings_core_data_clear_title">清除独立目录数据</string>
+    <string name="dialog_core_data_clear_message">将删除独立目录中的全部资源与日志，下次连接时重新解压。是否继续？</string>
+    <string name="settings_core_data_clear_done">独立目录数据已清除</string>
+    <string name="settings_core_data_clear_failed">清除失败，请确认 Shizuku / Root 服务已连接</string>
+    <string name="settings_core_data_clear_busy">任务运行中，请先停止再清除</string>
     <string name="settings_reinit_resource_busy">任务运行中，请先停止再重新初始化</string>
-    <string name="settings_reinit_resource_done">已清除热更资源，恢复为内置版本</string>
+    <string name="dialog_core_dir_inaccessible_title">无法访问资源目录</string>
+    <string name="dialog_core_dir_inaccessible_message">当前系统限制了对应用目录的访问，切换到独立目录并重启后即可正常使用。</string>
+    <string name="dialog_core_dir_local_tmp_inaccessible_message">独立目录无法写入，多半是 Root 方式建出的目录归 root 所有。用 Root 方式启动一次即可自动修复，或切回应用目录并重启。</string>
     <!-- settings: monet theme color (system Material You toggle, Android 12+) -->
     <string name="settings_monet_color_title">莫奈主题色</string>
     <string name="settings_monet_color_desc">根据壁纸动态取色，关闭则使用内置蓝色主题</string>
@@ -606,9 +620,14 @@
     <string name="home_btn_close_service">关闭所有服务</string>
 
     <!-- home: service status strings -->
+    <string name="home_status_service_error">服务异常</string>
+    <string name="home_status_service_connecting">服务启动中…</string>
     <string name="home_status_disconnected">未启动</string>
-    <string name="home_status_loading">加载中…</string>
-    <string name="home_status_load_failed">加载失败</string>
+    <string name="home_status_resource_loading">资源加载中…</string>
+    <string name="home_status_resource_failed">资源加载失败</string>
+    <string name="home_status_resource_not_loaded">资源未加载</string>
+    <string name="home_status_task_error">任务异常</string>
+    <string name="home_status_task_starting">任务启动中…</string>
     <string name="home_status_task_running">运行中</string>
     <string name="home_status_ready">就绪</string>
     <string name="remote_backend_permission_label">%1$s权限</string>
@@ -1862,9 +1881,18 @@ MAA 不会因为取消勾选此选项而提前在局内结束探索</string>
     <string name="common_enumeration_separator">、</string>
 
     <!-- i18n: resource init -->
+    <string name="resource_init_in_progress_title">正在初始化资源</string>
+    <string name="resource_init_in_progress_message">首次启动需要解压资源文件，请稍候…</string>
+    <string name="resource_init_failed_title">初始化失败</string>
+    <string name="resource_init_failed_message">资源初始化失败: %1$s\n\n请检查存储空间是否充足，然后重试。</string>
+    <string name="resource_init_retry">重试</string>
     <string name="resource_init_reinitialize_title">重新初始化资源</string>
-    <string name="resource_init_reinitialize_message">确定要重置资源吗？\n\n这将清除已下载的资源更新包，恢复为应用内置的基线资源。</string>
-    <string name="resource_init_reinitialize_confirm">确认重置</string>
+    <string name="resource_init_reinitialize_message">确定要重新初始化资源吗？\n\n这将删除现有资源并重新从内置资源包解压。如果您已更新过资源，更新的内容将被覆盖。</string>
+    <string name="resource_init_reinitialize_confirm">确认重新初始化</string>
+    <string name="resource_init_preparing">准备中…</string>
+    <string name="resource_init_error_copy_failed">复制失败</string>
+    <string name="resource_init_error_unknown">未知错误</string>
+    <string name="resource_extract_failed">文件 %1$s 在 %2$d 次尝试后仍失败</string>
 
     <!-- i18n: notifications -->
     <string name="notification_settings_title">通知设置</string>
@@ -2838,12 +2866,6 @@ MAA 不会因为取消勾选此选项而提前在局内结束探索</string>
     <string name="runlog_task_stopped">任务停止，状态: %1$s</string>
     <string name="runlog_run_duration_limit_reached">已达到运行时长上限（%1$d 分钟），停止任务</string>
     <string name="runlog_service_terminated">MAA服务异常终止</string>
-    <string name="runlog_core_terminated">MAA 核心推理进程异常终止</string>
-    <string name="runlog_remote_service_disconnected">提权服务（Shizuku / Root）连接已断开，任务中止</string>
-    <string name="runlog_core_exit_low_memory">退出原因（%1$s）：系统内存不足，核心进程被回收 [%2$s]。请关闭其他占用内存的应用；若开启了系统「内存扩展 / 内存融合」也可尝试关闭</string>
-    <string name="runlog_core_exit_background_kill">退出原因（%1$s）：核心进程被系统的后台或功耗管控结束 [%2$s]</string>
-    <string name="runlog_core_exit_force_stopped">退出原因（%1$s）：应用被强行停止 [%2$s]。若不是手动关闭，多为系统锁屏清理、一键清理或功耗管控所致</string>
-    <string name="runlog_core_exit_crash">退出原因（%1$s）：核心进程自身崩溃或无响应 [%2$s]，不是被系统查杀</string>
     <string name="runlog_game_process_gone">游戏进程未启动或被异常关闭(%1$s)</string>
     <string name="runlog_game_exit_low_memory">退出原因（%1$s）：系统内存不足，游戏被回收 [%2$s]。请关闭其他占用内存的应用；若开启了系统「内存扩展 / 内存融合」也可尝试关闭</string>
     <string name="runlog_game_exit_background_kill">退出原因（%1$s）：游戏被系统的后台管控结束 [%2$s]，常见于各家 ROM 的省电、内存管理或游戏空间策略</string>

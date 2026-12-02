@@ -1,6 +1,8 @@
 package com.aliothmoon.maameow.data.resource
 
-
+import com.aliothmoon.maameow.data.config.MaaPathConfig
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,8 +27,12 @@ class ItemHelperTest {
 
     private fun helper(): ItemHelper {
         baseDir = tempFolder.newFolder("resource")
-        enDir = File(baseDir, "global/YoStarEN/resource").apply { mkdirs() }
-        return ItemHelper(dirBackedFileSystem(baseDir))
+        enDir = tempFolder.newFolder("global-en")
+        val pathConfig = mockk<MaaPathConfig> {
+            every { resourceDir } returns baseDir.absolutePath
+            every { globalResourceDir("YoStarEN") } returns enDir
+        }
+        return ItemHelper(pathConfig)
     }
 
     private fun writeIndex(dir: File, vararg entries: Pair<String, String>) {
