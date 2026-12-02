@@ -108,6 +108,19 @@ class UnlockGestureReplayTest {
         assertEquals("cancel", touch.calls.last())
     }
 
+    @Test
+    fun longSleepTriggersPeriodicKeepAwakeCallbacks() {
+        val actions = listOf(
+            InjectAction.Down(1, 2),
+            InjectAction.Sleep(UnlockGestureReplay.KEEP_AWAKE_INTERVAL_MS + 100L),
+            InjectAction.Up(1, 2),
+        )
+        var keepAwakeCount = 0
+        val stats = UnlockGestureReplay.execute(actions, FakeTouch(), onKeepAwake = { keepAwakeCount++ })
+        assertTrue(stats.allAccepted)
+        assertEquals(1, keepAwakeCount)
+    }
+
     private val swipe = listOf(
         InjectAction.Down(1, 2),
         InjectAction.Move(3, 4),

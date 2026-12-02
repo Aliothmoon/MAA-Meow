@@ -404,6 +404,14 @@ class UpdateService(
                     UpdateProcessState.Failed(
                         UpdateError.UnknownError(uiTextOf(R.string.update_error_extract_failed))
                     )
+                // 离开 gate 后重解内置资源，防删 version.json 后卡死
+                try {
+                    resourceInitService.reInitialize()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (re: Exception) {
+                    Timber.w(re, "fallback reInitialize after resource extract failure failed")
+                }
                 Result.failure(e)
             }
         )

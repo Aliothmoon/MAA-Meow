@@ -2845,6 +2845,9 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="wake_result_wake_failed">Screen would not turn on</string>
     <string name="wake_result_credential_required">A PIN is required for this lock screen</string>
     <string name="wake_result_credential_rejected">Unlock failed; stopped retrying to avoid a lockout. Check that the PIN is correct; when fingerprint unlock is enabled the system may intercept PIN entry and prevent automatic unlocking</string>
+    <string name="wake_result_proximity_blocked">Unlock was blocked by the system anti-mistouch overlay. Make sure the proximity sensor is unobstructed or disable pocket mode</string>
+    <string name="wake_result_screen_slept">The screen turned back off during unlock. Increase the lock screen timeout or record a shorter unlock gesture</string>
+    <string name="wake_result_gesture_rejected">Recorded gesture did not unlock the device; stopped retrying to avoid a lockout. The trajectory may be stale or blocked by the lock screen; record again or switch to a PIN</string>
     <string name="wake_result_no_keyguard">No lock screen set; unlocking is not needed</string>
     <string name="wake_result_unsupported">Not supported on this system</string>
     <string name="wake_result_lock_failed">Could not enter lock screen</string>

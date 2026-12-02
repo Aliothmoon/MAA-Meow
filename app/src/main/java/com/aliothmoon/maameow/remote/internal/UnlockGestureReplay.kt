@@ -17,6 +17,7 @@ internal sealed interface InjectAction {
 internal object UnlockGestureReplay {
 
     const val TAP_HOLD_MS = 60
+    internal const val KEEP_AWAKE_INTERVAL_MS = 2_000L
 
     fun timeline(gesture: UnlockGesture, targetWidth: Int, targetHeight: Int): List<InjectAction> {
         if (gesture.screenWidth <= 0 || gesture.screenHeight <= 0) return emptyList()
@@ -66,18 +67,34 @@ internal object UnlockGestureReplay {
      * 按时间轴注入到主屏，与任务共用 [InputControlUtils]
      * 回放时不会有任务在跑：定时启动先跳过或停掉在跑的任务，设置页自测与录制有 TASK_RUNNING 拦截
      */
-    fun execute(actions: List<InjectAction>, touch: ReplayTouch = MainDisplayTouch): ReplayStats {
+    fun execute(
+        actions: List<InjectAction>,
+        touch: ReplayTouch = MainDisplayTouch,
+        onKeepAwake: () -> Unit = {},
+    ): ReplayStats {
         // 残留的多指槽位会把这一笔规划成 POINTER_DOWN，先清掉
         touch.cancel()
         var downs = 0
         var downsOk = 0
         var events = 0
         var eventsOk = 0
+        var sinceKeepAwakeMs = 0L
         try {
             for (action in actions) {
                 val ok = when (action) {
                     is InjectAction.Sleep -> {
-                        Thread.sleep(action.ms)
+                        var remaining = action.ms
+                        while (remaining > 0L) {
+                            val budget = (KEEP_AWAKE_INTERVAL_MS - sinceKeepAwakeMs).coerceAtLeast(1L)
+                            val chunk = minOf(remaining, budget)
+                            Thread.sleep(chunk)
+                            remaining -= chunk
+                            sinceKeepAwakeMs += chunk
+                            if (sinceKeepAwakeMs >= KEEP_AWAKE_INTERVAL_MS) {
+                                onKeepAwake()
+                                sinceKeepAwakeMs = 0L
+                            }
+                        }
                         continue
                     }
 

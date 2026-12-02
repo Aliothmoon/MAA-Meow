@@ -2883,6 +2883,9 @@
     <string name="wake_result_wake_failed">화면을 켤 수 없습니다</string>
     <string name="wake_result_credential_required">현재 비밀번호 잠금 상태입니다. 먼저 PIN을 입력해 주세요</string>
     <string name="wake_result_credential_rejected">잠금 해제에 실패하여 기기가 잠기는 것을 막기 위해 재시도를 중단했습니다. PIN이 맞는지 확인하세요. 지문 잠금 해제가 켜져 있으면 시스템이 PIN 입력을 가로채 자동 잠금 해제가 안 될 수 있습니다</string>
+    <string name="wake_result_proximity_blocked">시스템 오작동 방지 화면에 의해 잠금 해제가 차단되었습니다. 근접 센서가 가려지지 않았는지 확인하거나 주머니 모드를 꺼 주세요</string>
+    <string name="wake_result_screen_slept">잠금 해제 도중 화면이 다시 꺼졌습니다. 잠금 화면 유지 시간을 늘리거나 더 짧은 해제 제스처를 녹화해 주세요</string>
+    <string name="wake_result_gesture_rejected">녹화된 제스처로 잠금을 해제하지 못해 재시도를 중단했습니다. 경로가 달라졌거나 잠금 화면에 차단되었을 수 있으니 다시 녹화하거나 PIN으로 변경해 주세요</string>
     <string name="wake_result_no_keyguard">잠금 화면이 설정되지 않아 잠금 해제가 필요 없습니다</string>
     <string name="wake_result_unsupported">현재 시스템에서 지원하지 않는 작업입니다</string>
     <string name="wake_result_lock_failed">잠금 화면으로 전환할 수 없습니다</string>
