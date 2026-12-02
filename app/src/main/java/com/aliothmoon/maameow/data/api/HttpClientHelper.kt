@@ -53,6 +53,12 @@ class HttpClientHelper(
         return okHttpClient.newCall(request).await()
     }
 
+    suspend fun head(url: String): Response {
+        val request = Request.Builder().url(url).head().build()
+            .also { Timber.d("HEAD ${it.url.host}") }
+        return okHttpClient.newCall(request).await()
+    }
+
     suspend inline fun <reified T> getEntity(
         url: String,
         query: Map<String, String?> = emptyMap(),

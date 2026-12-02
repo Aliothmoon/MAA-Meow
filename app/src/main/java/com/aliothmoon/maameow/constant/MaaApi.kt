@@ -56,12 +56,9 @@ object MaaApi {
     const val APP_GITHUB_OWNER = "Aliothmoon"
     const val APP_GITHUB_REPO = "MAA-Meow"
 
-    // GitHub Release API (包含 prerelease)
-    const val APP_GITHUB_RELEASES =
-        "https://api.github.com/repos/$APP_GITHUB_OWNER/$APP_GITHUB_REPO/releases?per_page=1"
-
-    const val APP_GITHUB_RELEASES_BETA =
-        "https://api.github.com/repos/$APP_GITHUB_OWNER/$APP_GITHUB_REPO/releases?per_page=5"
+    // 命名与 build-release.yml 的 MaaMeow-<tag>-<label>.apk 一致
+    fun appGitHubReleaseAsset(tag: String): String =
+        "https://github.com/$APP_GITHUB_OWNER/$APP_GITHUB_REPO/releases/download/$tag/MaaMeow-$tag-universal.apk"
 
     fun appGitHubReleaseByTag(tag: String): String =
         "https://api.github.com/repos/$APP_GITHUB_OWNER/$APP_GITHUB_REPO/releases/tags/$tag"

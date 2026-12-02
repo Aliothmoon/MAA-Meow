@@ -2379,6 +2379,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="update_error_empty_data">Empty data</string>
     <string name="update_error_http_status">Server returned an error (HTTP %1$d)</string>
     <string name="update_error_github_api_failed">GitHub API request failed (HTTP %1$d)</string>
+    <string name="update_error_github_rate_limited">GitHub API rate limited (HTTP %1$d). Try again later, switch the download source, or download manually</string>
     <string name="update_error_github_no_apk">No APK found in the release</string>
     <string name="update_error_empty_download_url">Download link is empty</string>
 

@@ -2436,6 +2436,7 @@
     <string name="update_error_empty_data">数据为空</string>
     <string name="update_error_http_status">服务器返回错误 (HTTP %1$d)</string>
     <string name="update_error_github_api_failed">GitHub API 请求失败 (HTTP %1$d)</string>
+    <string name="update_error_github_rate_limited">GitHub API 限流 (HTTP %1$d)，请稍后重试、切换下载源或手动下载</string>
     <string name="update_error_github_no_apk">Release 中未找到 APK 文件</string>
     <string name="update_error_empty_download_url">下载链接为空</string>
 
