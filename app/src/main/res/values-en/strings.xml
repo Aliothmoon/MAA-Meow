@@ -311,6 +311,10 @@
     <string name="home_permission_storage">Storage Permission</string>
     <string name="home_permission_battery">Battery Whitelist</string>
     <string name="home_permission_battery_added">Added</string>
+    <string name="home_permission_oem_settings">OEM Settings</string>
+    <string name="home_permission_oem_dialog_title">OEM Background Settings</string>
+    <string name="home_permission_oem_app_details">App info</string>
+    <string name="home_permission_oem_autostart">Autostart</string>
     <string name="home_permission_accessibility">Accessibility</string>
     <string name="home_permission_quick_grant">Quick Grant</string>
     <string name="home_permission_notification">Notification</string>
@@ -2138,12 +2142,16 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="schedule_permission_title">Permission reminder</string>
     <string name="schedule_go_to_settings">Go to settings</string>
     <!-- Save wizard: OEM-specific power saving hints -->
-    <string name="schedule_oem_hint_miui">MIUI/HyperOS: also set the app\'s battery saver policy to "No restrictions"</string>
-    <string name="schedule_oem_hint_huawei">EMUI/HarmonyOS: also switch "App launch management" to manual and allow auto-launch, secondary launch and background activity</string>
-    <string name="schedule_oem_hint_oppo">ColorOS: also allow background running and disable "App freezing" for this app</string>
-    <string name="schedule_oem_hint_vivo">OriginOS/FuntouchOS: also allow high background power consumption for this app</string>
-    <string name="schedule_oem_hint_samsung">One UI: also remove this app from the "Deep sleeping apps" list</string>
-    <string name="schedule_oem_hint_meizu">Flyme: also allow background running and background pop-ups for this app</string>
+    <string name="schedule_oem_hint_miui">HyperOS / MIUI:\n1. App info → Battery usage → \"No restrictions\", enable \"Autostart\"\n2. Security → Battery settings → Clear cache when locked → \"Never\"</string>
+    <string name="schedule_oem_hint_huawei">HarmonyOS / EMUI:\n1. App launch → turn off \"Manage automatically\", enable Auto-launch, Secondary launch &amp; Run in background\n2. Plug in a charger or enable Accessibility for long screen-off runs</string>
+    <string name="schedule_oem_hint_honor">MagicOS:\n1. Settings → Apps → App launch → turn off \"Manage automatically\", enable Auto-launch, Secondary launch &amp; Run in background\n2. Plug in a charger or enable Accessibility for long screen-off runs</string>
+    <string name="schedule_oem_hint_oppo">ColorOS:\n1. App info → Battery usage → enable \"Allow background activity\"\n2. Enable \"Auto-launch\" and \"Associated launch\" on the same page</string>
+    <string name="schedule_oem_hint_vivo">OriginOS / FuntouchOS:\n1. Settings → Battery → Background power consumption (or App info → Battery) → allow \"High background power usage\"\n2. iManager → App manager → Permissions → enable \"Autostart\" &amp; \"Associated startup\"</string>
+    <string name="schedule_oem_hint_samsung">One UI:\n1. App info → Battery → \"Unrestricted\", remove from Sleeping / Deep sleeping apps\n2. China ROMs: Smart Manager → Auto-run apps → Allow</string>
+    <string name="schedule_oem_hint_lenovo">Lenovo ZUI / ZUXOS:\n1. App info → enable \"Autostart\" &amp; \"Associated startup\", set Battery to \"Unrestricted\"\n2. Security → disable background freeze &amp; lock-screen cleanup</string>
+    <string name="schedule_oem_hint_zte">MyOS (RedMagic / nubia):\n1. Settings → Battery → App power management → disable \"Background freeze\" &amp; power optimization\n2. Enable \"Autostart\" &amp; \"Associated startup\"</string>
+    <string name="schedule_oem_hint_meizu">Flyme: Background management → allow \"Run in background\" &amp; \"Background pop-ups\"</string>
+    <string name="schedule_oem_hint_generic">Keep-alive tip: App info → set Battery to \"Unrestricted\", enable \"Autostart / Associated launch\", and disable background freeze &amp; lock-screen cleanup</string>
     <!-- Schedule health card -->
     <string name="schedule_health_title">Scheduling environment check</string>
     <string name="schedule_health_fix">Fix</string>
@@ -2772,6 +2780,12 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="runlog_task_stopped">Tasks stopped, status: %1$s</string>
     <string name="runlog_run_duration_limit_reached">Run duration limit reached (%1$d min), stopping tasks</string>
     <string name="runlog_service_terminated">MAA service terminated unexpectedly</string>
+    <string name="runlog_core_terminated">MAA core inference process terminated unexpectedly</string>
+    <string name="runlog_remote_service_disconnected">Privileged service (Shizuku / Root) disconnected; stopping tasks</string>
+    <string name="runlog_core_exit_low_memory">Exit cause (%1$s): the system ran low on memory and reclaimed the core process [%2$s]. Close other memory-heavy apps; turning off RAM expansion / memory extension may also help</string>
+    <string name="runlog_core_exit_background_kill">Exit cause (%1$s): the core process was killed by system background or power management [%2$s]</string>
+    <string name="runlog_core_exit_force_stopped">Exit cause (%1$s): the app was force-stopped [%2$s]. If you did not close it yourself, lock-screen cleanup, one-tap cleanup, or ROM power management is the usual cause</string>
+    <string name="runlog_core_exit_crash">Exit cause (%1$s): the core process itself crashed or stopped responding [%2$s]; it was not killed by the system</string>
     <string name="runlog_game_process_gone">Game process not started or closed unexpectedly (%1$s)</string>
     <string name="runlog_game_exit_low_memory">Exit cause (%1$s): the system ran low on memory and reclaimed the game [%2$s]. Close other memory-heavy apps; turning off RAM expansion / memory extension may also help</string>
     <string name="runlog_game_exit_background_kill">Exit cause (%1$s): the system\'s background management killed the game [%2$s], typical of vendor ROM power, memory, or game-mode policies</string>
@@ -2785,7 +2799,8 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="game_exit_oem_hint_oppo">ColorOS tip:\n1. Remove the game from Games / Game Space → Game management\n2. In the game\'s Battery usage settings, allow background activity and Auto-launch\n3. Open the game once on the main screen and lock its card in Recents</string>
     <string name="game_exit_oem_hint_honor">MagicOS tip:\n1. Open Settings → Apps → Game Manager → Game Space and remove the game\n2. In Settings → Apps → App launch, turn off Manage automatically for the game and allow Auto-launch, Secondary launch, and Run in background\n3. Open the game once on the main screen and lock its card in Recents</string>
     <string name="game_exit_oem_hint_huawei">HarmonyOS / EMUI tip: remove the game from AppAssistant → Game Space, switch App launch management for the game to Manual, and allow Auto-launch, Secondary launch, and Run in background. You can also open the game once on the main screen and lock its card in Recents</string>
-    <string name="game_exit_oem_hint_samsung">One UI tip: set the game\'s battery usage to \"Unrestricted\" and make sure it is not in \"Sleeping\" or \"Deep sleeping apps\". You can also open the game once on the main screen and lock its card in Recents</string>
+    <string name="game_exit_oem_hint_samsung">One UI tip: set the game\'s battery usage to \"Unrestricted\", make sure it is not in \"Sleeping\" or \"Deep sleeping apps\", and allow it under Smart Manager → Auto-run apps if present. You can also open the game once on the main screen and lock its card in Recents</string>
+    <string name="game_exit_oem_hint_zte">MyOS (RedMagic / nubia) tip:\n1. Remove the game from Game Space / Competitive Mode\n2. In Settings → Battery → App power management, allow background running, disable background freeze, and enable Auto-start for the game\n3. Open the game once on the main screen and lock its card in Recents</string>
     <string name="game_exit_oem_hint_lenovo">Lenovo ZUI tip:\n1. Remove the game from Game Assistant (or turn off game acceleration for it)\n2. Set the game\'s battery policy to \"Unrestricted\", allow Autostart, and disable background freezing in App / Battery settings\n3. Open the game once on the main screen and lock its card in Recents</string>
     <string name="game_exit_oem_hint_meizu">Flyme tip: allow the game to run in the background under Background management and disable power-saving freeze. You can also open the game once on the main screen and lock its card in Recents</string>
     <string name="game_exit_oem_hint_generic">Keep-alive tip: allow the game to run unrestricted in the background (disable battery optimization, background freezing, and lock-screen cleanup) and remove it from any built-in Game Space / Game Mode. You can also open the game once on the main screen and lock its card in Recents</string>

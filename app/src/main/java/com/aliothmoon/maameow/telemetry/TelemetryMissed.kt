@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.aliothmoon.maameow.data.log.ProcessExitLog
 import java.util.Locale
 
 /** 定时漏触发的延误分桶与主进程最近一次退出的死因归类 */
@@ -29,30 +30,6 @@ internal object TelemetryMissed {
     private const val REASON_OTHER = 13
     private const val REASON_FREEZER = 14
     private const val REASON_PACKAGE_UPDATED = 16
-
-    // 与 ProcessExitLog 对齐的厂商后台查杀特征
-    private val OEM_BACKGROUND_KILL_MARKERS = listOf(
-        "com.vivo.abe",
-        "com.vivo.pem",
-        "com.vivo.sps",
-        "forcestoppackagebyuid 1000",
-        "the system laoding is too high",
-        "the system loading is too high",
-        "com.miui.powerkeeper",
-        "miuimemoryservice",
-        "autopowerkill",
-        "screenoffcpucheckkill",
-        "com.oplus.athena",
-        "com.coloros.athena",
-        "com.oplus.battery",
-        "nirvana",
-        "o-kill",
-        "hans",
-        "osense",
-        "freecess",
-        "powergenie",
-        "iaware",
-    )
 
     private val SWIPE_CLEAN_MARKERS = listOf(
         "remove task",
@@ -92,11 +69,11 @@ internal object TelemetryMissed {
             REASON_USER_REQUESTED -> when {
                 "installPackageLI" in desc -> "package_update"
                 isSwipeClean(desc) -> "swipe_clean"
-                isOemBackgroundKill(desc) -> "oem_kill"
+                ProcessExitLog.isOemBackgroundKill(desc) -> "oem_kill"
                 else -> "force_stop"
             }
 
-            REASON_OTHER -> if (isOemBackgroundKill(desc)) "oem_kill" else "other"
+            REASON_OTHER -> if (ProcessExitLog.isOemBackgroundKill(desc)) "oem_kill" else "other"
             else -> "other"
         }
     }
@@ -116,11 +93,6 @@ internal object TelemetryMissed {
         classifyExit(mainExit.reason, mainExit.status, mainExit.description)
     }.getOrDefault("unknown")
 
-    internal fun isOemBackgroundKill(desc: String): Boolean {
-        if (desc.isEmpty()) return false
-        val lower = desc.lowercase(Locale.ROOT)
-        return OEM_BACKGROUND_KILL_MARKERS.any { it in lower }
-    }
 
     internal fun isSwipeClean(desc: String): Boolean {
         if (desc.isEmpty()) return false

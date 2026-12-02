@@ -7,8 +7,10 @@ object Manufacturer {
 
     // 后台管控激进，定时任务要引导开自启动
     private val RESTRICTIVE = setOf(
-        "xiaomi", "redmi", "oppo", "realme", "oneplus",
+        "xiaomi", "redmi", "poco", "blackshark",
+        "oppo", "realme", "oneplus",
         "vivo", "iqoo", "huawei", "honor", "samsung",
+        "lenovo", "motorola",
         "meizu", "smartisan", "letv", "zte", "nubia",
     )
 

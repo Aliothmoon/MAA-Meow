@@ -71,6 +71,20 @@ class ProcessExitLogTest {
     }
 
     @Test
+    fun matchCoreExit_prefersExactPidAndSkipsCleanSelfExitOnWindowFallback() {
+        val coreProc = "com.example:maacore"
+        val mainRec = ProcessExitRecord(10_000, 101, "com.example", 3, "LOW_MEMORY", 0, "", 0, 200, 0, 0, null)
+        val staleCore = ProcessExitRecord(1_000, 202, coreProc, 3, "LOW_MEMORY", 0, "", 0, 200, 0, 0, null)
+        val cleanRestart = ProcessExitRecord(9_950, 302, coreProc, 1, "EXIT_SELF", 0, "", 0, 200, 0, 0, null)
+        val freshCore = ProcessExitRecord(9_800, 303, coreProc, 13, "OTHER", 0, "", 0, 200, 0, 0, "nirvana")
+
+        val records = listOf(mainRec, staleCore, cleanRestart, freshCore)
+        assertEquals(staleCore, ProcessExitLog.matchCoreExit(records, coreProc, pid = 202, diedAtMs = 10_000))
+        assertNull(ProcessExitLog.matchCoreExit(records, coreProc, pid = 999, diedAtMs = 10_000))
+        assertEquals(freshCore, ProcessExitLog.matchCoreExit(records, coreProc, pid = null, diedAtMs = 10_000))
+    }
+
+    @Test
     fun expected_updatesCleanExitAndTaskForceStop() {
         assertTrue(ProcessExitLog.isExpected(ExitSubject.SELF, record(1, reason = 16, reasonName = "PACKAGE_UPDATED")))
         assertTrue(ProcessExitLog.isExpected(ExitSubject.SELF, record(1, reason = 1, reasonName = "EXIT_SELF", status = 0)))
@@ -150,6 +164,10 @@ class ProcessExitLogTest {
         assertEquals(
             Kind.BACKGROUND_KILL,
             kindOf(record(1, reason = 10, reasonName = "USER REQUESTED", description = "stop com.hypergryph.arknights due to freecess")),
+        )
+        assertEquals(
+            Kind.BACKGROUND_KILL,
+            kindOf(record(1, reason = 10, reasonName = "USER REQUESTED", description = "stop com.aliothmoon.maameow due to com.zui.safecenter")),
         )
     }
 

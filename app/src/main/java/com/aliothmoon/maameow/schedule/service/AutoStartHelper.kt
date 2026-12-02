@@ -126,11 +126,48 @@ object AutoStartHelper {
         ),
         // Samsung
         OemEntry(
+            "samsung_cn_autorun",
+            Intent().setComponent(
+                ComponentName(
+                    "com.samsung.android.sm_cn",
+                    "com.samsung.android.sm.ui.ram.AutoRunActivity"
+                )
+            ),
+        ),
+        OemEntry(
+            "samsung_cn",
+            Intent().setComponent(
+                ComponentName(
+                    "com.samsung.android.sm_cn",
+                    "com.samsung.android.sm.ui.battery.BatteryActivity"
+                )
+            ),
+        ),
+        OemEntry(
             "samsung",
             Intent().setComponent(
                 ComponentName(
                     "com.samsung.android.lool",
                     "com.samsung.android.lool.activity.applist.AppListActivity"
+                )
+            ),
+        ),
+        // Lenovo
+        OemEntry(
+            "lenovo_autorun",
+            Intent().setComponent(
+                ComponentName(
+                    "com.zui.safecenter",
+                    "com.lenovo.safecenter.MainTab.LeSafeMainActivity"
+                )
+            ),
+        ),
+        OemEntry(
+            "lenovo_clean",
+            Intent().setComponent(
+                ComponentName(
+                    "com.zui.safecenter",
+                    "com.zui.safecenter.clean.CleanActivity"
                 )
             ),
         ),
@@ -143,6 +180,10 @@ object AutoStartHelper {
                     "com.meizu.safe.permission.SmartBGActivity"
                 )
             ),
+        ),
+        OemEntry(
+            "meizu_appsec",
+            Intent("com.meizu.safe.security.SHOW_APPSEC").setPackage("com.meizu.safe"),
         ),
         // ZTE
         OemEntry(
@@ -191,7 +232,14 @@ object AutoStartHelper {
         AutoStartResolution.select(resolvableOemIds(context), Manufacturer.isKnownRestrictive())
 
     private fun intentFor(context: Context, target: AutoStartTarget): Intent? = when (target) {
-        is AutoStartTarget.Oem -> AUTOSTART_INTENTS.firstOrNull { it.id == target.id }?.intent
+        is AutoStartTarget.Oem -> AUTOSTART_INTENTS.firstOrNull { it.id == target.id }?.intent?.let { base ->
+            Intent(base).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (target.id == "meizu_appsec") {
+                    putExtra("packageName", context.packageName)
+                }
+            }
+        }
         AutoStartTarget.AppDetails -> appDetailsIntent(context)
     }
 

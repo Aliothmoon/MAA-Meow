@@ -1,5 +1,7 @@
 package com.aliothmoon.maameow.utils.device
 
+import java.util.Locale
+
 internal data class Rom(val name: String, val version: String) {
     val isXiaomi: Boolean get() = name == "hyperos" || name == "miui"
     val isColorOs: Boolean get() = name == "coloros"
@@ -30,6 +32,16 @@ internal object RomDetector {
         prop("ro.build.version.magic").ifNotBlank { return Rom("magicos", it.substringAfter('_')) }
         prop("ro.build.version.emui").ifNotBlank { return Rom("emui", it.substringAfter('_')) }
         prop("ro.build.version.oneui").ifNotBlank { return Rom("oneui", oneUiVersion(it)) }
+        prop("ro.build.version.zuxos").ifNotBlank { return Rom("zuxos", it) }
+        prop("ro.build.version.zui").ifNotBlank { return Rom("zui", it) }
+        prop("ro.flyme.version.id").ifNotBlank { return Rom("flyme", it) }
+        prop("ro.build.rom.id").ifNotBlank { raw ->
+            val lower = raw.lowercase(Locale.ROOT)
+            when {
+                lower.startsWith("redmagicos") -> return Rom("redmagicos", raw.substringAfter('_', ""))
+                lower.startsWith("myos") -> return Rom("myos", raw.substring(4).trimStart('_', ' '))
+            }
+        }
         return Rom(OTHER, "")
     }
 

@@ -52,6 +52,12 @@ class RomDetectorTest {
     fun `其余厂商`() {
         assertEquals(Rom("coloros", "V14.0.0"), detect("ro.build.version.oplusrom" to "V14.0.0"))
         assertEquals(Rom("oneui", "6.1.1"), detect("ro.build.version.oneui" to "60101"))
+        assertEquals(Rom("zuxos", "1.1"), detect("ro.build.version.zuxos" to "1.1", "ro.build.version.zui" to "16.0"))
+        assertEquals(Rom("zui", "15.0"), detect("ro.build.version.zui" to "15.0"))
+        assertEquals(Rom("flyme", "Flyme 10.5"), detect("ro.flyme.version.id" to "Flyme 10.5"))
+        assertEquals(Rom("redmagicos", "9.5"), detect("ro.build.rom.id" to "RedMagicOS_9.5"))
+        assertEquals(Rom("myos", "14.0"), detect("ro.build.rom.id" to "MyOS14.0"))
+        assertEquals(Rom("other", ""), detect("ro.build.rom.id" to "lineage_21"))
         assertEquals(Rom("other", ""), detect())
     }
 }

@@ -158,7 +158,7 @@
                 android:value="Scheduled MAA task execution via Shizuku privileged service" />
         </service>
 
-        <!-- 独立 :maacore 进程（与主进程同 UID，承载 libMaaCore 与 VFS；运行期同步挂 FGS 防 ROM 单杀子进程） -->
+        <!-- 独立 :maacore 核心进程 -->
         <service
             android:name=".core.MaaCoreProcessService"
             android:exported="false"
@@ -219,7 +219,9 @@
         <package android:name="com.iqoo.secure" />
         <package android:name="com.huawei.systemmanager" />
         <package android:name="com.hihonor.systemmanager" />
+        <package android:name="com.samsung.android.sm_cn" />
         <package android:name="com.samsung.android.lool" />
+        <package android:name="com.zui.safecenter" />
         <package android:name="com.meizu.safe" />
         <package android:name="com.zte.heartyservice" />
 

@@ -63,6 +63,9 @@ internal object ProcessExitLog {
         "hans",
         "osense",
         "freecess",
+        "mars",
+        "com.zui.safecenter",
+        "heartyservice",
         "powergenie",
         "iaware",
     )
@@ -92,6 +95,26 @@ internal object ProcessExitLog {
         return sorted.filter {
             it.timestamp > watermark.timestamp || (it.timestamp == watermark.timestamp && it.pid > watermark.pid)
         }
+    }
+
+    fun matchCoreExit(
+        records: List<ProcessExitRecord>,
+        coreProcessName: String,
+        pid: Int?,
+        diedAtMs: Long,
+    ): ProcessExitRecord? {
+        if (pid != null && pid > 0) {
+            return records.firstOrNull {
+                it.pid == pid && (it.processName == coreProcessName || it.processName.isEmpty())
+            }
+        }
+        return records
+            .filter {
+                it.processName == coreProcessName &&
+                    it.timestamp in (diedAtMs - 5_000L)..(diedAtMs + 2_000L) &&
+                    !(it.reason == REASON_EXIT_SELF && it.status == 0)
+            }
+            .maxByOrNull { it.timestamp }
     }
 
     /** 预期内的退出只记 INFO：覆盖安装、正常退出、任务重启游戏 */
@@ -130,7 +153,7 @@ internal object ProcessExitLog {
         return GameExitCause(kind, record.timestamp, tag(record))
     }
 
-    private fun isOemBackgroundKill(desc: String): Boolean {
+    internal fun isOemBackgroundKill(desc: String): Boolean {
         if (desc.isEmpty()) return false
         val lower = desc.lowercase(Locale.ROOT)
         return OEM_BACKGROUND_KILL_MARKERS.any { it in lower }

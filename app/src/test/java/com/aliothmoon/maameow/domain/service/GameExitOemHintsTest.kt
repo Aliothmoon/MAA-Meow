@@ -18,6 +18,11 @@ class GameExitOemHintsTest {
         assertEquals(R.string.game_exit_oem_hint_huawei, GameExitOemHints.hintResFor("harmonyos", "unknown"))
         assertEquals(R.string.game_exit_oem_hint_huawei, GameExitOemHints.hintResFor("emui", "unknown"))
         assertEquals(R.string.game_exit_oem_hint_samsung, GameExitOemHints.hintResFor("oneui", "unknown"))
+        assertEquals(R.string.game_exit_oem_hint_lenovo, GameExitOemHints.hintResFor("zui", "motorola"))
+        assertEquals(R.string.game_exit_oem_hint_lenovo, GameExitOemHints.hintResFor("zuxos", "unknown"))
+        assertEquals(R.string.game_exit_oem_hint_zte, GameExitOemHints.hintResFor("myos", "unknown"))
+        assertEquals(R.string.game_exit_oem_hint_zte, GameExitOemHints.hintResFor("redmagicos", "unknown"))
+        assertEquals(R.string.game_exit_oem_hint_meizu, GameExitOemHints.hintResFor("flyme", "unknown"))
     }
 
     @Test
@@ -34,6 +39,8 @@ class GameExitOemHintsTest {
         assertEquals(R.string.game_exit_oem_hint_huawei, GameExitOemHints.hintResFor("other", "HUAWEI"))
         assertEquals(R.string.game_exit_oem_hint_samsung, GameExitOemHints.hintResFor("other", "samsung"))
         assertEquals(R.string.game_exit_oem_hint_lenovo, GameExitOemHints.hintResFor("other", "Lenovo"))
+        assertEquals(R.string.game_exit_oem_hint_zte, GameExitOemHints.hintResFor("other", "ZTE"))
+        assertEquals(R.string.game_exit_oem_hint_zte, GameExitOemHints.hintResFor("other", "nubia"))
         assertEquals(R.string.game_exit_oem_hint_meizu, GameExitOemHints.hintResFor("other", "Meizu"))
     }
 

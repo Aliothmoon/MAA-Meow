@@ -87,7 +87,7 @@ import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipIcon
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthIssue
 import com.aliothmoon.maameow.schedule.model.ScheduleType
 import com.aliothmoon.maameow.schedule.service.ExactAlarmSettings
-import com.aliothmoon.maameow.schedule.service.OemPowerHints
+import com.aliothmoon.maameow.domain.service.OemPowerHints
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.theme.MaaDesignTokens
 import com.aliothmoon.maameow.theme.OpaqueTheme
@@ -613,8 +613,9 @@ fun ScheduleEditView(
         val current = state.wizardPending.first()
         PermissionWizardDialog(
             current = current,
-            oemHint = scheduleOemPowerHintText(OemPowerHints.hintFor(Build.MANUFACTURER))
-                .takeIf { current == ScheduleHealthIssue.BATTERY },
+            oemHint = OemPowerHints.current()
+                ?.takeIf { current == ScheduleHealthIssue.BATTERY }
+                ?.let { stringResource(it.stringRes) },
             onGo = { openWizardTarget(current) },
             onLater = {
                 wizardDismissed = true

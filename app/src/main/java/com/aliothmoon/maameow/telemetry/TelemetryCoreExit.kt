@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
+import com.aliothmoon.maameow.data.log.ProcessExitLog
 import com.aliothmoon.maameow.remote.ProcessExitRecord
 import io.sentry.SentryEvent
 import kotlinx.coroutines.CancellationException
@@ -184,13 +185,13 @@ internal object TelemetryCoreExit {
             REASON_USER_REQUESTED -> when {
                 "installPackageLI" in desc -> "package_update"
                 TelemetryMissed.isSwipeClean(desc) -> "swipe_clean"
-                TelemetryMissed.isOemBackgroundKill(desc) -> "oem_kill"
+                ProcessExitLog.isOemBackgroundKill(desc) -> "oem_kill"
                 else -> "user_requested"
             }
 
             REASON_USER_STOPPED -> "user_stopped"
             REASON_DEPENDENCY_DIED -> "dependency_died"
-            REASON_OTHER -> if (TelemetryMissed.isOemBackgroundKill(desc)) "oem_kill" else "other"
+            REASON_OTHER -> if (ProcessExitLog.isOemBackgroundKill(desc)) "oem_kill" else "other"
             REASON_FREEZER -> "freezer"
             REASON_PACKAGE_STATE_CHANGE -> "package_state_change"
             REASON_PACKAGE_UPDATED -> "package_update"

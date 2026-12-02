@@ -164,7 +164,6 @@ class MaaCoreProcessManagerTest {
         connSlot.captured.onServiceConnected(ComponentName("pkg", "cls"), binder)
         connectJob.await()
 
-        // 未进前台时重复 exit 不发起跨进程调用
         manager.exitForeground()
         verify(exactly = 0) { service.exitForeground() }
 

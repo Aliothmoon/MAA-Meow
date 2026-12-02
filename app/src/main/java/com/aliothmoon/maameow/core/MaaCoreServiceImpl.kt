@@ -397,8 +397,7 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
 
     override fun enterForeground(notificationId: Int, notification: Notification?): Boolean {
         val target = notification ?: return false
-        val host = serviceHost
-        if (host == null) {
+        val host = serviceHost ?: run {
             Log.w(TAG, "enterForeground skipped: serviceHost not attached")
             return false
         }

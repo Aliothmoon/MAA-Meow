@@ -14,6 +14,8 @@ interface ProcessExitJournal {
 
     /** 任务中游戏没了，当场补记，不等下次连接；返回给用户看的死因，查不到或是 MaaMeow 自己停的为 null */
     suspend fun recordGame(packageName: String): GameExitCause?
+
+    suspend fun explainCoreDeath(pid: Int?, diedAtMs: Long): GameExitCause?
 }
 
 data class GameExitCause(val kind: Kind, val timestamp: Long, val tag: String) {

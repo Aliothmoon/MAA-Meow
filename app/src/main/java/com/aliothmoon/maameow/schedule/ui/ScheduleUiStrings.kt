@@ -8,7 +8,6 @@ import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthIssue
 import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
 import com.aliothmoon.maameow.schedule.model.ScheduleType
-import com.aliothmoon.maameow.schedule.service.OemPowerHint
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
@@ -109,16 +108,6 @@ internal fun schedulePermissionActionText(issue: ScheduleHealthIssue): Pair<Stri
         ScheduleHealthIssue.UNLOCK_CREDENTIAL -> scheduleHealthIssueText(issue)
     }
 
-@Composable
-internal fun scheduleOemPowerHintText(hint: OemPowerHint?): String? = when (hint) {
-    OemPowerHint.MIUI -> stringResource(R.string.schedule_oem_hint_miui)
-    OemPowerHint.HUAWEI -> stringResource(R.string.schedule_oem_hint_huawei)
-    OemPowerHint.OPPO -> stringResource(R.string.schedule_oem_hint_oppo)
-    OemPowerHint.VIVO -> stringResource(R.string.schedule_oem_hint_vivo)
-    OemPowerHint.SAMSUNG -> stringResource(R.string.schedule_oem_hint_samsung)
-    OemPowerHint.MEIZU -> stringResource(R.string.schedule_oem_hint_meizu)
-    null -> null
-}
 
 @Composable
 internal fun localizedScheduleStrategySummary(strategy: ScheduleStrategy): String {

@@ -565,6 +565,10 @@
     <string name="home_permission_storage">외부 저장소 권한</string>
     <string name="home_permission_battery">배터리 최적화 예외</string>
     <string name="home_permission_battery_added">추가됨</string>
+    <string name="home_permission_oem_settings">제조사 설정</string>
+    <string name="home_permission_oem_dialog_title">제조사 백그라운드 설정</string>
+    <string name="home_permission_oem_app_details">앱 정보</string>
+    <string name="home_permission_oem_autostart">자동 시작</string>
     <string name="home_permission_accessibility">접근성 권한</string>
     <string name="home_permission_quick_grant">빠른 권한 부여</string>
     <string name="home_permission_notification">알림 권한</string>
@@ -2175,12 +2179,16 @@
     <string name="schedule_permission_title">권한 알림</string>
     <string name="schedule_go_to_settings">설정으로 이동</string>
     <!-- 保存向导：已知厂商的私有省电设置追加指引 -->
-    <string name="schedule_oem_hint_miui">MIUI/HyperOS: 앱의 「배터리 세이버」에서 「제한 없음」을 선택하세요</string>
-    <string name="schedule_oem_hint_huawei">EMUI/HarmonyOS: 「앱 실행 관리」에서 수동 관리로 바꾸고 자동 시작, 연관 시작, 백그라운드 활동을 허용하세요</string>
-    <string name="schedule_oem_hint_oppo">ColorOS: 이 앱의 백그라운드 실행을 허용하고 「앱 동결」을 끄세요</string>
-    <string name="schedule_oem_hint_vivo">OriginOS/FuntouchOS: 「백그라운드 전력 소비 관리」에서 이 앱의 백그라운드 높은 전력 소비를 허용하세요</string>
-    <string name="schedule_oem_hint_samsung">One UI: 「딥 슬립 앱」 목록에서 이 앱을 제거하세요</string>
-    <string name="schedule_oem_hint_meizu">Flyme: 「백그라운드 관리」에서 이 앱의 백그라운드 실행과 백그라운드 팝업을 허용하세요</string>
+    <string name="schedule_oem_hint_miui">HyperOS / MIUI:\n1. 앱 정보 → 배터리 사용량 → 「제한 없음」, 「자동 시작」 켜기\n2. 보안 → 배터리 설정 → 기기 잠금 시 캐시 지우기 → 「안 함」</string>
+    <string name="schedule_oem_hint_huawei">HarmonyOS / EMUI:\n1. 앱 실행 관리 → 「자동 관리」 끄기, 자동 실행·연관 실행·백그라운드 활동 켜기\n2. 장시간 화면 꺼짐 실행 시 충전기 연결 또는 접근성 켜기 권장</string>
+    <string name="schedule_oem_hint_honor">MagicOS:\n1. 설정 → 앱 → 앱 실행 관리 → 「자동 관리」 끄기, 자동 실행·연관 실행·백그라운드 활동 켜기\n2. 장시간 화면 꺼짐 실행 시 충전기 연결 또는 접근성 켜기 권장</string>
+    <string name="schedule_oem_hint_oppo">ColorOS:\n1. 앱 정보 → 배터리 사용 관리 → 「완전한 백그라운드 동작 허용」 켜기\n2. 같은 화면에서 「자동 시작」 및 「연관 시작」 켜기</string>
+    <string name="schedule_oem_hint_vivo">OriginOS / FuntouchOS:\n1. 설정 → 배터리 → 백그라운드 전력 소비 관리(또는 앱 정보 → 배터리) → 「백그라운드 높은 전력 소비」 허용\n2. i매니저 → 앱 관리 → 권한 관리 → 「자동 시작」·「연관 시작」 켜기</string>
+    <string name="schedule_oem_hint_samsung">One UI:\n1. 앱 정보 → 배터리 → 「제한 없음」, 절전/딥 슬립 목록에서 제거\n2. 중국판 기기: 스마트 매니저 → 자동 실행 앱 → 허용</string>
+    <string name="schedule_oem_hint_lenovo">Lenovo ZUI / ZUXOS:\n1. 앱 정보 → 「자동 시작」·「연관 시작」 켜기, 배터리 → 「제한 없음」\n2. 보안 센터 → 백그라운드 동결 및 잠금 화면 정리 끄기</string>
+    <string name="schedule_oem_hint_zte">MyOS(RedMagic / nubia):\n1. 설정 → 배터리 → 앱 전력 관리 → 「백그라운드 동결」 및 전력 최적화 끄기\n2. 「자동 시작」 및 「연관 시작」 켜기</string>
+    <string name="schedule_oem_hint_meizu">Flyme: 백그라운드 관리 → 「백그라운드 실행」 및 「백그라운드 팝업」 허용</string>
+    <string name="schedule_oem_hint_generic">백그라운드 유지 팁: 앱 정보 → 배터리 「제한 없음」, 「자동 시작 / 연관 시작」 허용, 백그라운드 동결·잠금 화면 정리 끄기</string>
     <!-- 调度环境健康卡 -->
     <string name="schedule_health_title">예약 환경 점검</string>
     <string name="schedule_health_fix">해결하기</string>
@@ -2810,6 +2818,12 @@
     <string name="runlog_task_stopped">작업 중지됨, 상태: %1$s</string>
     <string name="runlog_run_duration_limit_reached">실행 시간 상한(%1$d분)에 도달하여 작업을 중지합니다</string>
     <string name="runlog_service_terminated">MAA 서비스가 비정상 종료되었습니다</string>
+    <string name="runlog_core_terminated">MAA 코어 추론 프로세스가 비정상 종료되었습니다</string>
+    <string name="runlog_remote_service_disconnected">권한 서비스(Shizuku / Root) 연결이 끊어져 작업을 중지합니다</string>
+    <string name="runlog_core_exit_low_memory">종료 원인(%1$s): 시스템 메모리가 부족해 코어 프로세스가 회수되었습니다 [%2$s]. 메모리를 많이 쓰는 다른 앱을 종료하고, 시스템의 「메모리 확장」 기능이 켜져 있다면 끄는 것도 시도해 보세요</string>
+    <string name="runlog_core_exit_background_kill">종료 원인(%1$s): 시스템의 백그라운드 또는 전력 관리로 코어 프로세스가 종료되었습니다 [%2$s]</string>
+    <string name="runlog_core_exit_force_stopped">종료 원인(%1$s): 앱이 강제 중지되었습니다 [%2$s]. 직접 종료한 것이 아니라면 잠금 화면 정리·원터치 정리 또는 ROM 절전 관리가 원인인 경우가 많습니다</string>
+    <string name="runlog_core_exit_crash">종료 원인(%1$s): 코어 프로세스 자체가 충돌했거나 응답하지 않았습니다 [%2$s]. 시스템이 종료한 것이 아닙니다</string>
     <string name="runlog_game_process_gone">게임 프로세스가 시작되지 않았거나 비정상 종료됨(%1$s)</string>
     <string name="runlog_game_exit_low_memory">종료 원인(%1$s): 시스템 메모리가 부족해 게임이 회수되었습니다 [%2$s]. 메모리를 많이 쓰는 다른 앱을 종료하고, 시스템의 「메모리 확장」 기능이 켜져 있다면 끄는 것도 시도해 보세요</string>
     <string name="runlog_game_exit_background_kill">종료 원인(%1$s): 시스템의 백그라운드 관리로 게임이 종료되었습니다 [%2$s]. 제조사 ROM의 절전·메모리·게임 공간 정책에서 흔히 발생합니다</string>
@@ -2823,7 +2837,8 @@
     <string name="game_exit_oem_hint_oppo">ColorOS 팁:\n1. 「게임 센터 / 게임 공간 → 게임 관리」에서 게임을 제거하세요\n2. 게임의 「배터리 사용 관리」에서 백그라운드 실행과 자동 시작을 허용하세요\n3. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하세요</string>
     <string name="game_exit_oem_hint_honor">MagicOS 팁:\n1. 「설정 → 앱 → 게임 관리자 → 게임 공간」에서 게임을 제거하세요\n2. 「설정 → 앱 → 앱 실행」에서 게임의 자동 관리를 끄고 자동 실행·보조 실행·백그라운드 실행을 모두 허용하세요\n3. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하세요</string>
     <string name="game_exit_oem_hint_huawei">HarmonyOS / EMUI 팁: 「앱 어시스턴트 → 게임 공간」에서 게임을 제거하고 「앱 실행 관리」에서 수동 관리로 바꾼 뒤 자동 실행·보조 실행·백그라운드 활동을 허용하세요. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하는 것도 도움이 됩니다</string>
-    <string name="game_exit_oem_hint_samsung">One UI 팁: 게임의 배터리 사용을 「제한 없음」으로 설정하고 「절전/딥 슬립 앱」 목록에 없는지 확인하세요. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하는 것도 도움이 됩니다</string>
+    <string name="game_exit_oem_hint_samsung">One UI 팁: 게임의 배터리 사용을 「제한 없음」으로 설정하고 「절전/딥 슬립 앱」 목록에 없는지 확인하세요(중국판 기기는 「스마트 매니저 → 자동 실행 앱」도 허용). 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하는 것도 도움이 됩니다</string>
+    <string name="game_exit_oem_hint_zte">MyOS(RedMagic / nubia) 팁:\n1. 「게임 공간 / 경쟁 모드」에서 게임을 제거하세요\n2. 「설정 → 배터리 → 앱 전력 관리」에서 게임의 백그라운드 실행을 허용하고 백그라운드 동결을 끈 뒤 자동 시작을 켜세요\n3. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하세요</string>
     <string name="game_exit_oem_hint_lenovo">Lenovo ZUI 팁:\n1. 「게임 어시스턴트」 라이브러리에서 게임을 제거하거나 가속 스위치를 끄세요\n2. 앱·배터리 설정에서 게임의 절전 정책을 「제한 없음」으로 설정하고 자동 시작 허용 및 백그라운드 동결을 끄세요\n3. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하세요</string>
     <string name="game_exit_oem_hint_meizu">Flyme 팁: 「백그라운드 관리」에서 게임의 백그라운드 실행을 허용하고 절전 동결을 끄세요. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하는 것도 도움이 됩니다</string>
     <string name="game_exit_oem_hint_generic">백그라운드 유지 팁: 시스템 설정이나 휴대폰 관리 앱에서 게임의 백그라운드 실행을 제한 없이 허용하고(배터리 최적화·백그라운드 동결·잠금 화면 정리 끄기), 기본 게임 공간/게임 모드에서 제거하세요. 메인 화면에서 게임을 한 번 열어 최근 앱 목록에 고정하는 것도 도움이 됩니다</string>

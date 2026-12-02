@@ -329,7 +329,7 @@ class TaskExecutionService : Service() {
         )
     }
 
-    /** 主进程已挂上 FGS 后再拉升 :maacore，严格早于后续进度刷新避免覆盖焦点通知序号 */
+    /** 主进程挂上 FGS 后再拉升 :maacore，避免抢占焦点通知序号 */
     private fun launchProgressAndCoreSync(token: Long, notification: Notification) {
         if (corePromotedToken == token) {
             ensureObserveProgress()
@@ -338,15 +338,18 @@ class TaskExecutionService : Service() {
         }
         corePromotedToken = token
         serviceScope.launch {
-            withContext(Dispatchers.IO) {
-                if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
-                    coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
+            var synced = false
+            try {
+                withContext(Dispatchers.IO) {
+                    if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
+                        coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
+                    }
                 }
+                synced = liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)
+            } finally {
+                if (!synced) clearProgressNotification()
             }
-            if (!liveCoordinator.isCurrent(token) || isTerminal(compositionService.state.value)) {
-                coreProcessManager.exitForeground()
-                return@launch
-            }
+            if (!synced) return@launch
             ensureObserveProgress()
             ensureObserveRenderChanges()
         }

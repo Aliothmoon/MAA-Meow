@@ -288,11 +288,42 @@ class MaaCompositionService(
                 telemetry.onServiceDied(_state.value, death)
                 stopBackgroundMonitors()
                 setRunState(MaaExecutionState.ERROR)
-                sessionLogger.completeSessionAndWait(
-                    "SERVICE_DIED",
-                    context.getString(R.string.runlog_service_terminated),
-                    LogLevel.ERROR
-                )
+                when (death.cause) {
+                    ServiceDeathInfo.Cause.CORE_DIED -> {
+                        sessionLogger.appendAndWait(
+                            context.getString(R.string.runlog_core_terminated),
+                            LogLevel.ERROR,
+                        )
+                        val cause = processExitJournal.explainCoreDeath(death.pid, death.diedAtMs)
+                        if (cause != null) {
+                            sessionLogger.appendAndWait(describeCoreExit(cause), LogLevel.WARNING)
+                        }
+                        if (GameExitOemHints.shouldShowKeepAliveHint(cause)) {
+                            sessionLogger.appendAndWait(
+                                context.getString(OemPowerHints.hintResOrGeneric()),
+                                LogLevel.WARNING,
+                            )
+                        }
+                        sessionLogger.completeSessionAndWait("SERVICE_DIED")
+                    }
+
+                    ServiceDeathInfo.Cause.REMOTE_DIED,
+                    ServiceDeathInfo.Cause.REMOTE_ERROR -> {
+                        sessionLogger.completeSessionAndWait(
+                            "SERVICE_DIED",
+                            context.getString(R.string.runlog_remote_service_disconnected),
+                            LogLevel.ERROR,
+                        )
+                    }
+
+                    ServiceDeathInfo.Cause.REMOTE_REPLACED -> {
+                        sessionLogger.completeSessionAndWait(
+                            "SERVICE_DIED",
+                            context.getString(R.string.runlog_service_terminated),
+                            LogLevel.ERROR,
+                        )
+                    }
+                }
                 notificationCenter.notifyServiceDied()
             }
         }
@@ -339,6 +370,18 @@ class MaaCompositionService(
     private fun describeGameExit(cause: GameExitCause): String {
         val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
         return context.getString(cause.kind.messageRes, time, cause.tag)
+    }
+
+    private fun describeCoreExit(cause: GameExitCause): String {
+        val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
+        val res = when (cause.kind) {
+            GameExitCause.Kind.LOW_MEMORY -> R.string.runlog_core_exit_low_memory
+            GameExitCause.Kind.BACKGROUND_KILL -> R.string.runlog_core_exit_background_kill
+            GameExitCause.Kind.FORCE_STOPPED -> R.string.runlog_core_exit_force_stopped
+            GameExitCause.Kind.CRASH -> R.string.runlog_core_exit_crash
+            else -> R.string.runlog_game_exit_other
+        }
+        return context.getString(res, time, cause.tag)
     }
 
     fun handleCallback(msg: Int, json: String?) {
@@ -756,34 +799,24 @@ class MaaCompositionService(
         StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.VIRTUAL_DISPLAY),
     )
 
-    private val selfBackgroundExempted = AtomicBoolean(false)
-
     private fun grantGameBatteryExemption(clientType: String) {
         val remote = RemoteServiceManager.getInstanceOrNull() ?: return
-        if (selfBackgroundExempted.compareAndSet(false, true)) {
-            runCatching {
-                remote.grantPermissions(
-                    PermissionGrantRequest(
-                        packageName = context.packageName,
-                        permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
-                    )
-                )
-            }.onFailure { e ->
-                selfBackgroundExempted.set(false)
-                Timber.w(e, "Failed to refresh battery exemption for self")
-            }
-        }
-        val pkg = Packages[clientType] ?: return
+        val perms = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND
         runCatching {
             remote.grantPermissions(
                 PermissionGrantRequest(
-                    packageName = pkg,
-                    permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND
+                    packageName = context.packageName,
+                    uid = context.applicationInfo.uid,
+                    permissions = perms,
                 )
             )
+        }.onFailure { Timber.w(it, "Failed to refresh battery exemption for self") }
+        val pkg = Packages[clientType] ?: return
+        runCatching {
+            remote.grantPermissions(PermissionGrantRequest(packageName = pkg, permissions = perms))
             Timber.d("Battery exemption granted for game: %s", pkg)
-        }.onFailure { e ->
-            Timber.w(e, "Failed to grant battery exemption for game")
+        }.onFailure {
+            Timber.w(it, "Failed to grant battery exemption for game")
         }
     }
 
