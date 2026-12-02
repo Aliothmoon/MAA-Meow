@@ -52,6 +52,11 @@ class TelemetryCoreExitTest {
                 "ScreenOffCPUCheckKill over +10m0s231ms used +1m59s7ms (19.826866%) threshold 2.0",
             ),
         )
+        assertEquals(
+            "oem_kill",
+            TelemetryCoreExit.classifyReason(13, "[UNKNOWN] Cached(nirvana)[(service){fg-service}]"),
+        )
+        assertEquals("oem_kill", TelemetryCoreExit.classifyReason(10, "killed by freecess"))
         assertEquals("swipe_clean", TelemetryCoreExit.classifyReason(3, "single-cleaner"))
         assertEquals("package_update", TelemetryCoreExit.classifyReason(10, "stop due to installPackageLI"))
         assertEquals("user_requested", TelemetryCoreExit.classifyReason(10, "stop by user"))

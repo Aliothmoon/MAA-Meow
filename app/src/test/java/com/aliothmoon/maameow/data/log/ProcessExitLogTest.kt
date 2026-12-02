@@ -143,6 +143,14 @@ class ProcessExitLogTest {
         assertEquals(Kind.BACKGROUND_KILL, kindOf(record(1, reason = 2, reasonName = "SIGNALED", status = 9)))
         assertEquals(Kind.BACKGROUND_KILL, kindOf(record(1, reason = 13, reasonName = "OTHER KILLS BY APP", description = "kill background")))
         assertEquals(Kind.BACKGROUND_KILL, kindOf(record(1, reason = 14, reasonName = "FREEZER")))
+        assertEquals(
+            Kind.BACKGROUND_KILL,
+            kindOf(record(1, reason = 13, reasonName = "OTHER KILLS BY SYSTEM", description = "[UNKNOWN] Cached(nirvana)[(service){fg-service}]")),
+        )
+        assertEquals(
+            Kind.BACKGROUND_KILL,
+            kindOf(record(1, reason = 10, reasonName = "USER REQUESTED", description = "stop com.hypergryph.arknights due to freecess")),
+        )
     }
 
     @Test

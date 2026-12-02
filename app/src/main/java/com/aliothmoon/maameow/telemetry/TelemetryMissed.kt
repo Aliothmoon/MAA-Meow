@@ -45,6 +45,11 @@ internal object TelemetryMissed {
         "com.oplus.athena",
         "com.coloros.athena",
         "com.oplus.battery",
+        "nirvana",
+        "o-kill",
+        "hans",
+        "osense",
+        "freecess",
         "powergenie",
         "iaware",
     )

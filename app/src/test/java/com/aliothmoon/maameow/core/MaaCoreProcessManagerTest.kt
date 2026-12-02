@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.core
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -138,5 +139,40 @@ class MaaCoreProcessManagerTest {
 
         assertEquals(1, deaths.size)
         assertEquals(0, deaths.first().pid)
+    }
+
+    @Test
+    fun enterAndExitForegroundDelegatesIdempotently() = runTest {
+        val connSlot = slot<ServiceConnection>()
+        val context = mockk<Context>(relaxed = true) {
+            every { bindService(any<Intent>(), capture(connSlot), any<Int>()) } returns true
+        }
+        val binder = mockk<IBinder>(relaxed = true) {
+            every { isBinderAlive } returns true
+        }
+        val notification = mockk<Notification>(relaxed = true)
+        val service = mockk<MaaCoreService>(relaxed = true) {
+            every { asBinder() } returns binder
+            every { pid() } returns 9999
+            every { enterForeground(9003, notification) } returns true
+        }
+        every { MaaCoreService.Stub.asInterface(binder) } returns service
+
+        val manager = MaaCoreProcessManager(context)
+        val connectJob = async { manager.ensureConnected(timeoutMs = 5_000L) }
+        testScheduler.runCurrent()
+        connSlot.captured.onServiceConnected(ComponentName("pkg", "cls"), binder)
+        connectJob.await()
+
+        // 未进前台时重复 exit 不发起跨进程调用
+        manager.exitForeground()
+        verify(exactly = 0) { service.exitForeground() }
+
+        assertTrue(manager.enterForeground(9003, notification))
+        manager.exitForeground()
+        manager.exitForeground()
+
+        verify(exactly = 1) { service.enterForeground(9003, notification) }
+        verify(exactly = 1) { service.exitForeground() }
     }
 }

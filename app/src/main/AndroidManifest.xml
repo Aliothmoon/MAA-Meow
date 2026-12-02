@@ -158,11 +158,17 @@
                 android:value="Scheduled MAA task execution via Shizuku privileged service" />
         </service>
 
-        <!-- 独立 :maacore 进程（与主进程同 UID，承载 libMaaCore 与 VFS） -->
+        <!-- 独立 :maacore 进程（与主进程同 UID，承载 libMaaCore 与 VFS；运行期同步挂 FGS 防 ROM 单杀子进程） -->
         <service
             android:name=".core.MaaCoreProcessService"
             android:exported="false"
-            android:process=":maacore" />
+            android:foregroundServiceType="specialUse"
+            android:process=":maacore"
+            tools:ignore="ForegroundServicePermission">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Background MAA automation core execution" />
+        </service>
 
         <!-- 后台任务执行进度通知服务 -->
         <service

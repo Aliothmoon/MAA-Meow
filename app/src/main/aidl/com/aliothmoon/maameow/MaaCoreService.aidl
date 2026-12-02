@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow;
 
+import android.app.Notification;
 import android.os.IBinder;
 import com.aliothmoon.maameow.MaaCoreCallback;
 
@@ -51,4 +52,8 @@ interface MaaCoreService {
     oneway void setLogMinPriority(int priority);
 
     oneway void setLogTzOffsetSeconds(int offsetSec);
+
+    boolean enterForeground(int notificationId, in Notification notification);
+
+    void exitForeground();
 }

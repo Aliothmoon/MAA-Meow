@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.core
 
+import android.app.Notification
 import android.os.Binder
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
@@ -50,6 +51,19 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
     private var remoteDeathRecipient: IBinder.DeathRecipient? = null
     private var ownerMainToken: IBinder? = null
 
+    @Volatile
+    private var serviceHost: MaaCoreProcessService? = null
+
+    internal fun attachServiceHost(service: MaaCoreProcessService) {
+        serviceHost = service
+    }
+
+    internal fun detachServiceHost(service: MaaCoreProcessService) {
+        if (serviceHost === service) {
+            serviceHost = null
+        }
+    }
+
     private val shmCallback = object : IBridgeShmCallback.Stub() {
         override fun allocateShmPair(pixelsBytes: Long, ctrlBytes: Int): Array<ParcelFileDescriptor>? =
             BridgeClientLib.createShmPair(pixelsBytes, ctrlBytes)
@@ -81,6 +95,7 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
             msg == AsstMsg.InitFailed.value
         ) {
             notifyStaleGuard(false)
+            exitForeground()
         }
         val forwarded = runCatching { callback.get()?.onCallback(msg, json) }
         if (CallbackLogPolicy.shouldLog(msg)) {
@@ -264,6 +279,7 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
     /** 主进程已按服务死亡收尾，这里的 Stop/Destroy 回调不能再转发，否则 IDLE 会盖掉 ERROR */
     private fun abortInstanceOnRemoteDeath() {
         callback.set(null)
+        exitForeground()
         instanceSlot.stopAndDestroy("remoteDeath")
     }
 
@@ -289,6 +305,7 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
 
     override fun DestroyInstance() {
         notifyStaleGuard(false)
+        exitForeground()
         instanceSlot.stopAndDestroy("DestroyInstance")
     }
 
@@ -376,6 +393,20 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
 
     override fun setLogTzOffsetSeconds(offsetSec: Int) {
         NativeLogLib.setTzOffsetSeconds(offsetSec)
+    }
+
+    override fun enterForeground(notificationId: Int, notification: Notification?): Boolean {
+        val target = notification ?: return false
+        val host = serviceHost
+        if (host == null) {
+            Log.w(TAG, "enterForeground skipped: serviceHost not attached")
+            return false
+        }
+        return host.enterForeground(notificationId, target)
+    }
+
+    override fun exitForeground() {
+        serviceHost?.exitForeground()
     }
 
     private fun notifyStaleGuard(active: Boolean) {

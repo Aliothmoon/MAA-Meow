@@ -1,10 +1,12 @@
 package com.aliothmoon.maameow.core
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Binder
+import android.os.Build
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.Process
@@ -55,6 +57,26 @@ class MaaCoreProcessManager(
     var lastCorePid: Int = 0
         private set
 
+    @Volatile
+    private var coreForegroundActive: Boolean = false
+
+    fun enterForeground(notificationId: Int, notification: Notification): Boolean {
+        val svc = getOrNull() ?: return false
+        coreForegroundActive = true
+        return runCatching {
+            svc.enterForeground(notificationId, notification)
+        }.onFailure {
+            Timber.w(it, "enterCoreForeground failed")
+        }.getOrDefault(false)
+    }
+
+    fun exitForeground() {
+        if (!coreForegroundActive) return
+        coreForegroundActive = false
+        runCatching { getOrNull()?.exitForeground() }
+            .onFailure { Timber.w(it, "exitCoreForeground failed") }
+    }
+
     fun getOrNull(): MaaCoreService? =
         _service.value?.takeIf { it.asBinder().isBinderAlive }
 
@@ -68,6 +90,7 @@ class MaaCoreProcessManager(
 
     /** 换资源档时销毁旧 :maacore 进程，等待进程真正退出以清零进程级单例 */
     suspend fun restartProcess() = mutex.withLock {
+        coreForegroundActive = false
         val (current, conn) = synchronized(connLock) {
             val pair = _service.value to activeConnection
             _service.value = null
@@ -207,7 +230,11 @@ class MaaCoreProcessManager(
         }
 
         val intent = Intent(context, MaaCoreProcessService::class.java)
-        val flags = Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT or Context.BIND_INCLUDE_CAPABILITIES
+        } else {
+            Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
+        }
         synchronized(connLock) { activeConnection = connection }
         val ok = context.bindService(intent, connection, flags)
         if (!ok) {
@@ -245,6 +272,7 @@ class MaaCoreProcessManager(
     ) {
         val toUnbind = synchronized(connLock) {
             if (activeConnection !== conn) return
+            coreForegroundActive = false
             activeConnection = null
             activeBinder = null
             _service.value = null

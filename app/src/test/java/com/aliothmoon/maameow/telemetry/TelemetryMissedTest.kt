@@ -90,6 +90,14 @@ class TelemetryMissedTest {
             ),
         )
         assertEquals(
+            "oem_kill",
+            TelemetryMissed.classifyExit(13, 0, "[UNKNOWN] Cached(nirvana)[(service){fg-service}]"),
+        )
+        assertEquals(
+            "oem_kill",
+            TelemetryMissed.classifyExit(10, 0, "stop com.aliothmoon.maameow due to hans freeze"),
+        )
+        assertEquals(
             "force_stop",
             TelemetryMissed.classifyExit(10, 0, "stop com.aliothmoon.maameow due to from pid 1234"),
         )

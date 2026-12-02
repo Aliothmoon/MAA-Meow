@@ -175,6 +175,7 @@ class MaaCompositionService(
                 runWakeLock.release()
                 appWatchdog.stopWatching()
                 gameFpsWatcher.stop()
+                coreProcessManager.exitForeground()
             }
             _state.value = state
             if (enteringTerminal) {
@@ -755,10 +756,26 @@ class MaaCompositionService(
         StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.VIRTUAL_DISPLAY),
     )
 
+    private val selfBackgroundExempted = AtomicBoolean(false)
+
     private fun grantGameBatteryExemption(clientType: String) {
+        val remote = RemoteServiceManager.getInstanceOrNull() ?: return
+        if (selfBackgroundExempted.compareAndSet(false, true)) {
+            runCatching {
+                remote.grantPermissions(
+                    PermissionGrantRequest(
+                        packageName = context.packageName,
+                        permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
+                    )
+                )
+            }.onFailure { e ->
+                selfBackgroundExempted.set(false)
+                Timber.w(e, "Failed to refresh battery exemption for self")
+            }
+        }
         val pkg = Packages[clientType] ?: return
         runCatching {
-            RemoteServiceManager.getInstanceOrNull()?.grantPermissions(
+            remote.grantPermissions(
                 PermissionGrantRequest(
                     packageName = pkg,
                     permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND
