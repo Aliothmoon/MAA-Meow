@@ -496,7 +496,10 @@
     <string name="task_btn_stop">Stop Task</string>
     <string name="task_btn_quick_options">Options</string>
     <string name="task_close_preview_cd">Close preview</string>
+    <string name="preview_controls_expand_cd">Expand preview controls</string>
+    <string name="preview_controls_collapse_cd">Collapse preview controls</string>
     <string name="preview_input_toggle_cd">Text input</string>
+    <string name="preview_input_close_cd">Close input bar</string>
     <string name="preview_input_placeholder">Type text to send</string>
     <string name="preview_input_backspace_cd">Backspace</string>
     <string name="preview_input_enter_cd">Enter</string>

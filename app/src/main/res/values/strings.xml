@@ -765,7 +765,10 @@
     <string name="task_btn_stop">停止任务</string>
     <string name="task_btn_quick_options">快捷选项</string>
     <string name="task_close_preview_cd">关闭预览</string>
+    <string name="preview_controls_expand_cd">展开预览控制栏</string>
+    <string name="preview_controls_collapse_cd">收起预览控制栏</string>
     <string name="preview_input_toggle_cd">文本输入</string>
+    <string name="preview_input_close_cd">关闭输入栏</string>
     <string name="preview_input_placeholder">输入要发送的文字</string>
     <string name="preview_input_backspace_cd">退格</string>
     <string name="preview_input_enter_cd">回车</string>
