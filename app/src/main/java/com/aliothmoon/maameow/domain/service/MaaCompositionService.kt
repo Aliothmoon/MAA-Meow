@@ -723,6 +723,26 @@ class MaaCompositionService(
         StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.VIRTUAL_DISPLAY),
     )
 
+    private suspend fun grantSelfBatteryExemption() {
+        val remote = RemoteServiceManager.getInstanceOrNull() ?: return
+        val request = PermissionGrantRequest(
+            packageName = context.packageName,
+            uid = context.applicationInfo.uid,
+            permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
+        )
+        try {
+            remote.bounded("grantSelfBatteryExemption") {
+                it.grantPermissions(request)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: RemoteCallStuckException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to refresh battery exemption for self")
+        }
+    }
+
     private suspend fun grantGameBatteryExemption(clientType: String) {
         val remote = RemoteServiceManager.getInstanceOrNull() ?: return
         val pkg = Packages[clientType] ?: return
@@ -965,9 +985,11 @@ class MaaCompositionService(
         return withContext(Dispatchers.IO) {
             checkPreconditions(mode, clientType)?.let { return@withContext it }
 
-            setRunState(MaaExecutionState.STARTING)
-
+            var enteredStarting = false
             try {
+                grantSelfBatteryExemption()
+                setRunState(MaaExecutionState.STARTING)
+                enteredStarting = true
                 useRemoteService { service ->
                     if (mode == RunMode.BACKGROUND
                         && runCatching { service.isSmartResolutionEnabled() }.getOrDefault(false)
@@ -1003,6 +1025,8 @@ class MaaCompositionService(
                 throw e
             } catch (e: RemoteCallStuckException) {
                 Timber.e(e, "Elevated service stuck during start")
+                // STARTING 前卡死时没开新一轮，先 beginRun 刷新 token，否则启动失败通知会被吞
+                if (!enteredStarting) liveCoordinator.beginRun()
                 failStart(
                     context.getString(R.string.runlog_remote_call_stuck), "REMOTE_CALL_STUCK",
                     StartResult.RemoteCallStuck,
