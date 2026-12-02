@@ -1016,7 +1016,7 @@ class MaaCompositionService(
             sessionLogger.appendToFileOnly(
                 "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
             )
-            if (colorOsMonitor.isRestricted) {
+            if (colorOsMonitor.isRestricted && ColorOsPermissionMonitor.isToggleHidden()) {
                 sessionLogger.appendAndWait(
                     context.getString(R.string.task_start_coloros_permission_monitor_warning_log),
                     LogLevel.WARNING

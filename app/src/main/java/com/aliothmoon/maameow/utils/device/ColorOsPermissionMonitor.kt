@@ -9,6 +9,12 @@ internal object ColorOsPermissionMonitor {
 
     const val PROP_PERMISSION_ENABLE = "persist.sys.permission.enable"
 
+    private val HIDDEN_SINCE = intArrayOf(16, 0, 7)
+
+    // 版本号必须从字符串开头起（允许前缀 V/v），且至少有一段小数或带 V 前缀，
+    // 免得构建号、日期之类的数字被当成版本号
+    private val VERSION_PREFIX = Regex("""^([Vv])?(\d+)(?:\.(\d+))?(?:\.(\d+))?""")
+
     enum class Source {
         NON_COLOROS,
         PROP,
@@ -46,4 +52,18 @@ internal object ColorOsPermissionMonitor {
     fun isRestricted(
         shizukuGrantDenied: () -> Boolean = { false },
     ): Boolean = detect(shizukuGrantDenied = shizukuGrantDenied).isRestricted
+
+    fun isToggleHidden(rom: Rom = RomDetector.current): Boolean {
+        if (!rom.isColorOs) return false
+        val match = VERSION_PREFIX.find(rom.version) ?: return false
+        val hasPrefix = match.groupValues[1].isNotEmpty()
+        if (!hasPrefix && !match.value.contains('.')) return false
+        val parts = match.groupValues.drop(2).filter { it.isNotEmpty() }.mapNotNull { it.toIntOrNull() }
+        if (parts.isEmpty()) return false
+        for (index in HIDDEN_SINCE.indices) {
+            val actual = parts.getOrElse(index) { 0 }
+            if (actual != HIDDEN_SINCE[index]) return actual > HIDDEN_SINCE[index]
+        }
+        return true
+    }
 }
