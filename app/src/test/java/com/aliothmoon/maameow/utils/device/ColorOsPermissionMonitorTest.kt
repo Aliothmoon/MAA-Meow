@@ -98,28 +98,31 @@ class ColorOsPermissionMonitorTest {
     }
 
     @Test
-    fun `优先读取 oplusrom display 判断 16_0_7 起才提示`() {
+    fun `优先读取 oplusrom display 判断 16_0_0 起才提示`() {
         val baseV16 = Rom("coloros", "V16.0.0")
-        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.7" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.0" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.3" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.5" })
         assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.7.700" })
         assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.7(CN01)" })
-        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "ColorOS 16.0.7" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "ColorOS 16.0.0" })
         assertTrue(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.1" })
-        assertFalse(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.5" })
-        assertFalse(ColorOsPermissionMonitor.isToggleHidden(baseV16) { "16.0.3" })
+        assertFalse(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V15.0.0")) { "15.9.9" })
         assertFalse(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V15.0.0")) { "15.0" })
     }
 
     @Test
     fun `display 属性为空时回退 rom version 比较`() {
-        assertTrue(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V16.0.7")) { "" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V16.0.0")) { "" })
+        assertTrue(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V16")) { "" })
         assertTrue(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "v16.1.0")) { "" })
         assertTrue(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V17.0.0")) { "" })
         assertTrue(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V17")) { "" })
-        assertFalse(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V16.0.0")) { "" })
         assertFalse(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V15.0.2")) { "" })
+        assertFalse(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V15.0.0")) { "" })
         assertFalse(ColorOsPermissionMonitor.isToggleHidden(Rom("coloros", "V14.0.0")) { "" })
-        assertFalse(ColorOsPermissionMonitor.isToggleHidden(otherRom) { "16.0.7" })
+        assertFalse(ColorOsPermissionMonitor.isToggleHidden(otherRom) { "16.0.0" })
     }
 
     @Test
@@ -145,11 +148,11 @@ class ColorOsPermissionMonitorTest {
     @Test
     fun `detect 同步计算 shouldRemind 且不改变 isRestricted 语义`() {
         val oldVer = ColorOsPermissionMonitor.detect(
-            rom = Rom("coloros", "V16.0.0"),
+            rom = Rom("coloros", "V15.0.0"),
             prop = { key ->
                 when (key) {
                     ColorOsPermissionMonitor.PROP_PERMISSION_ENABLE -> "true"
-                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.5"
+                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "15.0"
                     else -> ""
                 }
             },
@@ -162,7 +165,7 @@ class ColorOsPermissionMonitorTest {
             prop = { key ->
                 when (key) {
                     ColorOsPermissionMonitor.PROP_PERMISSION_ENABLE -> "true"
-                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.7"
+                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.0"
                     else -> ""
                 }
             },
@@ -175,7 +178,7 @@ class ColorOsPermissionMonitorTest {
             prop = { key ->
                 when (key) {
                     ColorOsPermissionMonitor.PROP_PERMISSION_ENABLE -> "false"
-                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.7"
+                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.0"
                     else -> ""
                 }
             },

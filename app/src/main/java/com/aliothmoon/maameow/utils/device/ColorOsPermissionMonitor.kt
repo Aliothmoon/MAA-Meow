@@ -10,7 +10,7 @@ internal object ColorOsPermissionMonitor {
     const val PROP_PERMISSION_ENABLE = "persist.sys.permission.enable"
     const val PROP_OPLUSROM_DISPLAY = "ro.build.version.oplusrom.display"
 
-    private val HIDDEN_SINCE = intArrayOf(16, 0, 7)
+    private val HIDDEN_SINCE = intArrayOf(16, 0, 0)
 
     // 允许 V/v 前缀 + 1~3 位分段版本，结尾须为末尾或非字母数字点分隔符，防日期/构建号误判
     private val VERSION_PATTERN =
@@ -62,7 +62,7 @@ internal object ColorOsPermissionMonitor {
         shizukuGrantDenied: () -> Boolean = { false },
     ): Boolean = detect(shizukuGrantDenied = shizukuGrantDenied).isRestricted
 
-    // oplusrom 仅报大版本（如 V16.0.0），16.0.7 等 OTA 小版本在 oplusrom.display
+    // 优先读 oplusrom.display（如 16.0.3），缺失时回退 rom.version（oplusrom）
     fun isToggleHidden(
         rom: Rom = RomDetector.current,
         prop: (String) -> String = SystemProps::get,

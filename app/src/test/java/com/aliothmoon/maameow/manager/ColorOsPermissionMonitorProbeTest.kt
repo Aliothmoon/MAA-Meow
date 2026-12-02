@@ -67,12 +67,12 @@ class ColorOsPermissionMonitorProbeTest {
     }
 
     @Test
-    fun `16_0_7 及以上受限时 shouldRemind 为 true，低版本为 false`() = runBlocking {
+    fun `16_0_0 及以上受限时 shouldRemind 为 true，低版本为 false`() = runBlocking {
         val oldVer = ColorOsPermissionMonitorProbe.detect(
-            rom = colorOs,
+            rom = Rom("coloros", "V15.0.0"),
             prop = { key ->
                 when (key) {
-                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.5"
+                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "15.0"
                     else -> ""
                 }
             },
@@ -86,7 +86,7 @@ class ColorOsPermissionMonitorProbeTest {
             rom = colorOs,
             prop = { key ->
                 when (key) {
-                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.7"
+                    ColorOsPermissionMonitor.PROP_OPLUSROM_DISPLAY -> "16.0.0"
                     else -> ""
                 }
             },
