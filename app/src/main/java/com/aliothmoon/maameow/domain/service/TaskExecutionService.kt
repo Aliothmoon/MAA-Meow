@@ -127,7 +127,6 @@ class TaskExecutionService : Service() {
     private var boundToken: Long = 0L
     private var observeToken: Long = 0L
     private var lastStartId: Int = 0
-    private var stoppingOnRestart = false
 
     /** startForeground 被系统拒绝后本实例已 stopSelf，排队中的 start 不再重试 */
     private var foregroundDenied = false
@@ -168,11 +167,6 @@ class TaskExecutionService : Service() {
         if (foregroundDenied) return START_NOT_STICKY
         bindToken()
         val snapshot = currentSnapshot()
-        if (stoppingOnRestart && isTerminal(snapshot.state)) {
-            stopSelfResult(startId)
-            return START_NOT_STICKY
-        }
-        stoppingOnRestart = false
         if (isSystemRestart(boundToken) ||
             (intent?.action == ACTION_RECLAIM_ORPHAN_FGS && isTerminal(snapshot.state))
         ) {
@@ -214,7 +208,6 @@ class TaskExecutionService : Service() {
 
     /** 系统重建或回收残留时没有进度可展示；不先 startForeground 就停会崩，挂上即撤 */
     private fun stopRestarted() {
-        stoppingOnRestart = true
         Timber.i("TaskExecutionService: reclaiming/stopping foreground without an active run")
         try {
             val notification = fallbackForegroundNotification(currentSnapshot())
