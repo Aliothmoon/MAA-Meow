@@ -131,10 +131,12 @@ def download_file(url: str, dest: Path):
             resp_ctx = urllib.request.urlopen(req, timeout=600)
         else:
             raise
+    # 先写 .part，校验完整再改名，中断或截断都不会留下冒充完整文件的缓存
+    part = dest.with_name(dest.name + ".part")
     with resp_ctx as resp:
         total = int(resp.headers.get("Content-Length", 0))
         downloaded = 0
-        with open(dest, "wb") as f:
+        with open(part, "wb") as f:
             while True:
                 chunk = resp.read(1024 * 1024)  # 1MB chunks
                 if not chunk:
@@ -147,6 +149,11 @@ def download_file(url: str, dest: Path):
                     total_mb = total / (1024 * 1024)
                     print(f"\r    {mb:.1f}/{total_mb:.1f} MB ({pct}%)", end="", flush=True)
         print()
+    if total > 0 and downloaded != total:
+        part.unlink()
+        print(f"[ERROR] {dest.name} truncated: {downloaded}/{total} bytes, rerun to retry")
+        sys.exit(1)
+    part.replace(dest)
 
 
 def get_release_assets(tag: str = None, repo: str = None) -> list:
@@ -382,12 +389,6 @@ def main():
     print("==> MAA Core Download & Deploy")
     print("=" * 55)
 
-    # Always clean assets resource dir to avoid stale files from previous versions
-    assets_dir = project_root / ASSETS_RESOURCE_DIR
-    if assets_dir.exists():
-        print(f"[DELETE] Cleaning resource dir: {assets_dir}")
-        shutil.rmtree(assets_dir)
-
     target_abis = list(ABI_MAP.values()) if args.abi == "all" else [args.abi]
     tag_name = args.tag if args.tag and args.tag != "latest" else None
 
@@ -424,6 +425,12 @@ def main():
     if not tarballs:
         print("[ERROR] No tar.gz files found in cache. Run without --skip-download first.")
         sys.exit(1)
+
+    # 下载和选包都成功后才清旧资源，失败时保留上一次的完整部署
+    assets_dir = project_root / ASSETS_RESOURCE_DIR
+    if assets_dir.exists():
+        print(f"[DELETE] Cleaning resource dir: {assets_dir}")
+        shutil.rmtree(assets_dir)
 
     for tarball, abi in tarballs:
         extract_and_deploy(tarball, abi, project_root)
