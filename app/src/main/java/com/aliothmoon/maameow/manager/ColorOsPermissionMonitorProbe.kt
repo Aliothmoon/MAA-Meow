@@ -27,5 +27,5 @@ internal object ColorOsPermissionMonitorProbe {
     suspend fun isRestricted(): Boolean = detect().isRestricted
 
     suspend fun shouldRemindUser(): Boolean =
-        ColorOsPermissionMonitor.isToggleHidden() && isRestricted()
+        ColorOsPermissionMonitor.isToggleHidden() && detect().shouldRemind
 }

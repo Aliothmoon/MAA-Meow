@@ -60,7 +60,7 @@ val useCaseModule = module {
                 }
             },
             isAdbInputRestricted = XiaomiAdbInput::isRestricted,
-            isColorOsPermissionMonitorEnabled = { ColorOsPermissionMonitorProbe.shouldRemindUser() },
+            isColorOsPermissionMonitorEnabled = ColorOsPermissionMonitorProbe::shouldRemindUser,
         )
     }
     factory {

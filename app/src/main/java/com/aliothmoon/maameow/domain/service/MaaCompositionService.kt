@@ -1014,9 +1014,9 @@ class MaaCompositionService(
         val colorOsMonitor = ColorOsPermissionMonitorProbe.detect()
         if (colorOsMonitor.source != ColorOsPermissionMonitor.Source.NON_COLOROS) {
             sessionLogger.appendToFileOnly(
-                "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
+                "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} remind=${colorOsMonitor.shouldRemind} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
             )
-            if (colorOsMonitor.isRestricted && ColorOsPermissionMonitor.isToggleHidden()) {
+            if (colorOsMonitor.shouldRemind) {
                 sessionLogger.appendAndWait(
                     context.getString(R.string.task_start_coloros_permission_monitor_warning_log),
                     LogLevel.WARNING
