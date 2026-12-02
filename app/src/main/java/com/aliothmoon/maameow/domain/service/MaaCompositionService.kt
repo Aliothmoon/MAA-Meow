@@ -807,7 +807,7 @@ class MaaCompositionService(
             permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
         )
         try {
-            remote.bounded("grantSelfBatteryExemption", PERMISSION_GRANT_TIMEOUT_MS) {
+            remote.bounded("grantSelfBatteryExemption") {
                 it.grantPermissions(request)
             }
         } catch (e: CancellationException) {
@@ -827,7 +827,7 @@ class MaaCompositionService(
             permissions = PermissionGrantRequest.PERM_BATTERY or PermissionGrantRequest.PERM_BACKGROUND,
         )
         try {
-            remote.bounded("grantGameBatteryExemption", PERMISSION_GRANT_TIMEOUT_MS) {
+            remote.bounded("grantGameBatteryExemption") {
                 it.grantPermissions(request)
             }
             Timber.d("Battery exemption granted for game: %s", pkg)
@@ -1052,9 +1052,11 @@ class MaaCompositionService(
         return withContext(Dispatchers.IO) {
             checkPreconditions(mode, clientType)?.let { return@withContext it }
 
+            var enteredStarting = false
             try {
                 grantSelfBatteryExemption()
                 setRunState(MaaExecutionState.STARTING)
+                enteredStarting = true
                 useRemoteService { service ->
                     if (mode == RunMode.BACKGROUND
                         && runCatching { service.isSmartResolutionEnabled() }.getOrDefault(false)
@@ -1095,7 +1097,7 @@ class MaaCompositionService(
                 throw e
             } catch (e: RemoteCallStuckException) {
                 Timber.e(e, "Elevated service stuck during start")
-                if (_state.value != MaaExecutionState.STARTING) liveCoordinator.beginRun()
+                if (!enteredStarting) liveCoordinator.beginRun()
                 failStart(
                     context.getString(R.string.runlog_remote_call_stuck), "REMOTE_CALL_STUCK",
                     StartResult.RemoteCallStuck,
@@ -1288,9 +1290,8 @@ class MaaCompositionService(
     )
 }
 
-// 正常毫秒级，15s 没回就是卡死
+// 常规调用毫秒级，省电授权首轮含 shell 命令；15s 没回视为卡死
 private const val DISPLAY_CALL_TIMEOUT_MS = 15_000L
-private const val PERMISSION_GRANT_TIMEOUT_MS = 5_000L
 
 // VDM 关联最长 17s，另加逐档回退
 private const val START_DISPLAY_TIMEOUT_MS = 30_000L
