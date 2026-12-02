@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.data.model
 
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
+import com.aliothmoon.maameow.domain.enums.RoguelikeMode
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.serialization.json.Json
@@ -92,6 +93,18 @@ class RoguelikeStartingOpersTest {
             useAdditionalStartingOpers = true,
         )
         assertEquals(listOf("维什戴尔", "阿米娅"), names(config))
+    }
+
+    // 月度小队 core 不用开局干员，牛牛成就不能因残留配置解锁，对齐 WPF isPallasStarter
+    @Test
+    fun monthlySquadReportsNoStartingOper() {
+        val config = RoguelikeConfig(startingOpers = listOf(RoguelikeStartingOper("帕拉斯")))
+
+        assertEquals(listOf("帕拉斯"), config.normalizedStartingOperNames(resourceDataManager))
+        assertTrue(
+            config.copy(mode = RoguelikeMode.Squad)
+                .normalizedStartingOperNames(resourceDataManager).isEmpty()
+        )
     }
 
     @Test

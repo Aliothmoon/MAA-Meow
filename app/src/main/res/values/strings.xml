@@ -1713,7 +1713,7 @@
     <string name="panel_roguelike_monthly_squad_comms">月度小队通讯</string>
     <string name="panel_roguelike_monthly_squad_comms_tip">勾选后，MAA 会检查是否已解锁当前小队的全部通讯，全部解锁后才会切换下一个月度小队
 若只需获取奖励，可取消勾选以减少重复探索
-MAA 不会因为取消勾选此选项而提前在局内结束探索</string>
+奖励已领取但通讯未全部解锁时，MAA 不按小队任务提前结束探索</string>
     <string name="panel_roguelike_exploration_settings">深入调查模式设置</string>
     <string name="panel_roguelike_exploration_auto_iterate">深入调查自动切换</string>
     <string name="panel_roguelike_collapse_settings">刷坍缩范式设置</string>
@@ -1757,7 +1757,7 @@ MAA 不会因为取消勾选此选项而提前在局内结束探索</string>
     <string name="panel_roguelike_mode_desc_exp">刷等级，尽可能稳定地打更多层数</string>
     <string name="panel_roguelike_mode_desc_investment">刷源石锭，投资完成后自动退出</string>
     <string name="panel_roguelike_mode_desc_collectible">刷开局，刷取热水壶或精二干员开局</string>
-    <string name="panel_roguelike_mode_desc_squad">刷月度小队，尽可能稳定地打更多层数</string>
+    <string name="panel_roguelike_mode_desc_squad">刷月度小队，按小队任务提前结束探索</string>
     <string name="panel_roguelike_mode_desc_exploration">刷深入调查，尽可能稳定地打更多层数</string>
     <string name="panel_roguelike_mode_desc_clp_pds">刷坍缩范式，遇到非稀有坍缩范式后直接重开</string>
     <string name="panel_roguelike_mode_desc_find_playtime">刷常乐节点，第一层进洞，找不到需要的节点就重开</string>
