@@ -161,10 +161,8 @@ class CrashLogRecovery(
             }
 
             Target.CORE -> appendFile(File(pathConfig.debugDir, "logcat/core/core.log"), content)
-            Target.REMOTE -> {
-                val remoteDir = File(pathConfig.debugDir, "logcat/remote")
-                appendFile(RemoteLogRingSlots.newestSlotFile(remoteDir), content)
-            }
+            // 写内部槽，外置那份由镜像带过去
+            Target.REMOTE -> appendFile(RemoteLogRingSlots.newestSlotFile(pathConfig.outDir), content)
         }
     }
 

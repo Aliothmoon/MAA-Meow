@@ -3,12 +3,14 @@ package com.aliothmoon.maameow.core
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.log.DebugReconcile
 import com.aliothmoon.maameow.data.log.LogMirror
+import com.aliothmoon.maameow.manager.RemoteServiceManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -20,7 +22,7 @@ import java.io.File
 
 /**
  * worker 输出到外置的同步：
- * - 日志：worker 在跑时每 3 秒合并镜像一次
+ * - 日志：worker 或提权进程在跑时每 3 秒合并镜像一次
  * - 调试产物：RemoteService 提示有变化时按清单对账拉取
  * 任务出错取证、导出前调 [flush] 两样都立即刷
  */
@@ -39,9 +41,11 @@ class OutputMirror(
 
     fun start() {
         scope.launch {
-            coreWorker.service.collectLatest { core ->
+            combine(coreWorker.service, RemoteServiceManager.state) { core, remote ->
+                core != null || remote is RemoteServiceManager.ServiceState.Connected
+            }.distinctUntilChanged().collectLatest { active ->
                 flush()
-                while (core != null) {
+                while (active) {
                     delay(INTERVAL_MS)
                     mirrorLogs()
                 }

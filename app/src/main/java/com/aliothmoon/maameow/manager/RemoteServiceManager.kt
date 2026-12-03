@@ -211,7 +211,8 @@ object RemoteServiceManager {
         RemoteAccessCoordinator.initialize(appSettings)
         RootRemoteServiceConnector.initialize(context)
         ShizukuProcessServiceConnector.initialize(context)
-        val remoteLogDir = File(pathConfig.debugDir, "logcat/remote")
+        // 提权进程只写 App 内部文件，外置 logcat/remote 由 OutputMirror 镜像
+        val remoteLogDir = pathConfig.outDir
         RootServiceBootstrapRegistry.setRemoteLogProvider {
             runCatching {
                 val fds = RemoteLogRingSlots.openForHandshake(remoteLogDir, LogConfig.REMOTE_LOG_RING_SLOTS)

@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.data.log
 
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.utils.JsonUtils
+import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.FileOutputStream
@@ -32,7 +33,7 @@ internal class LogMirror(
         val asstBytes: Long = 0,
         val asstHead: String = "",
         val crashBytes: Long = 0,
-        /** worker 日志环各槽：已镜像字节数与槽头哈希 */
+        /** worker 与提权进程日志环各槽：已镜像字节数与槽头哈希 */
         val slots: Map<String, Slot> = emptyMap(),
     )
 
@@ -47,7 +48,8 @@ internal class LogMirror(
         val prev = load()
         var next = mirrorAsst(prev)
         next = mirrorCrash(next)
-        next = mirrorCoreLog(next)
+        next = mirrorRing(next, CoreMountPlanner.coreLogSlots(outDir), File(externalDebugDir, CORE_LOG_DIR))
+        next = mirrorRing(next, RemoteLogRingSlots.allSlotFiles(outDir), File(externalDebugDir, REMOTE_LOG_DIR))
         if (next != prev) save(next)
     }
 
@@ -108,10 +110,9 @@ internal class LogMirror(
     }
 
     /** 环形槽写满会被清空换下一个，内容变短或槽头变了就从 0 重抄 */
-    private fun mirrorCoreLog(prev: State): State {
-        val dir = File(externalDebugDir, CORE_LOG_DIR)
+    private fun mirrorRing(prev: State, sources: List<File>, dir: File): State {
         val slots = prev.slots.toMutableMap()
-        for (src in CoreMountPlanner.coreLogSlots(outDir)) {
+        for (src in sources) {
             if (!src.isFile) continue
             val dst = File(dir, src.name)
             val old = slots[src.name] ?: Slot()
@@ -209,6 +210,7 @@ internal class LogMirror(
         const val ASST_BAK_LOG = "asst.bak.log"
         const val CRASH_LOG = "crash.log"
         const val CORE_LOG_DIR = "logcat/core"
+        const val REMOTE_LOG_DIR = "logcat/remote"
         private const val CTL_SIZE = 32
         private const val CTL_MAGIC = 0x4C544341 // 'ACTL'
         private const val HEAD_BYTES = 256L
