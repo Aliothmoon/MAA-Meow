@@ -227,12 +227,12 @@ class TaskChainState(
                 val prefs = context.store.data.first()
                 val storedActiveId = prefs[ACTIVE_PROFILE_KEY]
 
-                val decodedProfiles = prefs[PROFILES_KEY]?.let {
+                val rawProfiles = prefs[PROFILES_KEY]?.let {
                     runCatching { json.decodeFromString<List<TaskProfile>>(it) }.onFailure { e ->
                         Timber.e(e, "TaskChainState decodeFromString error")
                     }.getOrNull()
-                }?.migrated()
-                val storedProfiles = decodedProfiles?.let { adoptReclamation(it, storedActiveId) }
+                }
+                val storedProfiles = rawProfiles?.migrated()?.let { adoptReclamation(it, storedActiveId) }
 
                 val needsDefaultProfile = storedProfiles.isNullOrEmpty()
 
@@ -246,9 +246,9 @@ class TaskChainState(
                 val activeProfile =
                     profiles.firstOrNull { it.id == storedActiveId } ?: profiles.first()
 
-                // 迁出生息演算会换成新列表
+                // 迁移改写（旧路径、生息演算迁出等）要落盘，按内容比较
                 val needsSync = needsDefaultProfile || storedActiveId != activeProfile.id ||
-                        storedProfiles !== decodedProfiles
+                        storedProfiles != rawProfiles
 
                 locked {
                     profileListRecreated = needsDefaultProfile
