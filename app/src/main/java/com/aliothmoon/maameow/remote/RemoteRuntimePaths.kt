@@ -37,6 +37,9 @@ object RemoteRuntimePaths {
         return "/data/local/tmp/$dirName"
     }
 
+    /** worker 的 UserDir 本地暂存（debug、cache），App 不可见 */
+    val WORKER_USER_DIR: String = "$RUNTIME_DIR/userdir"
+
     fun bootLogFile(fileName: String, applicationId: String = BuildConfig.APPLICATION_ID): File =
         File(runtimeDirFor(applicationId), File(fileName).name)
 }

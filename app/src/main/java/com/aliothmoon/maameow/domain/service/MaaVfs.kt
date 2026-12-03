@@ -15,6 +15,23 @@ object MaaVfsPaths {
     fun globalRoot(clientType: String): String =
         "$BASE_RESOURCE_DIR/global/$clientType"
 
+    // ---- worker 挂载点（App 生成挂载表，worker 只按表执行）----
+    const val GAME_PACKAGE_ROOT = "$ROOT/game_package"
+    const val HOT_UPDATE_ROOT = "$ROOT/hot_update"
+    const val OVERRIDES_ROOT = "$ROOT/overrides"
+    const val USER_DIR = "$ROOT/userdir"
+    const val ASST_LOG = "$USER_DIR/debug/asst.log"
+    const val ASST_BAK_LOG = "$USER_DIR/debug/asst.bak.log"
+    const val ASST_CTL = "$USER_DIR/debug/asst.ctl"
+    const val CRASH_LOG = "$USER_DIR/crash.log"
+
+    fun hotUpdateGlobalRoot(clientType: String): String =
+        "$HOT_UPDATE_ROOT/resource/global/$clientType"
+
+    /** 任务参数引用的文件：按内容哈希暂存，同名文件改了内容也不会改到已入队任务要读的那份 */
+    fun stagedFile(bucket: String, hash: String, name: String): String =
+        "$ROOT/$bucket/$hash/$name"
+
     /** /maa_vfs 下的资源路径换成 pak 内相对路径；不是资源路径返回 null */
     fun packRelPath(path: String): String? = when {
         path.startsWith(BASE_RESOURCE_PREFIX) -> path.removePrefix(BASE_RESOURCE_PREFIX)

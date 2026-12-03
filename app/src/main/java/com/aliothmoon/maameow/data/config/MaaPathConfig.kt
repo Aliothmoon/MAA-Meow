@@ -44,6 +44,15 @@ class MaaPathConfig(
     val syncResourceDir: File
         get() = File(syncRootDir, RESOURCE)
 
+    /** worker 读的输入暂存（game_package、overrides、任务引用的文件），worker 重启时整体清理 */
+    val stageDir: File
+        get() = File(internalMaaDir, "stage")
+
+    /** worker 写的输出（asst 两槽与代际、crash.log），App 预开 fd 交出 */
+    val outDir: File by lazy {
+        File(internalMaaDir, "out").apply { mkdirs() }
+    }
+
     /** 日志导出等临时压缩包缓存目录 */
     val exportCacheDir: File by lazy {
         File(context.cacheDir, "exports").apply { mkdirs() }
