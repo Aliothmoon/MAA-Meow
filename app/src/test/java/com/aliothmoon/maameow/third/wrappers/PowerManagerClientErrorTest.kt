@@ -4,32 +4,29 @@ import android.os.IBinder
 import android.os.IInterface
 import android.os.SystemClock
 import com.aliothmoon.maameow.third.Ln
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import java.lang.reflect.InvocationTargetException
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class PowerManagerClientErrorTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Ln::class, SystemClock::class)
+        clearStaticMockk(Ln::class, SystemClock::class)
         every { SystemClock.uptimeMillis() } returns 1234L
         every { Ln.w(any()) } just runs
         every { Ln.e(any(), any()) } just runs
-    }
-
-    @After
-    fun tearDown() {
-        unmockkStatic(Ln::class, SystemClock::class)
     }
 
     @Test
@@ -122,4 +119,15 @@ class PowerManagerClientErrorTest {
     }
 
     private class RemoteException : Exception()
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class, SystemClock::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class, SystemClock::class)
+    }
 }

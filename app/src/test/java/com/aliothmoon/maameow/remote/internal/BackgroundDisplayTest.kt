@@ -5,16 +5,19 @@ import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.VirtualDisplayBackendMode
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
 import com.aliothmoon.maameow.third.Ln
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class BackgroundDisplayTest {
@@ -22,7 +25,7 @@ class BackgroundDisplayTest {
     @Before
     fun setUp() {
         BackgroundDisplay.resetForTest()
-        mockkStatic(Ln::class)
+        clearStaticMockk(Ln::class)
         every { Ln.i(any()) } just runs
         every { Ln.w(any()) } just runs
         every { Ln.e(any()) } just runs
@@ -31,7 +34,6 @@ class BackgroundDisplayTest {
     @After
     fun tearDown() {
         BackgroundDisplay.resetForTest()
-        unmockkStatic(Ln::class)
     }
 
     @Test
@@ -389,5 +391,16 @@ class BackgroundDisplayTest {
             if (vdmActive) vdmGroupId else VirtualDisplayManager.DISPLAY_GROUP_UNKNOWN
         override fun vdmHasOwnFocus(): Boolean = vdmActive && vdmOwnFocus
         override fun vdmSharesDefaultClipboard(): Boolean = vdmActive && vdmSharesDefaultClipboard
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class)
     }
 }

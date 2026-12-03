@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.domain.launch
 
+import com.aliothmoon.maameow.coVerifyEventually
 import android.content.Intent
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.TaskChainNode
@@ -522,7 +523,7 @@ class LaunchPipelineTest {
     fun closeGame_naturalEnd_stopsVirtualDisplay() = runBlocking<Unit> {
         pipeline().execute(scheduleRequest(closeGame = true)).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000, exactly = 1) { composition.stopVirtualDisplay() }
+        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { composition.stopVirtualDisplay() }
     }
 
     /** 掉线等回调侧中止视同结束，须关游戏 */
@@ -530,7 +531,7 @@ class LaunchPipelineTest {
     fun closeGame_callbackAbort_stopsVirtualDisplay() = runBlocking<Unit> {
         pipeline().execute(scheduleRequest(closeGame = true)).join()
         driveTaskToStop(MaaCompositionService.StopOrigin.CALLBACK)
-        coVerify(timeout = 5_000, exactly = 1) { composition.stopVirtualDisplay() }
+        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { composition.stopVirtualDisplay() }
     }
 
     /** 用户手动停止保留游戏 */
@@ -634,7 +635,7 @@ class LaunchPipelineTest {
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
         coVerify(exactly = 1) { screenSaver.show() }
         driveTaskToEnd()
-        coVerify(timeout = 5_000, exactly = 1) { screenSaver.hide() }
+        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { screenSaver.hide() }
     }
 
     @Test
@@ -891,7 +892,7 @@ class LaunchPipelineTest {
             StartTaskChainUseCase.Result.Success
         }
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
-        coVerify(timeout = 5_000, exactly = 1) { screenSaver.hide() }
+        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { screenSaver.hide() }
     }
 
     private fun externalRequest(id: String = "ext-1") = LaunchRequest(

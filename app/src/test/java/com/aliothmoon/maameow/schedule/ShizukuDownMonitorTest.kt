@@ -11,13 +11,15 @@ import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
 import com.aliothmoon.maameow.schedule.service.ShizukuDownMonitor
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.clearMocks
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
-import org.junit.After
+import kotlinx.coroutines.test.runTest
+import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 /** 到点必失败的才提醒：后端是 Shizuku、有启用的定时、等过 binder 仍不在 */
@@ -36,21 +38,13 @@ class ShizukuDownMonitorTest {
 
     @Before
     fun setUp() {
-        // RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
-        mockkObject(ShizukuManager, RootManager)
-        every { ShizukuManager.isAvailable() } returns false
-        every { ShizukuManager.isGranted() } returns false
-        every { RootManager.isAvailable() } returns false
-        every { RootManager.isGranted() } returns false
-        mockkObject(RemoteAccessCoordinator)
+        clearMocks(ShizukuManager, RootManager, RemoteAccessCoordinator)
+        stubBackends()
         every { RemoteAccessCoordinator.configuredBackend() } returns RemoteBackend.SHIZUKU
     }
 
-    @After
-    fun tearDown() = unmockkAll()
-
     @Test
-    fun down_withEnabledSchedule_remindsAndReports() = runBlocking {
+    fun down_withEnabledSchedule_remindsAndReports() = runTest {
         strategies.value = listOf(daily, daily.copy(id = "off", enabled = false))
 
         monitor.check(afterBoot = true)
@@ -60,7 +54,7 @@ class ShizukuDownMonitorTest {
     }
 
     @Test
-    fun running_staysQuiet() = runBlocking {
+    fun running_staysQuiet() = runTest {
         strategies.value = listOf(daily)
         every { ShizukuManager.isAvailable() } returns true
 
@@ -71,7 +65,7 @@ class ShizukuDownMonitorTest {
     }
 
     @Test
-    fun noEnabledSchedule_staysQuiet() = runBlocking {
+    fun noEnabledSchedule_staysQuiet() = runTest {
         strategies.value = listOf(daily.copy(enabled = false))
 
         monitor.check(afterBoot = true)
@@ -80,12 +74,34 @@ class ShizukuDownMonitorTest {
     }
 
     @Test
-    fun rootBackend_staysQuiet() = runBlocking {
+    fun rootBackend_staysQuiet() = runTest {
         strategies.value = listOf(daily)
         every { RemoteAccessCoordinator.configuredBackend() } returns RemoteBackend.ROOT
 
         monitor.check(afterBoot = true)
 
         verify(exactly = 0) { notifications.notifyShizukuDown(any()) }
+    }
+
+    companion object {
+        private fun stubBackends() {
+            every { ShizukuManager.isAvailable() } returns false
+            every { ShizukuManager.isGranted() } returns false
+            every { RootManager.isAvailable() } returns false
+            every { RootManager.isGranted() } returns false
+        }
+
+        // object mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次；RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() {
+            mockkObject(ShizukuManager, RootManager)
+            stubBackends()
+            mockkObject(RemoteAccessCoordinator)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkAll()
     }
 }

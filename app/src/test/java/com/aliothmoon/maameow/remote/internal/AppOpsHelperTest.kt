@@ -5,6 +5,7 @@ import android.app.AppOpsManager.MODE_DEFAULT
 import android.app.AppOpsManager.MODE_IGNORED
 import com.aliothmoon.maameow.third.Ln
 import com.android.internal.app.IAppOpsService
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -12,11 +13,12 @@ import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import io.mockk.verify
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class AppOpsHelperTest {
@@ -30,13 +32,10 @@ class AppOpsHelperTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Ln::class)
+        clearStaticMockk(Ln::class)
         every { Ln.i(any()) } just runs
         every { Ln.w(any()) } just runs
     }
-
-    @After
-    fun tearDown() = unmockkStatic(Ln::class)
 
     @Test
     fun set_packageOp_writesPackageModeOnly() {
@@ -219,5 +218,16 @@ class AppOpsHelperTest {
         verify { service.setUidMode(code, uid, MODE_ALLOWED) }
         verify { service.setMode(code, uid, pkg, MODE_ALLOWED) }
         verify(exactly = 0) { service.setUidMode(code, uid, MODE_DEFAULT) }
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class)
     }
 }

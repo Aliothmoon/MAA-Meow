@@ -1,17 +1,19 @@
 package com.aliothmoon.maameow.remote.recovery
 
 import com.aliothmoon.maameow.third.Ln
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -28,12 +30,9 @@ class RecoveryLeaseTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Ln::class)
+        clearStaticMockk(Ln::class)
         every { Ln.w(any()) } just runs
     }
-
-    @After
-    fun tearDown() = unmockkStatic(Ln::class)
 
     @Test
     fun isAddressInUse_distinguishesContentionFromPermissionFailure() {
@@ -94,5 +93,16 @@ class RecoveryLeaseTest {
         } finally {
             first!!.close()
         }
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class)
     }
 }

@@ -9,6 +9,7 @@ import com.aliothmoon.maameow.data.repository.FakePreferencesDataStore
 import com.aliothmoon.maameow.domain.models.AppSettingsSchema
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
+import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -25,10 +26,11 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,10 +38,17 @@ class AppSettingsColdStartTest {
     private val context = mockk<Context>(relaxed = true)
 
     @Before
-    fun setUp() = mockkObject(AppSettingsManager.Companion)
+    fun setUp() = clearMocks(AppSettingsManager.Companion)
 
-    @After
-    fun tearDown() = unmockkObject(AppSettingsManager.Companion)
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() = mockkObject(AppSettingsManager.Companion)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkObject(AppSettingsManager.Companion)
+    }
 
     @Test
     fun slowReadDoesNotBlockConstructionAndReadinessPublishesAllPersistedFields() = runTest {

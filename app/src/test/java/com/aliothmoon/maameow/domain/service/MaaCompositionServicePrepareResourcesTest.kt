@@ -16,18 +16,20 @@ import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteAccessState
 import com.aliothmoon.maameow.manager.RootManager
 import com.aliothmoon.maameow.manager.ShizukuManager
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.unmockkAll
+import io.mockk.unmockkObject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -55,13 +57,8 @@ class MaaCompositionServicePrepareResourcesTest {
 
     @Before
     fun setUp() {
-        // RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
-        mockkObject(ShizukuManager, RootManager)
-        every { ShizukuManager.isAvailable() } returns true
-        every { ShizukuManager.isGranted() } returns true
-        every { RootManager.isAvailable() } returns false
-        every { RootManager.isGranted() } returns false
-        mockkObject(RemoteAccessCoordinator)
+        clearMocks(ShizukuManager, RootManager, RemoteAccessCoordinator)
+        stubBackends()
         every { RemoteAccessCoordinator.refresh() } returns RemoteAccessState(
             shizukuAvailable = true,
             shizukuGranted = true,
@@ -69,9 +66,6 @@ class MaaCompositionServicePrepareResourcesTest {
         )
         gate.service = createService()
     }
-
-    @After
-    fun tearDown() = unmockkAll()
 
     @Test
     fun awaitsHotUpdateOutsideLock_beforeLoading() = runBlocking {
@@ -160,5 +154,25 @@ class MaaCompositionServicePrepareResourcesTest {
 
     companion object {
         private const val CLIENT = "YoStarEN"
+
+        private fun stubBackends() {
+            every { ShizukuManager.isAvailable() } returns true
+            every { ShizukuManager.isGranted() } returns true
+            every { RootManager.isAvailable() } returns false
+            every { RootManager.isGranted() } returns false
+        }
+
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() {
+            // RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
+            mockkObject(ShizukuManager, RootManager)
+            stubBackends()
+            mockkObject(RemoteAccessCoordinator)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkObject(RemoteAccessCoordinator, ShizukuManager, RootManager)
     }
 }

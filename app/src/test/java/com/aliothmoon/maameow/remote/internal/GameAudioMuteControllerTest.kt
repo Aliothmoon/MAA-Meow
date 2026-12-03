@@ -6,18 +6,20 @@ import com.aliothmoon.maameow.remote.recovery.AudioMuteRecord
 import com.aliothmoon.maameow.remote.recovery.RecoveryJournalFile
 import com.aliothmoon.maameow.remote.recovery.RecoveryJournalSession
 import com.aliothmoon.maameow.third.Ln
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -30,15 +32,12 @@ class GameAudioMuteControllerTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Ln::class)
+        clearStaticMockk(Ln::class)
         every { Ln.d(any()) } just runs
         every { Ln.i(any()) } just runs
         every { Ln.w(any()) } just runs
         every { Ln.e(any()) } just runs
     }
-
-    @After
-    fun tearDown() = unmockkStatic(Ln::class)
 
     @Test
     fun playAudioRestoredOnlyWhenAllowed() {
@@ -299,7 +298,16 @@ class GameAudioMuteControllerTest {
         }
     }
 
-    private companion object {
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class)
+
         const val PKG_A = "com.hypergryph.arknights"
         const val PKG_B = "com.hypergryph.arknights.bilibili"
         const val UID_A = 10200

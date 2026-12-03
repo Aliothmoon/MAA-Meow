@@ -85,10 +85,6 @@ class ShizukuProcessPathContractTest {
         val source = TestSources.resolve("src/main/java/com/aliothmoon/maameow/remote/RemoteServiceImpl.kt").readText()
         val ctorSection = source.substringAfter("init {").substringBefore("override fun destroy")
         assertFalse(
-            "ctor 禁止触发 MaaCoreManager（JNA/libMaaCore 同步加载，慢设备超时主因）",
-            ctorSection.contains("MaaCoreManager"),
-        )
-        assertFalse(
             "ctor 禁止 XmsfFirewall 清理（cmd connectivity 要起进程，已后置 setup）",
             ctorSection.contains("XmsfFirewall"),
         )

@@ -13,6 +13,11 @@ plugins {
     id("com.aliothmoon.maameow.i18n-verify")
 }
 
+/** 单测 JVM 的 -javaagent：ByteBuddy agent 原始 jar */
+val mockkAgent: Configuration by configurations.creating {
+    isTransitive = false
+}
+
 val localProperties = Properties().apply {
     val localPropertiesFile = rootProject.file("local.properties")
     if (localPropertiesFile.exists()) {
@@ -201,6 +206,15 @@ android {
     testOptions {
         unitTests.all {
             it.maxHeapSize = "1536m"
+            // 每个 fork 都要付一次 MockK agent 冷启动（约 5-10 秒），开多了反而慢
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+            // MockK 运行时 attach ByteBuddy agent 在 Windows 上要 10 秒以上，启动时直接挂上
+            // 测试类路径上的那份被 AGP 转换过、丢了 manifest，挂不上，单独取原始 jar
+            // 只捕获局部的 FileCollection，捕获脚本对象存不进配置缓存
+            val agent: FileCollection = mockkAgent
+            it.jvmArgumentProviders.add(CommandLineArgumentProvider {
+                listOf("-javaagent:${agent.singleFile.absolutePath}")
+            })
         }
     }
 }
@@ -272,6 +286,8 @@ dependencies {
     // Kotlin Serialization
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xzakota.focus.api)
+
+    mockkAgent(libs.byte.buddy.agent)
 
     // 提权进程代码的单测要 mock 隐藏接口
     testImplementation(project(":hidden-api"))

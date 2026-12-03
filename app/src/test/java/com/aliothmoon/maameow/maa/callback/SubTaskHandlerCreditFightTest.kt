@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.maa.callback
 
+import com.aliothmoon.maameow.coVerifyEventually
 import android.content.Context
 import android.content.res.Resources
 import com.alibaba.fastjson2.JSONObject
@@ -8,10 +9,12 @@ import com.aliothmoon.maameow.data.resource.ServerTimezone
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.clearMocks
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import java.time.LocalDate
 
@@ -49,13 +52,10 @@ class SubTaskHandlerCreditFightTest {
     fun setUp() {
         MaaStringRes.clearCacheForTest()
         // 固定各服务器日期，断言不受真实时钟跨日影响
-        mockkObject(ServerTimezone)
+        clearMocks(ServerTimezone)
         every { ServerTimezone.getYjDate("Official") } returns officialDate
         every { ServerTimezone.getYjDate("YoStarEN") } returns enDate
     }
-
-    @After
-    fun tearDown() = unmockkObject(ServerTimezone)
 
     private fun completed(task: String, taskId: Int = 325, chain: String = "Mall") =
         JSONObject.of("subtask", "ProcessTask", "taskchain", chain, "taskid", taskId,
@@ -64,7 +64,7 @@ class SubTaskHandlerCreditFightTest {
     @Test
     fun successfulCreditFightRecordsItsNodeAndServerDate() {
         handler.onSubTaskCompleted(completed("StageDrops-Stars-3"))
-        coVerify(timeout = 3000, exactly = 1) {
+        coVerifyEventually(exactly = 1, timeoutMs = 3000) {
             chainState.recordCreditFightCompleted("mall-node-114514", officialDate.toString())
         }
     }
@@ -73,7 +73,7 @@ class SubTaskHandlerCreditFightTest {
     fun visitCompletionCallbacksRecordServerDate() {
         handler.onSubTaskCompleted(completed("VisitLimited"))
         handler.onSubTaskCompleted(completed("VisitNextBlack"))
-        coVerify(timeout = 3000, exactly = 2) {
+        coVerifyEventually(exactly = 2, timeoutMs = 3000) {
             chainState.recordVisitFriendsCompleted("mall-node-114514", officialDate.toString())
         }
         coVerify(exactly = 0) { chainState.recordCreditFightCompleted(any(), any()) }
@@ -85,7 +85,7 @@ class SubTaskHandlerCreditFightTest {
         every { chainState.lastUsedClientType } returns "YoStarEN"
         handler.onSubTaskCompleted(completed("StageDrops-Stars-3"))
         handler.onSubTaskCompleted(completed("VisitLimited"))
-        coVerify(timeout = 3000, exactly = 1) {
+        coVerifyEventually(exactly = 1, timeoutMs = 3000) {
             chainState.recordCreditFightCompleted("mall-node-114514", enDate.toString())
             chainState.recordVisitFriendsCompleted("mall-node-114514", enDate.toString())
         }
@@ -104,5 +104,16 @@ class SubTaskHandlerCreditFightTest {
         handler.onSubTaskCompleted(completed("StageDrops-Stars-3", chain = "Fight"))
         handler.onSubTaskCompleted(completed("StageDrops-Stars-3", taskId = 799))
         coVerify(exactly = 0) { chainState.recordCreditFightCompleted(any(), any()) }
+    }
+
+    companion object {
+        // object mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() = mockkObject(ServerTimezone)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkObject(ServerTimezone)
     }
 }

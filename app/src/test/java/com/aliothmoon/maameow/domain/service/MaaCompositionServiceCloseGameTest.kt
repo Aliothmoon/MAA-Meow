@@ -16,6 +16,7 @@ import com.aliothmoon.maameow.maa.callback.ToolboxResultCollector
 import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -25,19 +26,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.BeforeClass
 import org.junit.Test
 
 class MaaCompositionServiceCloseGameTest {
-
-    @After
-    fun tearDown() {
-        unmockkObject(RemoteServiceManager)
-    }
 
     @Test
     fun closeGame_stopsVirtualDisplayBeforeForceStop() = runBlocking {
@@ -217,7 +214,7 @@ class MaaCompositionServiceCloseGameTest {
             else RemoteServiceManager.ServiceState.Disconnected
         )
 
-        mockkObject(RemoteServiceManager)
+        clearMocks(RemoteServiceManager)
         every { RemoteServiceManager.state } returns serviceState
         every { RemoteServiceManager.getInstanceOrNull() } answers {
             (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
@@ -288,5 +285,14 @@ class MaaCompositionServiceCloseGameTest {
 
     companion object {
         private const val GAME_PKG = "com.hypergryph.arknights"
+
+        // 整类只挂一次，createEnv 里清桩
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() = mockkObject(RemoteServiceManager)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkObject(RemoteServiceManager)
     }
 }

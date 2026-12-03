@@ -4,6 +4,7 @@ import android.os.IBinder
 import com.aliothmoon.maameow.constant.AndroidVersions
 import com.aliothmoon.maameow.third.Ln
 import com.aliothmoon.maameow.third.wrappers.SurfaceControl
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -15,11 +16,13 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class PowerControllerTest {
@@ -34,7 +37,7 @@ class PowerControllerTest {
 
     @Before
     fun setUp() {
-        mockkStatic(SurfaceControl::class, Ln::class)
+        clearStaticMockk(SurfaceControl::class, Ln::class)
         PowerController.systemAwake = { awake }
         every { SurfaceControl.getBuiltInDisplay() } returns display
         every { SurfaceControl.setDisplayPowerMode(any(), any()) } returns true
@@ -52,7 +55,17 @@ class PowerControllerTest {
         PowerController.ops = defaultOps
         PowerController.sleepMs = defaultSleepMs
         PowerController.sdkInt = defaultSdkInt
-        unmockkStatic(SurfaceControl::class, Ln::class)
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次，用例之间清掉记录与桩
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(SurfaceControl::class, Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(SurfaceControl::class, Ln::class)
     }
 
     /** 关屏失败也留恢复标记，多屏可能只关掉了一部分 */

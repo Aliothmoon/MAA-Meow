@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.domain.service
 
+import com.aliothmoon.maameow.coVerifyEventually
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -9,18 +10,21 @@ import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.unmockkAll
+import io.mockk.unmockkObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
@@ -45,9 +49,8 @@ class UnifiedStateDispatcherPreloadTest {
     @Before
     fun setUp() {
         processOwner.registry.currentState = Lifecycle.State.CREATED
-        mockkObject(ProcessLifecycleOwner.Companion)
+        clearMocks(ProcessLifecycleOwner.Companion, RemoteServiceManager)
         every { ProcessLifecycleOwner.get() } returns processOwner
-        mockkObject(RemoteServiceManager)
         every { RemoteServiceManager.state } returns serviceState
         every { RemoteServiceManager.getInstanceOrNull() } answers {
             (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
@@ -63,7 +66,6 @@ class UnifiedStateDispatcherPreloadTest {
     @After
     fun tearDown() {
         stopKoin()
-        unmockkAll()
     }
 
     @Test
@@ -75,7 +77,7 @@ class UnifiedStateDispatcherPreloadTest {
         coVerify(exactly = 0) { resourceLoader.ensureLoaded(any()) }
 
         processOwner.registry.currentState = Lifecycle.State.STARTED
-        coVerify(timeout = TIMEOUT_MS, exactly = 1) { resourceLoader.ensureLoaded(any()) }
+        coVerifyEventually(exactly = 1, timeoutMs = TIMEOUT_MS) { resourceLoader.ensureLoaded(any()) }
     }
 
     @Test
@@ -110,7 +112,7 @@ class UnifiedStateDispatcherPreloadTest {
         serviceState.value = RemoteServiceManager.ServiceState.Connected(mockk<RemoteService>(relaxed = true))
         newDispatcher().start()
 
-        coVerify(timeout = TIMEOUT_MS, exactly = 1) { resourceLoader.ensureLoaded(any()) }
+        coVerifyEventually(exactly = 1, timeoutMs = TIMEOUT_MS) { resourceLoader.ensureLoaded(any()) }
         Thread.sleep(SETTLE_MS)
         coVerify(exactly = 1) { resourceLoader.ensureLoaded(any()) }
     }
@@ -126,7 +128,7 @@ class UnifiedStateDispatcherPreloadTest {
         serviceState.value = RemoteServiceManager.ServiceState.Connected(mockk<RemoteService>(relaxed = true))
         newDispatcher().start()
 
-        coVerify(timeout = TIMEOUT_MS, exactly = 1) { resourceLoader.ensureLoaded(any()) }
+        coVerifyEventually(exactly = 1, timeoutMs = TIMEOUT_MS) { resourceLoader.ensureLoaded(any()) }
         processOwner.registry.currentState = Lifecycle.State.CREATED
         Thread.sleep(50)
         processOwner.registry.currentState = Lifecycle.State.STARTED
@@ -154,8 +156,16 @@ class UnifiedStateDispatcherPreloadTest {
         telemetry = mockk(relaxed = true),
     )
 
-    private companion object {
-        const val SETTLE_MS = 300L
-        const val TIMEOUT_MS = 3_000L
+    companion object {
+        private const val SETTLE_MS = 300L
+        private const val TIMEOUT_MS = 3_000L
+
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() = mockkObject(ProcessLifecycleOwner.Companion, RemoteServiceManager)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkObject(ProcessLifecycleOwner.Companion, RemoteServiceManager)
     }
 }

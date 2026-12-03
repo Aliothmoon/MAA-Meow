@@ -4,6 +4,8 @@ import android.app.Notification
 import android.os.Handler
 import android.os.Looper
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import io.mockk.clearConstructorMockk
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -14,29 +16,40 @@ import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class LiveSessionCoordinatorTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Looper::class)
+        clearStaticMockk(Looper::class)
+        clearConstructorMockk(Handler::class)
         every { Looper.getMainLooper() } returns mockk(relaxed = true)
-        mockkConstructor(Handler::class)
         every { anyConstructed<Handler>().postDelayed(any(), any()) } returns true
         every { anyConstructed<Handler>().removeCallbacks(any<Runnable>()) } just runs
     }
 
-    @After
-    fun tearDown() {
-        unmockkConstructor(Handler::class)
-        unmockkStatic(Looper::class)
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() {
+            mockkStatic(Looper::class)
+            mockkConstructor(Handler::class)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() {
+            unmockkConstructor(Handler::class)
+            unmockkStatic(Looper::class)
+        }
     }
 
     private fun progress(text: String = "run") = LiveSession(

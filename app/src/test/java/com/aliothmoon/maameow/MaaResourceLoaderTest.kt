@@ -16,6 +16,7 @@ import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.utils.JsonUtils
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -37,23 +38,19 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MaaResourceLoaderTest {
-
-    @After
-    fun tearDown() {
-        unmockkObject(RemoteServiceManager)
-    }
 
     @Test
     fun ensureLoaded_reloads_afterHotUpdateCommitted() = runBlocking {
@@ -652,7 +649,7 @@ class MaaResourceLoaderTest {
             val serviceState = MutableStateFlow<RemoteServiceManager.ServiceState>(
                 RemoteServiceManager.ServiceState.Connected(service)
             )
-            mockkObject(RemoteServiceManager)
+            clearMocks(RemoteServiceManager)
             every { RemoteServiceManager.state } returns serviceState
             every { RemoteServiceManager.unbind() } answers {
                 serviceState.value = RemoteServiceManager.ServiceState.Disconnected
@@ -700,7 +697,16 @@ class MaaResourceLoaderTest {
         }
     }
 
-    private companion object {
+    companion object {
+        // 整类只挂一次，withEnv 里清桩
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() = mockkObject(RemoteServiceManager)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkObject(RemoteServiceManager)
+
         val BASE_CONFIG = """
             {
               "version": "1.0",
