@@ -222,6 +222,9 @@ class MaaCompositionService(
     /** 回调侧停止请求的去重闸门 */
     private val callbackStopRequested = AtomicBoolean(false)
 
+    /** 启动途中进程死亡已由死亡处理结束会话并通知，启动流程随后的失败不再重复上报 */
+    private val startEndedByDeath = AtomicBoolean(false)
+
     sealed class StartResult {
         data class Success(val version: String) : StartResult()
 
@@ -285,6 +288,7 @@ class MaaCompositionService(
     init {
         scope.launch {
             unifiedStateDispatcher.serviceDiedEvent.collect { death ->
+                if (_state.value == MaaExecutionState.STARTING) startEndedByDeath.set(true)
                 telemetry.onServiceDied(_state.value, death)
                 stopBackgroundMonitors()
                 setRunState(MaaExecutionState.ERROR)
@@ -433,6 +437,10 @@ class MaaCompositionService(
     private suspend fun failStart(
         message: String, sessionStatus: String, result: StartResult, cause: Throwable? = null,
     ): StartResult {
+        if (startEndedByDeath.get()) {
+            Timber.w("Start failed after the run was ended by process death: %s", sessionStatus)
+            return result
+        }
         telemetry.onStartFailed(sessionStatus, cause)
         setRunState(MaaExecutionState.ERROR)
         sessionLogger.appendAndWait(message, LogLevel.ERROR)
@@ -914,7 +922,14 @@ class MaaCompositionService(
         if (mode == RunMode.BACKGROUND) {
             startBackgroundMonitors()
         }
-        setRunState(MaaExecutionState.RUNNING)
+        // 秒完的回调或 worker 刚 Start 就死掉，状态已被改成 IDLE / ERROR，不能再覆写回 RUNNING
+        if (!_state.compareAndSet(MaaExecutionState.STARTING, MaaExecutionState.RUNNING)) {
+            val now = _state.value
+            Timber.w("Run left STARTING before it was marked running: %s", now)
+            // 终态的清理可能早于上面布下计时与监视，再撤一次
+            if (now == MaaExecutionState.IDLE || now == MaaExecutionState.ERROR) setRunState(now)
+            return if (now == MaaExecutionState.ERROR) StartResult.StartError else StartResult.Success(maa.GetVersion())
+        }
         sessionLogger.appendAndWait(successMessage, LogLevel.SUCCESS)
         return StartResult.Success(maa.GetVersion())
     }
@@ -1049,6 +1064,7 @@ class MaaCompositionService(
             var enteredStarting = false
             try {
                 grantSelfBatteryExemption()
+                startEndedByDeath.set(false)
                 setRunState(MaaExecutionState.STARTING)
                 enteredStarting = true
                 useRemoteService { service ->
