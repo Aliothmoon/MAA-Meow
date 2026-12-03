@@ -12,6 +12,7 @@ import com.aliothmoon.maameow.remote.CoreEvent
 import com.aliothmoon.maameow.remote.DebugEntry
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.third.Ln
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -34,7 +35,9 @@ internal class CoreHostImpl(
     private val startLock = Any()
     private val dropped = AtomicInteger()
     private val debugRoot = File(RemoteRuntimePaths.WORKER_USER_DIR, "debug")
+    // 读端卡住时写线程跟着卡，调试产物与输出各用一条，互不堵
     private val pullExecutor = Executors.newSingleThreadExecutor { Thread(it, "debug-pull").apply { isDaemon = true } }
+    private val outputExecutor = Executors.newSingleThreadExecutor { Thread(it, "output-pull").apply { isDaemon = true } }
 
     @Volatile
     private var callback: ICoreEventCallback? = null
@@ -45,6 +48,8 @@ internal class CoreHostImpl(
 
     override fun startWorker(): Int = synchronized(startLock) {
         WorkerHostLib.pid().takeIf { it > 0 }?.let { return it }
+        // 本地 crash.log（输出 fd 被拒时才有）只留给上一个 worker，新 worker 从空文件开始，App 从头拉
+        File(RemoteRuntimePaths.WORKER_USER_DIR, LogCatalog.CRASH_LOG).delete()
         val pid = WorkerHostLib.start()
         Ln.i("$TAG: worker started pid=$pid")
         if (pid > 0) WorkerHostLib.startDebugWatch(debugRoot.absolutePath)
@@ -68,7 +73,8 @@ internal class CoreHostImpl(
     override fun eventsSince(seq: Long): List<CoreEvent> = log.since(seq)
 
     override fun listDebug(): List<DebugEntry> {
-        val files = debugRoot.walkTopDown().filter { it.isFile }.toMutableList()
+        // 根下的 asst.log 等是本地输出（fd 被拒时），不算调试产物，也不能被限额删掉
+        val files = debugRoot.walkTopDown().filter { it.isFile && it.parentFile != debugRoot }.toMutableList()
         // BlackFlow、skill 等目录不受 MaaCore 的 filenum_ctrl 约束，按修改时间删最旧，删除经对账同步到外置
         var total = files.sumOf { it.length() }
         if (total > DEBUG_CAP_BYTES) {
@@ -88,17 +94,17 @@ internal class CoreHostImpl(
 
     override fun pullDebugFile(path: String?, sink: ParcelFileDescriptor?): Int {
         if (sink == null) return PULL_BAD_PATH
-        val file = path?.let { resolveDebug(it) }
-        if (file == null) {
-            sink.close()
-            return PULL_BAD_PATH
-        }
         // 同步打开、后台灌管道：管道缓冲只有 64 KB，同步灌完再返回会和 App 互等
+        // 交给后台之前的任何失败都要关 sink，否则 App 一直等 EOF
         val input = try {
+            val file = path?.let { resolveDebug(it) } ?: run {
+                sink.close()
+                return PULL_BAD_PATH
+            }
             FileInputStream(file)
-        } catch (_: FileNotFoundException) {
+        } catch (e: Exception) {
             sink.close()
-            return PULL_NOT_FOUND
+            return if (e is FileNotFoundException) PULL_NOT_FOUND else PULL_BAD_PATH
         }
         pullExecutor.execute {
             runCatching {
@@ -110,7 +116,7 @@ internal class CoreHostImpl(
 
     override fun pullOutput(name: String?, offset: Long, sink: ParcelFileDescriptor?): Long {
         if (sink == null) return PULL_BAD_PATH.toLong()
-        if (name !in LOCAL_OUTPUTS) {
+        if (name !in LogCatalog.LOCAL_OUTPUTS) {
             sink.close()
             return PULL_BAD_PATH.toLong()
         }
@@ -120,13 +126,20 @@ internal class CoreHostImpl(
             sink.close()
             return OUTPUT_NOT_FOUND
         }
-        val length = raf.length()
+        val length = try {
+            raf.length()
+        } catch (e: Exception) {
+            Ln.w("$TAG: stat output $name failed: ${e.message}")
+            raf.close()
+            sink.close()
+            return PULL_BAD_PATH.toLong()
+        }
         val from = offset.coerceIn(0, length)
-        pullExecutor.execute {
+        outputExecutor.execute {
             runCatching {
                 raf.use { src ->
-                    src.seek(from)
                     ParcelFileDescriptor.AutoCloseOutputStream(sink).use { out ->
+                        src.seek(from)
                         val buf = ByteArray(64 * 1024)
                         var left = length - from
                         while (left > 0) {
@@ -224,6 +237,5 @@ internal class CoreHostImpl(
         const val PULL_NOT_FOUND = 1
         const val PULL_BAD_PATH = -1
         const val OUTPUT_NOT_FOUND = -2L
-        val LOCAL_OUTPUTS = setOf("debug/asst.log", "debug/asst.bak.log", "crash.log")
     }
 }

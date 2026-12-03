@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.log
 
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -83,13 +84,44 @@ class LocalOutputMirrorTest {
     }
 
     @Test
-    fun `crash log only gets what is written after mirroring starts`() {
-        localCrash.writeText("before\n")
+    fun `rotation between the two pulls is finished on the next tick`() {
+        var rotateNow = false
+        val racing = LocalOutputMirror(debug, root) { name, offset, dest ->
+            if (rotateNow && name == LogCatalog.LOCAL_ASST_LOG) {
+                rotateNow = false
+                localAsst.renameTo(localBak)
+                localAsst.writeText("n")
+            }
+            pull(name, offset, dest)
+        }
+        localAsst.writeText("a\n")
+        racing.run()
+        localAsst.appendText("tail\n")
+        rotateNow = true
+        racing.run()
+        racing.run()
+        assertEquals("a\ntail\n", extBak.readText())
+        assertEquals("n", extAsst.readText())
+    }
+
+    @Test
+    fun `crash of the last worker is copied in full even before the first tick`() {
         extCrash.writeText("kept\n")
+        localCrash.writeText("=== FATAL ===\n")
         mirror.run()
-        localCrash.appendText("=== FATAL ===\n")
         mirror.run()
         assertEquals("kept\n=== FATAL ===\n", extCrash.readText())
+    }
+
+    @Test
+    fun `crash log cleared by a new worker starts over`() {
+        localCrash.writeText("one\n")
+        mirror.run()
+        localCrash.delete()
+        mirror.run()
+        localCrash.writeText("two\n")
+        mirror.run()
+        assertEquals("one\ntwo\n", extCrash.readText())
     }
 
     @Test

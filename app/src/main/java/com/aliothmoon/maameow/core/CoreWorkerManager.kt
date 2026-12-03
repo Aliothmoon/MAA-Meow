@@ -130,13 +130,16 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         }
         dest.parentFile?.mkdirs()
         val part = File(dest.parentFile, dest.name + ".part")
-        ParcelFileDescriptor.AutoCloseInputStream(read).use { input -> part.outputStream().use { input.copyTo(it) } }
-        if (part.length() != entry.size) {
+        // 单个文件出错不能打断整批对账
+        val ok = runCatching {
+            ParcelFileDescriptor.AutoCloseInputStream(read).use { input -> part.outputStream().use { input.copyTo(it) } }
+        }.isSuccess
+        if (!ok || part.length() != entry.size) {
             part.delete()
             return false
         }
-        dest.delete()
-        if (!part.renameTo(dest)) {
+        // rename 本身覆盖目标，先删会留下目标缺失的窗口
+        if (!part.renameTo(dest) && !(dest.delete() && part.renameTo(dest))) {
             part.delete()
             return false
         }
@@ -157,16 +160,18 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             read.close()
             return if (len == OUTPUT_NOT_FOUND) 0L else null
         }
-        ParcelFileDescriptor.AutoCloseInputStream(read).use { input ->
+        val copied = ParcelFileDescriptor.AutoCloseInputStream(read).use { input ->
             if (dest == null) {
                 val buf = ByteArray(8192)
                 while (input.read(buf) >= 0) Unit
-            } else {
-                dest.parentFile?.mkdirs()
-                FileOutputStream(dest, true).use { input.copyTo(it) }
+                return len
             }
+            dest.parentFile?.mkdirs()
+            runCatching { FileOutputStream(dest, true).use { input.copyTo(it) } }.getOrElse { return null }
         }
-        return len
+        // 管道中途断了只推进到实际拿到的位置；offset 超过源长度时对方什么也不发，按源长度报
+        val expected = (len - offset).coerceAtLeast(0)
+        return if (copied < expected) offset + copied else len
     }
 
     private fun bindHost(remote: RemoteService): ICoreHost {

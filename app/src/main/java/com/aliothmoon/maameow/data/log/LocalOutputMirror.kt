@@ -5,7 +5,8 @@ import java.io.File
 
 /**
  * 输出 fd 被拒收（SELinux）时 worker 把 asst.log、crash.log 写在本地，按偏移从提权进程增量拉到外置
- * 进度只在内存：本进程第一次拉时外置 asst.log 挪成 asst.bak.log 后从头拉，crash.log 只拉之后新增的
+ * 进度只在内存：本进程第一次拉时外置 asst.log 挪成 asst.bak.log 后从头拉
+ * 本地 crash.log 在每次起 worker 时被提权侧清掉，只含上一个死掉的 worker 的崩溃记录，从头拉
  *
  * [pull] 把源文件从 offset 起的内容追加到 dest（dest 为 null 只取长度），返回源文件长度，取不到为 null
  */
@@ -35,8 +36,12 @@ internal class LocalOutputMirror(
             rotate(dst, bak)
         } else {
             val len = pull(ASST, from, dst) ?: return
-            pulled[ASST] = len
-            if (len >= from) return
+            if (len >= from) {
+                pulled[ASST] = len
+                return
+            }
+            // 变短了：两次调用之间刚轮转的话 bak 长度已变，留给下一轮按轮转补完旧文件尾巴
+            if (pull(ASST_BAK, Long.MAX_VALUE, null) != bakLen) return
             rotate(dst, bak)
         }
         pulled[ASST_BAK] = bakLen
@@ -45,10 +50,7 @@ internal class LocalOutputMirror(
 
     private fun syncCrash() {
         val dst = File(externalRootDir, LogCatalog.CRASH_LOG)
-        val from = pulled[CRASH] ?: run {
-            pulled[CRASH] = pull(CRASH, Long.MAX_VALUE, null) ?: return
-            return
-        }
+        val from = pulled[CRASH] ?: 0L
         val len = pull(CRASH, from, dst) ?: return
         pulled[CRASH] = if (len >= from) len else pull(CRASH, 0, dst) ?: return
     }
@@ -59,9 +61,9 @@ internal class LocalOutputMirror(
         if (!dst.renameTo(bak)) dst.delete()
     }
 
-    companion object {
-        const val ASST = "debug/asst.log"
-        const val ASST_BAK = "debug/asst.bak.log"
-        const val CRASH = "crash.log"
+    private companion object {
+        const val ASST = LogCatalog.LOCAL_ASST_LOG
+        const val ASST_BAK = LogCatalog.LOCAL_ASST_BAK_LOG
+        const val CRASH = LogCatalog.CRASH_LOG
     }
 }

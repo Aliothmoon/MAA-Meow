@@ -31,6 +31,11 @@ object LogCatalog {
     const val LOGCAT_DIR = "logcat"
     const val EXPORT_DIR = "export"
 
+    // 输出 fd 被拒时 worker 写在本地 userdir 的输出，相对 userdir，App 经 pullOutput 拉取
+    const val LOCAL_ASST_LOG = "debug/$ASST_LOG"
+    const val LOCAL_ASST_BAK_LOG = "debug/$ASST_BAK_LOG"
+    val LOCAL_OUTPUTS = setOf(LOCAL_ASST_LOG, LOCAL_ASST_BAK_LOG, CRASH_LOG)
+
     val CORE = Ring("core", LogConfig.CORE_LOG_MAX_FILES, LogConfig.CORE_LOG_SEGMENT_BYTES)
     val REMOTE = Ring("remote", LogConfig.REMOTE_LOG_RING_SLOTS, LogConfig.REMOTE_LOG_SEGMENT_BYTES)
 
