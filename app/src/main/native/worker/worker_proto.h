@@ -127,6 +127,7 @@ enum FixedRole : uint8_t {
     kAsstSlot1,
     kAsstCtl,
     kCrashLog,
+    kCoreLogSlot, // worker 自身日志环形槽：offset 为槽序（旧→新），length 为单段上限；不进 /maa_vfs
 };
 
 struct MountEntry {

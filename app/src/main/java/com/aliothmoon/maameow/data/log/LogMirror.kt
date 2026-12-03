@@ -32,7 +32,12 @@ internal class LogMirror(
         val asstBytes: Long = 0,
         val asstHead: String = "",
         val crashBytes: Long = 0,
+        /** worker 日志环各槽：已镜像字节数与槽头哈希 */
+        val slots: Map<String, Slot> = emptyMap(),
     )
+
+    @Serializable
+    data class Slot(val bytes: Long = 0, val head: String = "")
 
     private val slots = listOf(File(outDir, CoreMountPlanner.ASST_SLOT0), File(outDir, CoreMountPlanner.ASST_SLOT1))
     private val asstLog get() = File(externalDebugDir, ASST_LOG)
@@ -42,6 +47,7 @@ internal class LogMirror(
         val prev = load()
         var next = mirrorAsst(prev)
         next = mirrorCrash(next)
+        next = mirrorCoreLog(next)
         if (next != prev) save(next)
     }
 
@@ -99,6 +105,32 @@ internal class LogMirror(
         val from = if (size < prev.crashBytes) 0L else prev.crashBytes
         externalRootDir.mkdirs()
         return prev.copy(crashBytes = appendFrom(src, File(externalRootDir, CRASH_LOG), from))
+    }
+
+    /** 环形槽写满会被清空换下一个，内容变短或槽头变了就从 0 重抄 */
+    private fun mirrorCoreLog(prev: State): State {
+        val dir = File(externalDebugDir, CORE_LOG_DIR)
+        val slots = prev.slots.toMutableMap()
+        for (src in CoreMountPlanner.coreLogSlots(outDir)) {
+            if (!src.isFile) continue
+            val dst = File(dir, src.name)
+            val old = slots[src.name] ?: Slot()
+            val size = src.length()
+            if (size == old.bytes && dst.isFile && dst.length() == old.bytes) continue
+            val stale = size < old.bytes || (old.bytes > 0 && headHash(src, old.bytes) != old.head) ||
+                dst.length() != old.bytes
+            dir.mkdirs()
+            val from = if (stale) {
+                dst.delete()
+                0L
+            } else {
+                old.bytes
+            }
+            val copied = appendFrom(src, dst, from)
+            dst.setLastModified(src.lastModified())
+            slots[src.name] = Slot(copied, if (copied > 0) headHash(src, copied) else "")
+        }
+        return prev.copy(slots = slots)
     }
 
     private fun readCtl(): Pair<Long, Int>? {
@@ -176,6 +208,7 @@ internal class LogMirror(
         const val ASST_LOG = "asst.log"
         const val ASST_BAK_LOG = "asst.bak.log"
         const val CRASH_LOG = "crash.log"
+        const val CORE_LOG_DIR = "logcat/core"
         private const val CTL_SIZE = 32
         private const val CTL_MAGIC = 0x4C544341 // 'ACTL'
         private const val HEAD_BYTES = 256L

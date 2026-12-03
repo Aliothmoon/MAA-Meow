@@ -187,6 +187,8 @@ internal class IncidentReporter(
         private const val SESSION_LOG_PREFIX = "meow_log_"
         private const val REMOTE_LOG_DIR = "logcat/remote"
         private val REMOTE_SLOT_REGEX = Regex("""^remote\.\d+\.log$""")
+        private const val CORE_LOG_DIR = "logcat/core"
+        private val CORE_SLOT_REGEX = Regex("""^core\.\d+\.log$""")
 
         /** 进程 logcat 限额，防挤占 asst.log */
         private const val PROCESS_LOG_MAX_BYTES = 128L * 1024
@@ -212,16 +214,16 @@ internal class IncidentReporter(
         private val CRASH_LOG = EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, kind = "maacore", core = true)
 
         fun latestRemoteLog(store: EvidenceStore): EvidenceFile? =
-            store.list(REMOTE_LOG_DIR).orEmpty()
-                .filter { REMOTE_SLOT_REGEX.matches(it) }
-                .map {
-                    EvidenceFile(
-                        "$REMOTE_LOG_DIR/$it",
-                        kind = "remote_logcat",
-                        core = false,
-                        maxBytes = PROCESS_LOG_MAX_BYTES,
-                    )
-                }
+            latestSlot(store, REMOTE_LOG_DIR, REMOTE_SLOT_REGEX, "remote_logcat")
+
+        /** worker 日志环里最新的一槽（logcat/core/core.log 只留给崩溃补写） */
+        fun latestCoreSlot(store: EvidenceStore): EvidenceFile? =
+            latestSlot(store, CORE_LOG_DIR, CORE_SLOT_REGEX, "core_logcat")
+
+        private fun latestSlot(store: EvidenceStore, dir: String, regex: Regex, kind: String): EvidenceFile? =
+            store.list(dir).orEmpty()
+                .filter { regex.matches(it) }
+                .map { EvidenceFile("$dir/$it", kind = kind, core = false, maxBytes = PROCESS_LOG_MAX_BYTES) }
                 .filter { (store.length(it) ?: 0L) > 0L }
                 .maxWithOrNull(compareBy<EvidenceFile> { store.lastModified(it) ?: 0L }.thenBy { it.path })
 
@@ -256,9 +258,10 @@ internal class IncidentReporter(
         private fun withLatestRemoteLog(store: EvidenceStore, snapshot: EvidenceStart): EvidenceStart {
             val coreIdx = snapshot.files.indexOf(CORE_PROCESS_LOG)
             if (coreIdx < 0) return snapshot
-            val latest = latestRemoteLog(store) ?: return snapshot
-            if (snapshot.files.any { it.path == latest.path }) return snapshot
-            val files = snapshot.files.toMutableList().apply { add(coreIdx + 1, latest) }
+            val extra = listOfNotNull(latestCoreSlot(store), latestRemoteLog(store))
+                .filter { latest -> snapshot.files.none { it.path == latest.path } }
+            if (extra.isEmpty()) return snapshot
+            val files = snapshot.files.toMutableList().apply { addAll(coreIdx + 1, extra) }
             return EvidenceStart(files, snapshot.lengths, snapshot.images, snapshot.applyPrelude)
         }
 

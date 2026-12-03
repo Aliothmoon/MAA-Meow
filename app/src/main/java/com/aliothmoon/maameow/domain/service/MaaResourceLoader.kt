@@ -13,6 +13,7 @@ import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
+import com.aliothmoon.maameow.utils.log.NativeLogLib
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,6 +131,7 @@ class MaaResourceLoader(
             ?: return null to "Failed to initialize MaaCore worker"
         val minPrio = if (appSettings.debugMode.value) android.util.Log.VERBOSE else android.util.Log.WARN
         runCatching { maa.setLogMinPriority(minPrio) }
+        runCatching { maa.setLogTzOffsetSeconds(NativeLogLib.currentTzOffsetSeconds()) }
 
         // 下发 LoadResource 即视为污染，中途失败下次也会走重启
         loadedCoreBinder = maa.asBinder()

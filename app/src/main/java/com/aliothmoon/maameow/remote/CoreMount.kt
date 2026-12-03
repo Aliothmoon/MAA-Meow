@@ -25,5 +25,6 @@ data class CoreMount(
         const val ROLE_ASST_SLOT1 = 2
         const val ROLE_ASST_CTL = 3
         const val ROLE_CRASH_LOG = 4
+        const val ROLE_CORE_LOG_SLOT = 5
     }
 }

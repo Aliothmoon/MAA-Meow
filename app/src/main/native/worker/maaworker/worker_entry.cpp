@@ -7,6 +7,7 @@
 #include "wlog.h"
 #include "worker_wire.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
 #include <mutex>
@@ -37,6 +38,30 @@ bool ReadMounts(Reader &r, std::vector<wproto::MountEntry> *out) {
     return r.ok();
 }
 
+// 自身日志（含 MaaCore 的 logcat 输出）接到 App 交来的环形槽；meowlog 换掉 liblog 的 logger
+void AttachCoreLogRing(std::vector<wproto::MountEntry> &entries, Message &msg) {
+    std::vector<wproto::MountEntry> slots;
+    auto it = std::stable_partition(entries.begin(), entries.end(), [](const wproto::MountEntry &e) {
+        return !(e.kind == wproto::kFixed && e.role == wproto::kCoreLogSlot);
+    });
+    slots.assign(it, entries.end());
+    entries.erase(it, entries.end());
+    if (slots.empty()) return;
+    std::sort(slots.begin(), slots.end(), [](const auto &a, const auto &b) { return a.offset < b.offset; });
+    std::vector<int> fds;
+    for (const auto &s: slots) {
+        const int fd = msg.TakeFd(s.fd_index);
+        if (fd >= 0) fds.push_back(fd);
+    }
+    const int64_t segment = static_cast<int64_t>(slots.front().length);
+    if (!fds.empty() && !meowlog::AttachFdRing(fds.data(), static_cast<int>(fds.size()), segment,
+                                               ANDROID_LOG_WARN, 0, true)) {
+        WLOGW("attach core log ring failed");
+    }
+    // meowlog 自己 dup 了一份
+    for (int fd: fds) close(fd);
+}
+
 void HandleMountLayers(Message &msg) {
     bool running = false;
     if (core::Running(&running) && running) {
@@ -52,6 +77,7 @@ void HandleMountLayers(Message &msg) {
         Reply(msg, wproto::kBadRequest);
         return;
     }
+    AttachCoreLogRing(entries, msg);
     std::string err;
     if (!vfs::ApplyMounts(clear, entries, msg, &err)) {
         WLOGE("MountLayers: %s", err.c_str());

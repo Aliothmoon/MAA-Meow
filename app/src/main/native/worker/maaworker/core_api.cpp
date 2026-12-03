@@ -38,8 +38,16 @@ std::atomic<bool> g_userdir_set{false};
 
 std::mutex g_event_mu;
 
+constexpr int32_t kSubTaskStart = 20001;
+constexpr int32_t kSubTaskCompleted = 20002;
+constexpr int kCallbackLogMax = 4096;
+
 // MaaCore 回调线程上执行，不能抛异常
 void OnCallback(int32_t msg, const char *json, void *) noexcept {
+    // SubTask 起止占回调九成，asst.log 里已有
+    if (msg != kSubTaskStart && msg != kSubTaskCompleted) {
+        WLOGI("Callback: %d, %.*s", msg, kCallbackLogMax, json ? json : "");
+    }
     wproto::Writer w;
     w.i32(msg).str(json ? json : "");
     std::lock_guard lock(g_event_mu);

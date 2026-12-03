@@ -76,6 +76,7 @@ class CoreWireContractTest {
         assertEquals(roles["kAsstSlot1"], CoreMount.ROLE_ASST_SLOT1)
         assertEquals(roles["kAsstCtl"], CoreMount.ROLE_ASST_CTL)
         assertEquals(roles["kCrashLog"], CoreMount.ROLE_CRASH_LOG)
+        assertEquals(roles["kCoreLogSlot"], CoreMount.ROLE_CORE_LOG_SLOT)
     }
 
     @Test

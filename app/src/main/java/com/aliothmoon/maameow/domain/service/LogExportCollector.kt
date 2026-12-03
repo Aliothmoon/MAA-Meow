@@ -77,9 +77,11 @@ object LogExportCollector {
     /** 拆出优先必留段与按时间倒序的历史滚动段 */
     fun partitionLogsForExport(files: List<File>, baseDir: File): Pair<List<File>, List<File>> {
         val relOf = files.associateWith { it.relativeTo(baseDir).invariantSeparatorsPath }
-        val newestRemote = files
-            .filter { REMOTE_SLOT_REGEX.matches(relOf.getValue(it)) }
+        fun newestOf(regex: Regex) = files
+            .filter { regex.matches(relOf.getValue(it)) }
             .maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
+        val newestRemote = newestOf(REMOTE_SLOT_REGEX)
+        val newestCore = newestOf(CORE_SLOT_REGEX)
 
         val priority = ArrayList<File>(files.size)
         val older = ArrayList<File>()
@@ -87,7 +89,8 @@ object LogExportCollector {
             val rel = relOf.getValue(file)
             val isOlderRolling = OLDER_NUMBERED_REGEX.matches(rel) ||
                 LEGACY_LOGCAT_REGEX.matches(rel) ||
-                (REMOTE_SLOT_REGEX.matches(rel) && file != newestRemote)
+                (REMOTE_SLOT_REGEX.matches(rel) && file != newestRemote) ||
+                (CORE_SLOT_REGEX.matches(rel) && file != newestCore)
             if (isOlderRolling) {
                 older += file
             } else {
@@ -98,7 +101,9 @@ object LogExportCollector {
         return priority to older
     }
 
-    private val OLDER_NUMBERED_REGEX = Regex("""^(error_logs/error|logcat/core/core)\.[1-9][0-9]*\.log$""")
+    private val OLDER_NUMBERED_REGEX = Regex("""^error_logs/error\.[1-9][0-9]*\.log$""")
+    /** worker 日志环的镜像，槽号不代表新旧 */
+    private val CORE_SLOT_REGEX = Regex("""^logcat/core/core\.[0-9]+\.log$""")
     private val REMOTE_SLOT_REGEX = Regex("""^logcat/remote/remote\.[0-9]+\.log$""")
     private val LEGACY_LOGCAT_REGEX = Regex("""^logcat/.+/logcat_.*\.log$""")
 
