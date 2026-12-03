@@ -51,6 +51,12 @@ import com.aliothmoon.maameow.third.Workarounds
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -272,17 +278,36 @@ class RemoteServiceImpl : RemoteService.Stub() {
         // 加减迁移只改 App 侧列表，这里只守住根目录
         val roots = listOf(RemoteRuntimePaths.LEGACY_CORE_DATA_ROOT, RemoteRuntimePaths.RUNTIME_DIR)
         var deleted = 0
-        paths.orEmpty().forEach { path ->
+        paths.orEmpty().filterNot { it.isNullOrBlank() }.forEach { path ->
             val file = File(path)
             val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return@forEach
-            if (roots.none { canonical == it || canonical.startsWith("$it/") }) {
+            // 运行目录本身正在用，只许删它下面的
+            val allowed = canonical == RemoteRuntimePaths.LEGACY_CORE_DATA_ROOT ||
+                roots.any { canonical.startsWith("$it/") }
+            if (!allowed) {
                 Ln.w("$TAG: runCleanup refused $path")
                 return@forEach
             }
-            if (file.exists() && file.deleteRecursively()) deleted++
+            if (file.exists() && deleteTree(file.toPath())) deleted++
         }
         return deleted
     }
+
+    /** 自底向上删，不跟随符号链接（deleteRecursively 会钻进链接指向的目录） */
+    private fun deleteTree(root: Path): Boolean = runCatching {
+        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                Files.deleteIfExists(dir)
+                return FileVisitResult.CONTINUE
+            }
+        })
+        true
+    }.onFailure { Ln.w("$TAG: delete $root failed: ${it.message}") }.getOrDefault(false)
 
     override fun readRuntimeLogTail(fileName: String?, maxBytes: Int): String {
         if (fileName.isNullOrBlank() || '/' in fileName || ".." in fileName) return ""
