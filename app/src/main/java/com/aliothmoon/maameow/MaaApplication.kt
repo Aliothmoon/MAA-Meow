@@ -55,6 +55,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -180,6 +181,13 @@ class MaaApplication : Application() {
                 writer.setDebugMode(enabled)
                 runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogMinPriority(minPrio) }
                 runCatching { coreWorker.getOrNull()?.setLogMinPriority(minPrio) }
+            }
+        }
+        // 日志 fd 被拒收时提权侧拿不到握手里的日志等级，每次连上再补一遍
+        applicationScope.launch {
+            RemoteServiceManager.state.filterIsInstance<RemoteServiceManager.ServiceState.Connected>().collect { state ->
+                val minPrio = if (appSettingsManager.debugMode.value) Log.VERBOSE else Log.WARN
+                runCatching { state.service.setLogMinPriority(minPrio) }
             }
         }
     }
