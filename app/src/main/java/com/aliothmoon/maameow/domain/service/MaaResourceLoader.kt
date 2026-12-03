@@ -45,10 +45,16 @@ class MaaResourceLoader(
         val hotUpdateRev: Int,
         val gamePackages: Map<String, String>,
         val overridesEnabled: Boolean,
+        val overridesStamp: Long,
         val invalidateSeq: Int,
     ) {
         fun sameExceptHotUpdate(other: CoreSignature?) = other != null && copy(hotUpdateRev = other.hotUpdateRev) == other
     }
+
+    /** 用户改了 overrides 也要重启 worker 重新暂存；按路径、大小、修改时间粗算，目录里通常只有几个文件 */
+    private fun overridesStamp(): Long =
+        File(pathConfig.overridesDir, "resource").walkTopDown().filter { it.isFile }.sortedBy { it.path }
+            .fold(17L) { acc, f -> ((acc * 31 + f.path.hashCode()) * 31 + f.length()) * 31 + f.lastModified() }
 
     private val restartingCore = AtomicBoolean(false)
     private val invalidateCounter = AtomicInteger(0)
@@ -77,6 +83,7 @@ class MaaResourceLoader(
         hotUpdateRev = hotUpdate.coreRevision.value,
         gamePackages = appSettings.gamePackages.value,
         overridesEnabled = appSettings.tasksOverrideEnabled.value,
+        overridesStamp = if (appSettings.tasksOverrideEnabled.value) overridesStamp() else 0L,
         invalidateSeq = invalidateCounter.get(),
     )
 
