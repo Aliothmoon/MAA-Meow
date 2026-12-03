@@ -64,7 +64,6 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private var callback: CoreSession.Callback? = null
 
     private val deliverLock = Any()
-    private val sequencer = EventSequencer(deliverLock, ::dispatch)
     private var exitedPid = 0
 
     override fun getOrNull(): MaaCoreService? = _service.value
@@ -174,26 +173,32 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         return if (copied < expected) offset + copied else len
     }
 
+    /** seq 只在一个 RemoteService 实例内连续：序号器、回调跟着 host 换，旧实例迟到的事件碰不到新序号 */
     private fun bindHost(remote: RemoteService): ICoreHost {
         val h = remote.coreHost
         if (host?.asBinder() === h.asBinder()) return h
-        // RemoteService 死了 worker 随 lifeline 退出，按服务断开处理，不算 worker 意外死亡
-        // 已经死了这里直接抛，不留下空转的补齐循环
-        remote.asBinder().linkToDeath({
-            if (host === h) {
-                host = null
-                _service.value = null
-            }
-        }, 0)
+        val sequencer = EventSequencer(deliverLock) { if (host === h) dispatch(it) }
         sequencer.resetTo(h.lastEventSeq())
-        h.setEventCallback(events)
         host = h
-        scope.launch { catchUpLoop(h) }
+        try {
+            // RemoteService 死了 worker 随 lifeline 退出，按服务断开处理，不算 worker 意外死亡
+            remote.asBinder().linkToDeath({
+                if (host === h) {
+                    host = null
+                    _service.value = null
+                }
+            }, 0)
+            h.setEventCallback(EventCallback(h, sequencer))
+        } catch (e: Exception) {
+            if (host === h) host = null
+            throw e
+        }
+        scope.launch { catchUpLoop(h, sequencer) }
         return h
     }
 
     /** oneway 投递给冻结中的 App 可能失败，定期按 seq 补齐，免得一直停在 RUNNING；没有任务时也补，worker 退出记录靠它 */
-    private suspend fun catchUpLoop(h: ICoreHost) {
+    private suspend fun catchUpLoop(h: ICoreHost, sequencer: EventSequencer) {
         while (host === h) {
             delay(CATCH_UP_INTERVAL_MS)
             val remoteLast = runCatching { h.lastEventSeq() }.getOrNull() ?: continue
@@ -201,18 +206,21 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         }
     }
 
-    private fun fetchFrom(h: ICoreHost?): (Long) -> List<CoreEvent>? =
-        { since -> h?.let { runCatching { it.eventsSince(since) }.getOrNull() } }
+    private fun fetchFrom(h: ICoreHost): (Long) -> List<CoreEvent>? =
+        { since -> runCatching { h.eventsSince(since) }.getOrNull() }
 
-    private val events = object : ICoreEventCallback.Stub() {
-        override fun onEvent(event: CoreEvent) = sequencer.onEvent(event, fetchFrom(host))
+    private inner class EventCallback(
+        private val h: ICoreHost,
+        private val sequencer: EventSequencer,
+    ) : ICoreEventCallback.Stub() {
+        override fun onEvent(event: CoreEvent) = sequencer.onEvent(event, fetchFrom(h))
 
         override fun onDebugChanged() {
             _debugChanged.tryEmit(Unit)
         }
     }
 
-    /** 由 [sequencer] 在 deliverLock 内按 seq 顺序调用 */
+    /** 由当前 host 的 [EventSequencer] 在 deliverLock 内按 seq 顺序调用 */
     private fun dispatch(event: CoreEvent) {
         if (event.msg == CoreEvent.WORKER_EXITED) {
             onWorkerExited(event.json)
