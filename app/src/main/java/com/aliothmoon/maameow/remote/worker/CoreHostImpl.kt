@@ -12,6 +12,7 @@ import com.aliothmoon.maameow.remote.CoreEvent
 import com.aliothmoon.maameow.remote.DebugEntry
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.third.Ln
+import com.aliothmoon.maameow.utils.scanFiles
 import com.aliothmoon.maameow.utils.log.LogCatalog
 import org.json.JSONObject
 import java.io.File
@@ -76,22 +77,21 @@ internal class CoreHostImpl(
 
     override fun listDebug(): List<DebugEntry> {
         // 根下的 asst.log 等是本地输出（fd 被拒时），不算调试产物，也不能被限额删掉
-        val files = debugRoot.walkTopDown().filter { it.isFile && it.parentFile != debugRoot }.toMutableList()
+        val files = scanFiles(debugRoot).filterTo(ArrayList()) { '/' in it.path }
         // BlackFlow、skill 等目录不受 MaaCore 的 filenum_ctrl 约束，按修改时间删最旧，删除经对账同步到外置
-        var total = files.sumOf { it.length() }
+        var total = files.sumOf { it.size }
         if (total > DEBUG_CAP_BYTES) {
-            files.sortBy { it.lastModified() }
+            files.sortBy { it.mtime }
             val it = files.iterator()
             while (total > DEBUG_CAP_BYTES && it.hasNext()) {
                 val f = it.next()
-                val len = f.length()
-                if (f.delete()) {
-                    total -= len
+                if (File(debugRoot, f.path).delete()) {
+                    total -= f.size
                     it.remove()
                 }
             }
         }
-        return files.map { DebugEntry(it.relativeTo(debugRoot).invariantSeparatorsPath, it.length(), it.lastModified()) }
+        return files.map { DebugEntry(it.path, it.size, it.mtime) }
     }
 
     override fun pullDebugFile(path: String?, sink: ParcelFileDescriptor?): Int {
@@ -110,7 +110,7 @@ internal class CoreHostImpl(
         }
         pullExecutor.execute {
             runCatching {
-                input.use { src -> ParcelFileDescriptor.AutoCloseOutputStream(sink).use { src.copyTo(it) } }
+                input.use { src -> ParcelFileDescriptor.AutoCloseOutputStream(sink).use { src.copyTo(it, PIPE_CHUNK) } }
             }.onFailure { Ln.w("$TAG: pull $path failed: ${it.message}") }
         }
         return 0
@@ -137,12 +137,18 @@ internal class CoreHostImpl(
             return PULL_BAD_PATH.toLong()
         }
         val from = offset.coerceIn(0, length)
+        // 空闲时每轮都来问一次，没有新内容不必占线程、分配缓冲
+        if (from == length) {
+            raf.close()
+            sink.close()
+            return length
+        }
         outputExecutor.execute {
             runCatching {
                 raf.use { src ->
                     ParcelFileDescriptor.AutoCloseOutputStream(sink).use { out ->
                         src.seek(from)
-                        val buf = ByteArray(64 * 1024)
+                        val buf = ByteArray(PIPE_CHUNK)
                         var left = length - from
                         while (left > 0) {
                             val n = src.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
@@ -242,5 +248,6 @@ internal class CoreHostImpl(
         const val PULL_NOT_FOUND = 1
         const val PULL_BAD_PATH = -1
         const val OUTPUT_NOT_FOUND = -2L
+        const val PIPE_CHUNK = 64 * 1024
     }
 }

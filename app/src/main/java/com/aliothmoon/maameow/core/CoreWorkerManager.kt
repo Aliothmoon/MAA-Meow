@@ -132,7 +132,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         val part = File(dest.parentFile, dest.name + ".part")
         // 单个文件出错不能打断整批对账
         val ok = runCatching {
-            ParcelFileDescriptor.AutoCloseInputStream(read).use { input -> part.outputStream().use { input.copyTo(it) } }
+            ParcelFileDescriptor.AutoCloseInputStream(read).use { input -> part.outputStream().use { input.copyTo(it, PIPE_CHUNK) } }
         }.isSuccess
         if (!ok || part.length() != entry.size) {
             part.delete()
@@ -167,7 +167,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
                 return len
             }
             dest.parentFile?.mkdirs()
-            runCatching { FileOutputStream(dest, true).use { input.copyTo(it) } }.getOrElse { return null }
+            runCatching { FileOutputStream(dest, true).use { input.copyTo(it, PIPE_CHUNK) } }.getOrElse { return null }
         }
         // 管道中途断了只推进到实际拿到的位置；offset 超过源长度时对方什么也不发，按源长度报
         val expected = (len - offset).coerceAtLeast(0)
@@ -254,5 +254,6 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private companion object {
         const val CATCH_UP_INTERVAL_MS = 10_000L
         const val OUTPUT_NOT_FOUND = -2L
+        const val PIPE_CHUNK = 64 * 1024
     }
 }

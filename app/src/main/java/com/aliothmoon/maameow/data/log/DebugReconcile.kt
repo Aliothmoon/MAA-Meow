@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.data.log
 
 import com.aliothmoon.maameow.remote.DebugEntry
 import com.aliothmoon.maameow.utils.log.LogCatalog
+import com.aliothmoon.maameow.utils.scanFiles
 import java.io.File
 import kotlin.math.abs
 
@@ -19,17 +20,13 @@ internal object DebugReconcile {
     fun plan(remote: List<DebugEntry>, localRoot: File): Plan {
         val managed = remote.mapNotNull { topDir(it.path) }.toSet() - LogCatalog.APP_OWNED_DIRS
         val wanted = remote.filter { topDir(it.path) in managed }.associateBy { it.path }
+        // 外置走 FUSE：每个目录遍历一次拿全属性，不逐个文件 stat
+        val local = managed.flatMap { dir -> scanFiles(File(localRoot, dir)).map { "$dir/${it.path}" to it } }.toMap()
         val pull = wanted.values.filter { entry ->
-            val f = File(localRoot, entry.path)
-            !f.isFile || f.length() != entry.size || abs(f.lastModified() - entry.mtime) > MTIME_TOLERANCE_MS
+            val f = local[entry.path]
+            f == null || f.size != entry.size || abs(f.mtime - entry.mtime) > MTIME_TOLERANCE_MS
         }
-        val delete = managed.flatMap { dir ->
-            val root = File(localRoot, dir)
-            root.walkTopDown().filter { it.isFile }
-                .map { it.relativeTo(localRoot).invariantSeparatorsPath }
-                .filter { it !in wanted && !it.endsWith(PART_SUFFIX) }
-                .toList()
-        }
+        val delete = local.keys.filter { it !in wanted && !it.endsWith(PART_SUFFIX) }
         return Plan(pull.sortedBy { it.path }, delete.sorted())
     }
 
