@@ -64,7 +64,8 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private var callback: CoreSession.Callback? = null
 
     private val deliverLock = Any()
-    private var exitedPid = 0
+    // 旧 worker 的退出记录要等 2 秒排空事件才分配 seq，可能晚于秒崩的新 worker 到达，单槽会被它盖掉
+    private val exitedPids = HashSet<Int>()
 
     override fun getOrNull(): MaaCoreService? = _service.value
 
@@ -85,13 +86,13 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             stopping = false
             mountPlanner.clearTaskStage()
             // pid 会复用，只认这次启动之后的退出记录
-            synchronized(deliverLock) { exitedPid = 0 }
+            synchronized(deliverLock) { exitedPids.clear() }
             val pid = h.startWorker()
             check(pid > 0) { "start MaaCore worker failed" }
             val core = WorkerCore(h.core(), pid)
             // 退出记录可能先于这里到达，那时 _service 还是空的会被忽略
             synchronized(deliverLock) {
-                check(exitedPid != pid) { "MaaCore worker $pid exited during start" }
+                check(pid !in exitedPids) { "MaaCore worker $pid exited during start" }
                 _service.value = core
             }
             Timber.i("MaaCore worker ready pid=%d", pid)
@@ -233,7 +234,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private fun onWorkerExited(json: String) {
         val info = runCatching { JSONObject(json) }.getOrNull() ?: return
         val pid = info.optInt("pid")
-        exitedPid = pid
+        exitedPids += pid
         val current = _service.value
         if (current == null || current.pid != pid) return
         _service.value = null
