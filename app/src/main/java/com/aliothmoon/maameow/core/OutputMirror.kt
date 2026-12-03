@@ -67,18 +67,19 @@ class OutputMirror(
     private suspend fun mirrorLogs() = withContext(Dispatchers.IO) {
         logMutex.withLock {
             runCatching {
-                logs.run()
-                mirrorLocalOutputs()
+                // 两种镜像都写外置 asst.log，同时跑槽位镜像会把旧槽内容重抄回去
+                if (coreWorker.localOutputs) {
+                    mirrorLocalOutputs()
+                } else {
+                    local = null
+                    logs.run()
+                }
             }.onFailure { Timber.w(it, "log mirror failed") }
         }
     }
 
     /** 每次切到本地输出都从头建，进度不跨 worker 沿用 */
     private fun mirrorLocalOutputs() {
-        if (!coreWorker.localOutputs) {
-            local = null
-            return
-        }
         val m = local ?: LocalOutputMirror(File(pathConfig.debugDir), File(pathConfig.rootDir)) { name, offset, dest ->
             coreWorker.pullOutput(name, offset, dest)
         }.also { local = it }
