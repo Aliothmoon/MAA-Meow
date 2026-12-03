@@ -20,8 +20,8 @@ class PackFormatContractTest {
     @Test
     fun `native pack_format header constants match shared PackFormat`() {
         val headerFile = sequenceOf(
-            File("src/main/native/vfs/pack_format.h"),
-            File("app/src/main/native/vfs/pack_format.h"),
+            File("src/main/native/pak/pack_format.h"),
+            File("app/src/main/native/pak/pack_format.h"),
         ).firstOrNull { it.isFile }
         assertNotNull("pack_format.h not found", headerFile)
         val text = headerFile!!.readText()

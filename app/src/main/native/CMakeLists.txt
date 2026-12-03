@@ -16,23 +16,60 @@ endif ()
 
 find_package(bytehook REQUIRED CONFIG)
 
-# ── libmaavfs.so：.pak 读引擎 + Overlay VFS ──
+# ── pak 读取：静态库，分别链进 libmaapak / libmaavfs / libmaaworker ──
+add_library(pak_core STATIC
+        pak/pack_format.h
+        pak/pack_reader.h
+        pak/pack_reader.cpp)
+target_include_directories(pak_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/pak)
+target_compile_options(pak_core PRIVATE -O2)
+set_target_properties(pak_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(pak_core PUBLIC z log)
+
+# ── libmaapak.so：App 进程读 pak，不带 hook 库 ──
+add_library(maapak SHARED pak/pak_jni.cpp)
+target_compile_options(maapak PRIVATE -O2)
+target_link_libraries(maapak pak_core log)
+
+# ── libmaavfs.so：:maacore 的 Overlay VFS（T8 随 :maacore 删除）──
 add_library(maavfs SHARED
-        vfs/pack_format.h
-        vfs/pack_reader.h
-        vfs/pack_reader.cpp
         vfs/vfs_mount.h
         vfs/vfs_mount.cpp
         vfs/vfs_hooks.h
         vfs/vfs_hooks.cpp
         vfs/vfs_jni.cpp)
-target_include_directories(maavfs PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/vfs)
 target_compile_options(maavfs PRIVATE -O2)
 target_link_libraries(maavfs
+        pak_core
+        bytehook::bytehook
+        android
+        log)
+
+# ── libmaaworker.so：worker 进程内的 proxy（文件 hook + 挂载表 + 崩溃接管）──
+add_library(maaworker SHARED
+        worker/worker_proto.h
+        worker/worker_wire.h
+        worker/worker_wire.cpp
+        worker/proxy/crash_guard.h
+        worker/proxy/crash_guard.cpp
+        worker/proxy/vfs_fd.h
+        worker/proxy/vfs_fd.cpp
+        worker/proxy/vfs_fixed.h
+        worker/proxy/vfs_fixed.cpp
+        worker/proxy/vfs_hooks.h
+        worker/proxy/vfs_hooks.cpp
+        worker/proxy/vfs_ops.h
+        worker/proxy/vfs_ops.cpp
+        worker/proxy/vfs_table.h
+        worker/proxy/vfs_table.cpp)
+target_include_directories(maaworker PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/worker
+        ${CMAKE_CURRENT_SOURCE_DIR}/worker/proxy)
+target_compile_options(maaworker PRIVATE -O2)
+target_link_libraries(maaworker
+        pak_core
         bytehook::bytehook
         z
-        android
         log)
 
 # ── libbridge.so：特权进程侧（AImageReader + 预览 + 3 槽只读 ASharedMemory 写端）──

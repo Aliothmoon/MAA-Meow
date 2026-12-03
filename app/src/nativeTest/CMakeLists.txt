@@ -13,3 +13,15 @@ add_executable(worker_wire_test
         ${NATIVE_SRC}/worker/worker_wire.cpp)
 target_include_directories(worker_wire_test PRIVATE ${NATIVE_SRC}/worker .)
 target_link_libraries(worker_wire_test log)
+
+add_executable(worker_vfs_test
+        worker_vfs_test.cpp
+        ${NATIVE_SRC}/worker/worker_wire.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_fd.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_fixed.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_ops.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_table.cpp
+        ${NATIVE_SRC}/pak/pack_reader.cpp)
+target_include_directories(worker_vfs_test PRIVATE
+        ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/proxy ${NATIVE_SRC}/pak .)
+target_link_libraries(worker_vfs_test z log)

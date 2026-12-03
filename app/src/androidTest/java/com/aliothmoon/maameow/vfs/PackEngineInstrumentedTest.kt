@@ -499,9 +499,9 @@ class PackEngineInstrumentedTest {
             assertNotNull(fs.readUtf8("version.json"))
             assertEquals(
                 fs.readUtf8("global/YoStarEN/resource/recruitment.json"),
-                fs.readUtf8("/maa_vfs/global/YoStarEN/resource/recruitment.json"),
+                fs.readUtf8("/maa_vfs/base/resource/global/YoStarEN/resource/recruitment.json"),
             )
-            assertNotNull(fs.readUtf8("/maa_vfs/global/YoStarEN/resource/recruitment.json"))
+            assertNotNull(fs.readUtf8("/maa_vfs/base/resource/global/YoStarEN/resource/recruitment.json"))
             assertTrue(fs.list("").any { it.name == "version.json" && !it.isDir })
 
             // 1. sync/ 只作为 LoadResource 的一层交给 MaaCore，App 侧读资源不受它影响

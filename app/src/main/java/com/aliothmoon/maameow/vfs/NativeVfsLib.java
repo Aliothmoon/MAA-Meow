@@ -8,9 +8,9 @@ import androidx.annotation.Nullable;
 import com.bytedance.android.bytehook.ByteHook;
 
 /**
- * libmaavfs.so 的 JNI 桥接：
- * - :maacore 进程通过 init 挂载 Overlay VFS 并安装 ByteHook libc 拦截
- * - App 进程复用同一套 C++ PackArchive / PackOverlay 读引擎（不安装 ByteHook）
+ * pak 读取（libmaapak.so）与 :maacore 的 VFS 挂载（libmaavfs.so）的 JNI 桥接：
+ * - App 进程只加载 libmaapak，不带 ByteHook
+ * - :maacore 调 init 时才加载 libmaavfs 并安装拦截（T8 随 :maacore 删除）
  */
 public final class NativeVfsLib {
 
@@ -19,7 +19,7 @@ public final class NativeVfsLib {
 
     static {
         try {
-            System.loadLibrary("maavfs");
+            System.loadLibrary("maapak");
             loaded = true;
         } catch (Throwable ignored) {
             loaded = false;
@@ -40,6 +40,12 @@ public final class NativeVfsLib {
             @Nullable String overlayPackPath
     ) {
         if (!loaded) {
+            return false;
+        }
+        try {
+            System.loadLibrary("maavfs");
+        } catch (Throwable t) {
+            Log.e(TAG, "load libmaavfs failed", t);
             return false;
         }
         // ByteHook 1.1.x 在 arm64 上依赖 ShadowHook 监听 dl_init，必须先走 Java 入口完成联调初始化
