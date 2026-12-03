@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
+#include <poll.h>
 #include <ctime>
 #include <sys/mman.h>
 #include <sys/wait.h>
@@ -57,6 +58,7 @@ public:
     uint32_t ping_id = 0;
     int64_t ping_sent_ms = 0;
     int64_t last_ping_ms = 0;
+    int64_t ping_blocked_ms = 0;  // 发送锁一直被占、ping 发不出去的起点
     std::atomic<int32_t> reason{0};
 
     ~Session() {
@@ -120,10 +122,16 @@ public:
         wproto::SendMessage(w.ctrl, type, wproto::kFlagNoReply, 0, 0, payload.data(), payload.size(), nullptr, 0);
     }
 
+    // worker 不读 ctrl 时发送缓冲会满：小消息只在立刻写得进去时发，不阻塞
+    bool CtrlWritable() {
+        pollfd pfd{w.ctrl, POLLOUT, 0};
+        return poll(&pfd, 1, 0) == 1 && (pfd.revents & POLLOUT);
+    }
+
     // worker 卡死且 ctrl 发送缓冲满时，别的调用会一直占着 send_mu，关停与心跳不能跟着卡
     bool TryPost(uint8_t type) {
         std::unique_lock lock(send_mu, std::try_to_lock);
-        if (!lock.owns_lock()) return false;
+        if (!lock.owns_lock() || !CtrlWritable()) return false;
         return wproto::SendMessage(w.ctrl, type, wproto::kFlagNoReply, 0, 0, nullptr, 0, nullptr, 0);
     }
 
@@ -247,20 +255,29 @@ public:
                     if (now - ping_sent_ms <= opts.heartbeat_timeout_ms) continue;
                     hang = true;
                 } else if (now - last_ping_ms >= opts.heartbeat_interval_ms) {
-                    ping = ping_id = ++next_id;
-                    ping_sent_ms = last_ping_ms = now;
+                    ping = ++next_id;
                 } else {
                     continue;
                 }
             }
-            if (hang) {
-                HLOGW("worker %d heartbeat timeout, killing", w.pid);
-                KillWith(ExitReason::kHang);
-                continue;
+            if (!hang) {
+                // 发送锁可能只是被正常调用短暂占着，下一轮重试；一直拿不到才是卡在发送上
+                std::unique_lock send_lock(send_mu, std::try_to_lock);
+                const bool can_send = send_lock.owns_lock() && CtrlWritable();
+                std::unique_lock lock(mu);
+                if (can_send) {
+                    ping_id = ping;
+                    ping_sent_ms = last_ping_ms = now;
+                    ping_blocked_ms = 0;
+                    lock.unlock();
+                    wproto::SendMessage(w.ctrl, wproto::kPing, 0, ping, 0, nullptr, 0, nullptr, 0);
+                    continue;
+                }
+                if (ping_blocked_ms == 0) ping_blocked_ms = now;
+                if (now - ping_blocked_ms <= opts.heartbeat_timeout_ms) continue;
             }
-            // 拿不到发送锁说明有调用卡在发送上，ping 不发，超时后照样判定卡死
-            std::unique_lock lock(send_mu, std::try_to_lock);
-            if (lock.owns_lock()) wproto::SendMessage(w.ctrl, wproto::kPing, 0, ping, 0, nullptr, 0, nullptr, 0);
+            HLOGW("worker %d heartbeat timeout, killing", w.pid);
+            KillWith(ExitReason::kHang);
         }
     }
 
