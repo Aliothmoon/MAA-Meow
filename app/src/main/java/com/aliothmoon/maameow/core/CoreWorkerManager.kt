@@ -64,7 +64,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private var callback: CoreSession.Callback? = null
 
     private val deliverLock = Any()
-    private var lastSeq = 0L
+    private val sequencer = EventSequencer(deliverLock, ::dispatch)
     private var exitedPid = 0
 
     override fun getOrNull(): MaaCoreService? = _service.value
@@ -185,7 +185,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
                 _service.value = null
             }
         }, 0)
-        synchronized(deliverLock) { lastSeq = h.lastEventSeq() }
+        sequencer.resetTo(h.lastEventSeq())
         h.setEventCallback(events)
         host = h
         scope.launch { catchUpLoop(h) }
@@ -197,40 +197,23 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         while (host === h) {
             delay(CATCH_UP_INTERVAL_MS)
             val remoteLast = runCatching { h.lastEventSeq() }.getOrNull() ?: continue
-            if (remoteLast > synchronized(deliverLock) { lastSeq }) catchUp(h, Long.MAX_VALUE)
+            if (remoteLast > sequencer.last()) sequencer.catchUp(Long.MAX_VALUE, fetchFrom(h))
         }
     }
 
-    /** 按页补齐 seq < [before] 的事件；拉取失败返回 false，lastSeq 停在缺口前 */
-    private fun catchUp(h: ICoreHost, before: Long): Boolean {
-        while (true) {
-            val since = synchronized(deliverLock) { lastSeq }
-            if (since >= before - 1) return true
-            val page = runCatching { h.eventsSince(since) }.getOrNull() ?: return false
-            if (page.isEmpty()) return true
-            synchronized(deliverLock) {
-                page.filter { it.seq < before }.forEach(::deliverLocked)
-            }
-            if (page.last().seq >= before - 1) return true
-        }
-    }
+    private fun fetchFrom(h: ICoreHost?): (Long) -> List<CoreEvent>? =
+        { since -> h?.let { runCatching { it.eventsSince(since) }.getOrNull() } }
 
     private val events = object : ICoreEventCallback.Stub() {
-        override fun onEvent(event: CoreEvent) {
-            val h = host
-            // 缺口补不上就先不送这条，等补齐循环按顺序一起取，免得把缺口永久跳过
-            if (h != null && event.seq > synchronized(deliverLock) { lastSeq } + 1 && !catchUp(h, event.seq)) return
-            synchronized(deliverLock) { deliverLocked(event) }
-        }
+        override fun onEvent(event: CoreEvent) = sequencer.onEvent(event, fetchFrom(host))
 
         override fun onDebugChanged() {
             _debugChanged.tryEmit(Unit)
         }
     }
 
-    private fun deliverLocked(event: CoreEvent) {
-        if (event.seq <= lastSeq) return
-        lastSeq = event.seq
+    /** 由 [sequencer] 在 deliverLock 内按 seq 顺序调用 */
+    private fun dispatch(event: CoreEvent) {
         if (event.msg == CoreEvent.WORKER_EXITED) {
             onWorkerExited(event.json)
             return
