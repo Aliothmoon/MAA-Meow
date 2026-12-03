@@ -2,7 +2,9 @@ package com.aliothmoon.maameow
 
 import android.os.DeadObjectException
 import android.os.IBinder
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.data.core.CoreLayout
+import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
@@ -23,6 +25,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonArray
@@ -57,7 +60,7 @@ class MaaResourceLoaderTest {
             env.hotUpdateRevision.value++
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
             assertTrue(env.loadedDirs.isNotEmpty())
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
             verify(exactly = 0) { RemoteServiceManager.unbind() }
         }
     }
@@ -92,12 +95,47 @@ class MaaResourceLoaderTest {
     }
 
     @Test
-    fun load_usesVfsPaths_andNeverTouchesLocalTmp() = runBlocking {
+    fun load_usesVfsPaths_only() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("Official").isSuccess)
             assertEquals(MaaVfsPaths.BASE_ROOT, env.loadedDirs.first())
-            assertTrue(env.loadedDirs.contains(File(env.rootDir, "internal/sync").absolutePath))
-            assertTrue(env.loadedDirs.none { it.startsWith("/data/local/tmp") })
+            assertTrue(env.loadedDirs.contains(MaaVfsPaths.HOT_UPDATE_ROOT))
+            assertTrue(env.loadedDirs.all { MaaVfsPaths.isVfsPath(it) })
+        }
+    }
+
+    @Test
+    fun load_mountsTableAndSetsVirtualUserDir_beforeLoadingLayers() = runBlocking {
+        withEnv { env ->
+            assertTrue(env.loader.load("Official").isSuccess)
+            val core = env.coreWorker.getOrNull()!!
+            verifyOrder {
+                core.mountLayers(any(), any())
+                core.SetUserDir(MaaVfsPaths.USER_DIR)
+                core.LoadResource(MaaVfsPaths.BASE_ROOT)
+            }
+        }
+    }
+
+    @Test
+    fun load_purgesLegacyFilesOnce_beforeStartingWorker_andRetriesAfterFailure() = runBlocking {
+        withEnv { env ->
+            val service = env.currentService()
+            every { service.purgeLegacyElevatedFiles(any()) } throws IllegalStateException("binder died") andThen 2
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertFalse(env.legacyPurgeMarker().isFile)
+
+            env.loader.invalidate()
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.legacyPurgeMarker().isFile)
+            coVerifyOrder {
+                service.purgeLegacyElevatedFiles(env.rootDir.absolutePath)
+                env.coreWorker.ensureConnected()
+            }
+
+            env.loader.invalidate()
+            assertTrue(env.loader.load("Official").isSuccess)
+            verify(exactly = 2) { service.purgeLegacyElevatedFiles(any()) }
         }
     }
 
@@ -116,21 +154,15 @@ class MaaResourceLoaderTest {
         withEnv(gamePackages = mapOf("YoStarJP" to "com.example.jp")) { env ->
             assertTrue(env.loader.load("YoStarJP").isSuccess)
             assertEquals(MaaVfsPaths.BASE_ROOT, env.loadedDirs[0])
-            assertEquals("game_package", File(env.loadedDirs[1]).name)
-            assertTrue(File(env.loadedDirs[1], "resource/config.json").isFile)
+            assertEquals(MaaVfsPaths.GAME_PACKAGE_ROOT, env.loadedDirs[1])
         }
     }
 
     @Test
     fun load_skipsAndClearsGamePackageLayer_whenNotCustomized() = runBlocking {
         withEnv { env ->
-            val stale = File(env.rootDir, "game_package/resource/config.json")
-            stale.parentFile!!.mkdirs()
-            stale.writeText("{}")
-
             assertTrue(env.loader.load("Official").isSuccess)
             assertTrue(env.loadedDirs.none { it.contains("game_package") })
-            assertFalse(stale.exists())
         }
     }
 
@@ -144,23 +176,13 @@ class MaaResourceLoaderTest {
     }
 
     @Test
-    fun load_usesExternalMaaRootAsCoreUserDir() = runBlocking {
-        withEnv { env ->
-            assertTrue(env.loader.load("Official").isSuccess)
-            val core = env.coreProcessManager.getOrNull()
-            assertNotNull(core)
-            verify(exactly = 1) { core!!.initCoreEnv(null, env.rootDir.absolutePath, any(), any()) }
-        }
-    }
-
-    @Test
     fun loadedCoreOrNull_rejectsFreshCoreThatNeverLoadedResources() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("Official").isSuccess)
             assertNotNull(env.loader.loadedCoreOrNull())
 
-            env.coreProcessManager.restartProcess()
-            env.coreProcessManager.ensureConnected()
+            env.coreWorker.restartProcess()
+            env.coreWorker.ensureConnected()
             assertNull(env.loader.loadedCoreOrNull())
         }
     }
@@ -173,28 +195,13 @@ class MaaResourceLoaderTest {
 
             env.gamePackages.value = mapOf("Official" to "com.example.cn")
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
-            assertEquals("game_package", File(env.loadedDirs[1]).name)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            assertEquals(MaaVfsPaths.GAME_PACKAGE_ROOT, env.loadedDirs[1])
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
 
             env.loadedDirs.clear()
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
             assertTrue(env.loadedDirs.isEmpty())
         }
-    }
-
-    @Test
-    fun gamePackageConfig_keepsRequiredFields_andOnlyOverridesPackageName() {
-        val config = JsonUtils.common.parseToJsonElement(
-            MaaResourceLoader.gamePackageConfig(BASE_CONFIG, mapOf("YoStarKR" to "com.example.kr"))
-        ).jsonObject
-
-        assertEquals(setOf("version", "options", "packageName", "connection"), config.keys)
-        assertEquals(JsonUtils.common.parseToJsonElement(BASE_CONFIG).jsonObject["options"], config["options"])
-        assertEquals(
-            mapOf("YoStarKR" to "com.example.kr"),
-            config.getValue("packageName").jsonObject.mapValues { it.value.jsonPrimitive.content },
-        )
-        assertTrue(config.getValue("connection").jsonArray.isEmpty())
     }
 
     @Test
@@ -211,10 +218,10 @@ class MaaResourceLoaderTest {
     fun load_restartsOnlyCoreProcess_andKeepsElevatedServiceAlive_whenSwitchingProfile() = runBlocking {
         withEnv { env ->
             assertTrue(env.loader.load("YoStarJP").isSuccess)
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 0) { env.coreWorker.restartProcess() }
 
             assertTrue(env.loader.load("Official").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
             verify(exactly = 0) { RemoteServiceManager.unbind() }
         }
     }
@@ -225,14 +232,14 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.load("Official").isSuccess)
             assertTrue(env.loader.load("Bilibili").isSuccess)
             assertTrue(env.loader.load("Official").isSuccess)
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 0) { env.coreWorker.restartProcess() }
         }
     }
 
     @Test
     fun load_dropsGlobalOverride_afterSwitchingBackToOfficial() = runBlocking {
         withEnv { env ->
-            val jpSyncDir = File(env.rootDir, "internal/sync/resource/global/YoStarJP").absolutePath
+            val jpSyncDir = MaaVfsPaths.hotUpdateGlobalRoot("YoStarJP")
             env.loader.load("YoStarJP")
             assertTrue(env.loadedDirs.contains(MaaVfsPaths.globalRoot("YoStarJP")))
             assertTrue(env.loadedDirs.contains(jpSyncDir))
@@ -245,7 +252,7 @@ class MaaResourceLoaderTest {
             env.loader.load("YoStarJP")
             assertTrue(env.loadedDirs.contains(MaaVfsPaths.globalRoot("YoStarJP")))
             assertTrue(env.loadedDirs.contains(jpSyncDir))
-            coVerify(exactly = 2) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 2) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -256,11 +263,11 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
 
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
 
             env.loadedDirs.clear()
             assertTrue(env.loader.ensureLoaded("Bilibili").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
             assertTrue(env.loadedDirs.isEmpty())
         }
     }
@@ -273,7 +280,7 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
 
             assertTrue(env.loader.load("Official").isSuccess)
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 0) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -291,7 +298,7 @@ class MaaResourceLoaderTest {
             env.loadedDirs.clear()
             assertTrue(env.loader.load("Official").isSuccess)
             assertTrue(env.loadedDirs.isNotEmpty())
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -304,7 +311,7 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
 
             assertTrue(env.loader.load("Official").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -316,7 +323,7 @@ class MaaResourceLoaderTest {
 
             env.loadedDirs.clear()
             assertTrue(env.loader.load("YoStarJP").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
             assertTrue(env.loadedDirs.any { it.contains("YoStarJP") })
         }
     }
@@ -331,58 +338,7 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
             assertTrue(env.loadedDirs.contains(MaaVfsPaths.BASE_ROOT))
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
-        }
-    }
-
-    @Test
-    fun prewarmCore_overlapsLoadResource_soSubsequentLoadRebindsDirectly() = runBlocking {
-        withEnv { env ->
-            env.markLegacyPurged()
-            env.loader.prewarmCore("Official")
-            assertTrue(env.loadedDirs.contains(MaaVfsPaths.BASE_ROOT))
-            assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
-
-            env.loadedDirs.clear()
-            assertTrue(env.loader.load("Official").isSuccess)
-            assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
-            assertTrue(env.loadedDirs.isEmpty())
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
-        }
-    }
-
-    @Test
-    fun prewarmCore_waitsForLegacyPurge_andLoadPurgesOnceBeforeStartingCore() = runBlocking {
-        withEnv { env ->
-            env.loader.prewarmCore("Official")
-            assertTrue(env.loadedDirs.isEmpty())
-            coVerify(exactly = 0) { env.coreProcessManager.ensureConnected(any()) }
-
-            assertTrue(env.loader.load("Official").isSuccess)
-            val service = env.currentService()
-            coVerifyOrder {
-                service.purgeLegacyElevatedFiles(env.rootDir.absolutePath)
-                env.coreProcessManager.ensureConnected(any())
-            }
-            assertTrue(env.legacyPurgeMarker().isFile)
-
-            env.loader.invalidate()
-            assertTrue(env.loader.load("Official").isSuccess)
-            verify(exactly = 1) { service.purgeLegacyElevatedFiles(any()) }
-        }
-    }
-
-    @Test
-    fun legacyPurge_restartsCoreAlreadyHoldingOldFiles_whenItDeletesAnything() = runBlocking {
-        withEnv { env ->
-            every { env.currentService().purgeLegacyElevatedFiles(any()) } throws IllegalStateException("binder died") andThen 2
-            assertTrue(env.loader.load("Official").isSuccess)
-            assertFalse(env.legacyPurgeMarker().isFile)
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
-
-            assertTrue(env.loader.load("Official").isSuccess)
-            assertTrue(env.legacyPurgeMarker().isFile)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -405,7 +361,7 @@ class MaaResourceLoaderTest {
             assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
             assertNull(env.loader.loadedCoreOrNull())
             assertTrue(env.loader.load("YoStarJP").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -419,11 +375,11 @@ class MaaResourceLoaderTest {
             assertNull(env.loader.loadedCoreOrNull())
 
             assertTrue(env.loader.load("YoStarJP").isSuccess)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
 
             env.loader.onRemoteServiceDisconnected()
             assertTrue(env.loader.load("Official").isSuccess)
-            coVerify(exactly = 2) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 2) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -448,12 +404,12 @@ class MaaResourceLoaderTest {
     @Test
     fun load_retriesOnceAndRecovers_whenFirstInitCoreEnvReturnsFalse() = runBlocking {
         withEnv { env ->
-            val staleCore = env.coreProcessManager.getOrNull()!!
-            every { staleCore.initCoreEnv(any(), any(), any(), any()) } returns false
+            val staleCore = env.coreWorker.getOrNull()!!
+            every { staleCore.mountLayers(any(), any()) } returns false
 
             assertTrue(env.loader.load("Official").isSuccess)
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
             val freshCore = env.loader.loadedCoreOrNull()
             assertNotNull(freshCore)
             assertFalse(freshCore === staleCore)
@@ -463,12 +419,12 @@ class MaaResourceLoaderTest {
     @Test
     fun load_retriesOnceAndRecovers_whenFirstInitCoreEnvThrowsDeadObject() = runBlocking {
         withEnv { env ->
-            val staleCore = env.coreProcessManager.getOrNull()!!
-            every { staleCore.initCoreEnv(any(), any(), any(), any()) } throws DeadObjectException()
+            val staleCore = env.coreWorker.getOrNull()!!
+            every { staleCore.mountLayers(any(), any()) } throws DeadObjectException()
 
             assertTrue(env.loader.load("Official").isSuccess)
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
             val freshCore = env.loader.loadedCoreOrNull()
             assertNotNull(freshCore)
             assertFalse(freshCore === staleCore)
@@ -478,13 +434,13 @@ class MaaResourceLoaderTest {
     @Test
     fun load_propagatesNonDeadObjectException_withoutRetryingRestart() = runBlocking {
         withEnv { env ->
-            val core = env.coreProcessManager.getOrNull()!!
-            every { core.initCoreEnv(any(), any(), any(), any()) } throws IllegalStateException("unexpected ipc error")
+            val core = env.coreWorker.getOrNull()!!
+            every { core.mountLayers(any(), any()) } throws IllegalStateException("unexpected ipc error")
 
             val result = env.loader.load("Official")
             assertTrue(result.isFailure)
             assertTrue(result.exceptionOrNull() is IllegalStateException)
-            coVerify(exactly = 0) { env.coreProcessManager.restartProcess() }
+            coVerify(exactly = 0) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -494,72 +450,31 @@ class MaaResourceLoaderTest {
             val brokenCore = mockk<MaaCoreService> {
                 every { asBinder() } returns mockk<IBinder>()
                 every { pid() } returns 4322
-                every { initCoreEnv(any(), any(), any(), any()) } returns false
+                every { mountLayers(any(), any()) } returns false
+                justRun { setLogMinPriority(any()) }
             }
-            val firstCore = env.coreProcessManager.getOrNull()!!
-            every { firstCore.initCoreEnv(any(), any(), any(), any()) } returns false
+            val firstCore = env.coreWorker.getOrNull()!!
+            every { firstCore.mountLayers(any(), any()) } returns false
             var boundCore: MaaCoreService? = firstCore
-            every { env.coreProcessManager.getOrNull() } answers { boundCore }
-            coEvery { env.coreProcessManager.restartProcess() } answers { boundCore = null }
-            coEvery { env.coreProcessManager.ensureConnected(any()) } answers {
+            every { env.coreWorker.getOrNull() } answers { boundCore }
+            coEvery { env.coreWorker.restartProcess() } answers { boundCore = null }
+            coEvery { env.coreWorker.ensureConnected() } answers {
                 boundCore ?: brokenCore.also { boundCore = it }
             }
 
             val result = env.loader.load("Official")
             assertTrue(result.isFailure)
             assertTrue(env.loader.state.value is MaaResourceLoader.State.Failed)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
-            verify(exactly = 1) { firstCore.initCoreEnv(any(), any(), any(), any()) }
-            verify(exactly = 1) { brokenCore.initCoreEnv(any(), any(), any(), any()) }
-        }
-    }
-
-    @Test
-    fun prewarmCore_retriesStaleCore_andPreservesSignature() = runBlocking {
-        withEnv { env ->
-            env.markLegacyPurged()
-            env.serviceState.value = RemoteServiceManager.ServiceState.Connecting
-            val staleCore = env.coreProcessManager.getOrNull()!!
-            every { staleCore.initCoreEnv(any(), any(), any(), any()) } returns false
-
-            env.loader.prewarmCore("Official")
-            assertTrue(env.loadedDirs.contains(MaaVfsPaths.BASE_ROOT))
-            assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
-
-            env.loadedDirs.clear()
-            assertTrue(env.loader.load("Official").isSuccess)
-            assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
-            assertTrue(env.loadedDirs.isEmpty())
-            coVerify(exactly = 1) { env.coreProcessManager.restartProcess() }
-            val freshCore = env.loader.loadedCoreOrNull()
-            assertNotNull(freshCore)
-            assertFalse(freshCore === staleCore)
-            verify(exactly = 1) { freshCore!!.rebindRemoteService(any()) }
-        }
-    }
-
-    @Test
-    fun prewarmCore_clearsRestartingFlag_afterRetry() = runBlocking {
-        withEnv { env ->
-            env.markLegacyPurged()
-            env.serviceState.value = RemoteServiceManager.ServiceState.Connecting
-            val staleCore = env.coreProcessManager.getOrNull()!!
-            every { staleCore.initCoreEnv(any(), any(), any(), any()) } returns false
-
-            env.loader.prewarmCore("Official")
-
-            // 须在 load() 前断言，loadLocked 的 finally 也会复位该标志
-            every { env.coreProcessManager.getOrNull() } returns null
-            env.loader.onCoreProcessDied()
-            assertTrue(env.loader.state.value is MaaResourceLoader.State.Failed)
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
+            verify(exactly = 1) { firstCore.mountLayers(any(), any()) }
+            verify(exactly = 1) { brokenCore.mountLayers(any(), any()) }
         }
     }
 
     private class Env(
         val rootDir: File,
         val loader: MaaResourceLoader,
-        val coreProcessManager: MaaCoreProcessManager,
+        val coreWorker: CoreWorkerManager,
         val gamePackages: MutableStateFlow<Map<String, String>>,
         val loadedDirs: MutableList<String>,
         val hotUpdateRevision: MutableStateFlow<Int>,
@@ -586,8 +501,9 @@ class MaaResourceLoaderTest {
         try {
             val syncRoot = File(rootDir, "internal/sync").apply { mkdirs() }
             val syncRes = File(syncRoot, "resource").apply { mkdirs() }
+            File(syncRes, "tasks/tasks.json").apply { parentFile!!.mkdirs() }.writeText("{}")
             listOf("YoStarJP", "YoStarEN").forEach {
-                File(syncRes, "global/$it/resource").mkdirs()
+                File(syncRes, "global/$it/resource/tasks/tasks.json").apply { parentFile!!.mkdirs() }.writeText("{}")
             }
 
             val resourceReady = AtomicBoolean(true)
@@ -635,9 +551,10 @@ class MaaResourceLoaderTest {
                     every { asBinder() } returns binder
                     every { pid() } returns 4321
                     every {
-                        initCoreEnv(any(), any(), any(), any())
+                        mountLayers(any(), any())
                     } returns true
-                    justRun { rebindRemoteService(any()) }
+                    every { SetUserDir(any()) } returns true
+                    justRun { setLogMinPriority(any()) }
                     every { LoadResource(any()) } answers {
                         loadedDirs += firstArg<String>()
                         true
@@ -645,16 +562,32 @@ class MaaResourceLoaderTest {
                 }
             }
             var activeCore: MaaCoreService? = newCore()
-            val mainToken = mockk<IBinder>()
-            val coreProcessManager = mockk<MaaCoreProcessManager> {
-                every { mainProcessToken } returns mainToken
+            val coreWorker = mockk<CoreWorkerManager> {
                 every { getOrNull() } answers { activeCore }
-                coEvery { ensureConnected(any()) } answers {
-                    if (coreConnectFails.get()) error(":maacore connect failed")
+                coEvery { ensureConnected() } answers {
+                    if (coreConnectFails.get()) error("worker connect failed")
                     activeCore ?: newCore().also { activeCore = it }
                 }
                 coEvery { restartProcess() } answers {
                     activeCore = null
+                }
+            }
+
+            val mountPlanner = mockk<CoreMountPlanner> {
+                every { build(any(), any(), any()) } answers {
+                    val client = firstArg<String>()
+                    val packages = secondArg<Map<String, String>>()
+                    val global = client.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
+                    CoreMountPlanner.Plan(
+                        emptyList(),
+                        CoreLayout.layers(
+                            globalClient = global,
+                            hasGamePackage = packages.isNotEmpty(),
+                            hotUpdateFiles = CoreLayout.listFiles(syncRes),
+                            hasGlobalBase = global != null,
+                            hasOverrides = thirdArg(),
+                        ),
+                    )
                 }
             }
 
@@ -692,9 +625,10 @@ class MaaResourceLoaderTest {
                         chainState = chainState,
                         hotUpdate = hotUpdate,
                         fileSystem = fileSystem,
-                        coreProcessManager = coreProcessManager,
+                        coreWorker = coreWorker,
+                        mountPlanner = mountPlanner,
                     ),
-                    coreProcessManager = coreProcessManager,
+                    coreWorker = coreWorker,
                     gamePackages = gamePackagesFlow,
                     loadedDirs = loadedDirs,
                     hotUpdateRevision = hotUpdateRevision,

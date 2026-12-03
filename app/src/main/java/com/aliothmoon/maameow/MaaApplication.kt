@@ -42,7 +42,7 @@ import com.aliothmoon.maameow.telemetry.TelemetryController
 import com.aliothmoon.maameow.utils.CrashHandler
 import com.aliothmoon.maameow.utils.NightModeBootstrap
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.data.log.ApplicationLogWriter
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
@@ -156,7 +156,7 @@ class MaaApplication : Application() {
                 val offset = NativeLogLib.currentTzOffsetSeconds()
                 NativeLogLib.setTzOffsetSeconds(offset)
                 runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogTzOffsetSeconds(offset) }
-                runCatching { get<MaaCoreProcessManager>().getOrNull()?.setLogTzOffsetSeconds(offset) }
+                runCatching { get<CoreWorkerManager>().getOrNull()?.setLogTzOffsetSeconds(offset) }
             }
         }
         val filter = IntentFilter(Intent.ACTION_TIMEZONE_CHANGED)
@@ -170,13 +170,13 @@ class MaaApplication : Application() {
 
     private fun observeDebugModeLogging() {
         val writer = get<ApplicationLogWriter>()
-        val coreProcessManager = get<MaaCoreProcessManager>()
+        val coreWorker = get<CoreWorkerManager>()
         applicationScope.launch {
             appSettingsManager.debugMode.collect { enabled ->
                 val minPrio = if (enabled) Log.VERBOSE else Log.WARN
                 writer.setDebugMode(enabled)
                 runCatching { RemoteServiceManager.getInstanceOrNull()?.setLogMinPriority(minPrio) }
-                runCatching { coreProcessManager.getOrNull()?.setLogMinPriority(minPrio) }
+                runCatching { coreWorker.getOrNull()?.setLogMinPriority(minPrio) }
             }
         }
     }

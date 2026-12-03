@@ -142,7 +142,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
     // MaaCore worker：首次取用时才挂上 WorkerHostLib 监听
     private val coreHostDelegate = lazy {
         CoreHostImpl(
-            nativeLibDir = RootUserService.nativeLibraryDir(),
             startApp = ::startGameOnDisplay,
             staleGuard = ::setStaleFrameGuardActive,
         )

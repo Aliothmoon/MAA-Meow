@@ -416,6 +416,11 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
         return false
     }
 
+    override fun AppendTaskWithMounts(type: String?, params: String?, mounts: Array<out CoreMount>?): Int {
+        mounts?.forEach { runCatching { it.fd?.close() } }
+        return 0
+    }
+
     private fun notifyStaleGuard(active: Boolean) {
         runCatching { remoteService.get()?.setStaleFrameGuardActive(active) }
             .onFailure { Log.w(TAG, "setStaleFrameGuardActive($active) failed: ${it.message}") }

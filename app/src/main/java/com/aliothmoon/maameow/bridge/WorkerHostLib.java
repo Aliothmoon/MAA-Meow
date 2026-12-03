@@ -31,8 +31,8 @@ public final class WorkerHostLib {
         listener = l;
     }
 
-    /** 拉起 worker 并等到就绪，返回 pid；已在运行或失败返回 -1 */
-    public static native int start(String nativeLibDir);
+    /** 拉起 nativeLibraryDir 下的 worker 并等到就绪，返回 pid；已在运行或失败返回 -1 */
+    public static native int start();
 
     /** 返回 [status(i32 LE)][payload]；timeoutMs <= 0 不限时 */
     public static native byte[] call(int type, byte[] payload, @Nullable int[] fds, int timeoutMs);

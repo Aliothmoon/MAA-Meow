@@ -4,7 +4,7 @@ import android.os.RemoteException
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
@@ -39,7 +39,7 @@ class UnifiedStateDispatcher(
     private val resourceLoader: MaaResourceLoader,
     private val permissionManager: PermissionManager,
     private val chainState: TaskChainState,
-    private val coreProcessManager: MaaCoreProcessManager,
+    private val coreWorker: CoreWorkerManager,
     private val processExitJournal: ProcessExitJournal,
     private val crashRecovery: CrashRecoveryRecorder,
     private val hotUpdate: HotUpdateGate,
@@ -89,8 +89,8 @@ class UnifiedStateDispatcher(
         Timber.i("Started observing unified state")
 
         scope.launch {
-            coreProcessManager.unexpectedDeath.collect { death ->
-                Timber.w(":maacore process died unexpectedly (pid=%d)", death.pid)
+            coreWorker.unexpectedDeath.collect { death ->
+                Timber.w("MaaCore worker died unexpectedly (pid=%d)", death.pid)
                 if (death.pid > 0) {
                     crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs)
                 }
@@ -112,14 +112,13 @@ class UnifiedStateDispatcher(
             }
         }
 
-        // 连接中即并行预热 :maacore + VFS 资源；连上后直接复用预热结果完成重绑
-        // 无界面的后台拉起不预加载：部分 ROM 拒绝后台起 :maacore，留给任务启动或回到前台
+        // 连上即预加载资源；worker 跑在特权进程下，连上之前无从预热
+        // 无界面的后台拉起不预加载，留给任务启动或回到前台
         scope.launch {
             val visibleFlow = ProcessLifecycleOwner.get().lifecycle.currentStateFlow
                 .map { it.isAtLeast(Lifecycle.State.STARTED) }
                 .distinctUntilChanged()
             var prevServiceState: RemoteServiceManager.ServiceState? = null
-            var prewarmJob: Job? = null
             var preloadJob: Job? = null
             combine(RemoteServiceManager.state, visibleFlow) { serviceState, visible ->
                 serviceState to visible
@@ -127,20 +126,6 @@ class UnifiedStateDispatcher(
                 val serviceChanged = serviceState !== prevServiceState
                 prevServiceState = serviceState
                 when (serviceState) {
-                    is RemoteServiceManager.ServiceState.Connecting -> {
-                        if (!visible) return@collect
-                        val loaderState = resourceLoader.state.value
-                        val shouldPrewarm = if (serviceChanged) {
-                            loaderState is MaaResourceLoader.State.NotLoaded ||
-                                loaderState is MaaResourceLoader.State.Failed
-                        } else {
-                            loaderState is MaaResourceLoader.State.NotLoaded
-                        }
-                        if (shouldPrewarm && prewarmJob?.isActive != true) {
-                            prewarmJob = prewarm()
-                        }
-                    }
-
                     is RemoteServiceManager.ServiceState.Connected -> {
                         if (serviceChanged && resourceLoader.resetIfStale(serviceState.service)) {
                             onServiceReplaced()
@@ -166,7 +151,7 @@ class UnifiedStateDispatcher(
             }
         }
 
-        // 切换客户端时重新加载资源（只重启 :maacore）
+        // 切换客户端时重新加载资源（只重启 worker）
         scope.launch {
             chainState.firstEnabledConfigFlow<WakeUpConfig>()
                 .map { it?.clientType }
@@ -182,10 +167,6 @@ class UnifiedStateDispatcher(
                     }
                 }
         }
-    }
-
-    private fun prewarm(): Job = scope.launch(Dispatchers.IO) {
-        loadWhenIdle { resourceLoader.prewarmCore(it) }
     }
 
     // 另起协程，不能挡住状态收集器判断换进程
@@ -214,17 +195,12 @@ class UnifiedStateDispatcher(
     suspend fun onServiceConnected(srv: RemoteService) {
         withContext(Dispatchers.IO) {
             try {
-                // 先跑幂等 setup，与可能仍在收尾的 :maacore 预热并行推进
                 srv.setup()
                 ServiceBootLogger.syncFromRemoteAsync(srv)
                 crashRecovery.onRemoteConnected(srv)
                 permissionManager.grantRequiredPermissions(srv)
                 val mode = appSettingsManager.runMode.value
                 srv.setVirtualDisplayMode(mode.displayMode)
-                // 仅提前重绑可复用的 :maacore（冷启动预热）
-                runCatching {
-                    resourceLoader.loadedCoreOrNull()?.rebindRemoteService(srv.asBinder())
-                }.onFailure { Timber.w(it, "rebindRemoteService on reconnect failed") }
             } catch (e: RemoteException) {
                 Timber.w(e, "onServiceConnected: remote call failed")
             }

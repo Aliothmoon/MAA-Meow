@@ -1,7 +1,8 @@
 package com.aliothmoon.maameow.domain.service
 
 import android.content.Context
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RemoteBackend
@@ -148,7 +149,8 @@ class MaaCompositionServicePrepareResourcesTest {
             dropsRefresher = mockk<FightDropsRefresher>(relaxed = true),
             setParamsErrors = mockk<SetParamsErrorSignal>(relaxed = true),
             toolboxResultCollector = mockk<ToolboxResultCollector>(relaxed = true),
-            coreProcessManager = mockk<MaaCoreProcessManager>(relaxed = true),
+            coreWorker = mockk<CoreWorkerManager>(relaxed = true),
+            mountPlanner = mockk<CoreMountPlanner>(relaxed = true),
             telemetry = mockk<RunTelemetry>(relaxed = true),
             screenGate = mockk<ForegroundScreenGate>(relaxed = true),
             processExitJournal = mockk<ProcessExitJournal>(relaxed = true),

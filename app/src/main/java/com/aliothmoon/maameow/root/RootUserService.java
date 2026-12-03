@@ -16,11 +16,6 @@ public final class RootUserService {
 
     private static final String TAG = "RootUserService";
     private static volatile int callerUserId = 0;
-    private static volatile String nativeLibraryDir = "";
-
-    public static String nativeLibraryDir() {
-        return nativeLibraryDir;
-    }
 
     public static int callerUserId() {
         return callerUserId;
@@ -52,7 +47,6 @@ public final class RootUserService {
             Context packageContext = createPackageContextAsUser(systemContext, parsed.packageName, userId);
             ClassLoader packageClassLoader = packageContext.getClassLoader();
             String nativeLibDir = packageContext.getApplicationInfo().nativeLibraryDir;
-            nativeLibraryDir = nativeLibDir;
             initEarlyNativeLog(packageClassLoader, nativeLibDir);
             Application application = null;
             try {

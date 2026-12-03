@@ -6,11 +6,13 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.res.AssetManager
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.MaaApi
 import com.aliothmoon.maameow.constant.MaaFiles
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.api.MaaApiService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
@@ -37,6 +39,8 @@ import com.aliothmoon.maameow.telemetry.EvidenceFile
 import com.aliothmoon.maameow.telemetry.LocalEvidenceStore
 import com.aliothmoon.maameow.utils.JsonUtils
 import io.mockk.coEvery
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.coJustRun
 import io.mockk.coVerify
 import io.mockk.every
@@ -143,25 +147,33 @@ class StorageRefactorIntegrationTest {
 
         val loadedLayers = mutableListOf<String>()
         var coreBinder = mockk<IBinder>(relaxed = true)
+        val mountedPaths = mutableListOf<String>()
         fun newCoreService(): MaaCoreService = mockk(relaxed = true) {
             every { asBinder() } returns coreBinder
-            every { initCoreEnv(any(), any(), any(), any()) } returns true
-            justRun { rebindRemoteService(any()) }
+            every { mountLayers(any(), any()) } answers {
+                mountedPaths += secondArg<Array<com.aliothmoon.maameow.remote.CoreMount>>().map { it.vpath }
+                true
+            }
+            every { SetUserDir(any()) } returns true
             every { LoadResource(any()) } answers {
                 loadedLayers += firstArg<String>()
                 true
             }
         }
         var currentCore = newCoreService()
-        val coreProcessManager = mockk<MaaCoreProcessManager>(relaxed = true) {
-            every { mainProcessToken } returns mockk(relaxed = true)
+        val coreWorker = mockk<CoreWorkerManager>(relaxed = true) {
             every { getOrNull() } answers { currentCore }
-            coEvery { ensureConnected(any()) } answers { currentCore }
+            coEvery { ensureConnected() } answers { currentCore }
             coEvery { restartProcess() } answers {
                 coreBinder = mockk(relaxed = true)
                 currentCore = newCoreService()
             }
         }
+
+        // 挂载表里的 fd 只是交出去，单测里不真的打开
+        mockkStatic(ParcelFileDescriptor::class)
+        every { ParcelFileDescriptor.open(any(), any()) } returns mockk(relaxed = true)
+        every { ParcelFileDescriptor.dup(any()) } returns mockk(relaxed = true)
 
         val remoteBinder = mockk<IBinder>(relaxed = true)
         val remoteService = mockk<RemoteService>(relaxed = true) {
@@ -191,42 +203,48 @@ class StorageRefactorIntegrationTest {
             chainState = chainState,
             hotUpdate = hotUpdate,
             fileSystem = fileSystem,
-            coreProcessManager = coreProcessManager,
+            coreWorker = coreWorker,
+            mountPlanner = CoreMountPlanner(ctx, pathConfig, fileSystem),
         )
 
-        // 1. 官服：主资源 -> game_package -> maa.plus 独立 sync 目录 -> overrides
+        // 1. 官服：主资源 -> game_package -> maa.plus 热更 -> overrides，全部是 /maa_vfs 虚拟路径
         assertTrue(loader.load("Official").isSuccess)
         assertEquals(
             listOf(
                 MaaVfsPaths.BASE_ROOT,
-                pathConfig.gamePackageDir,
-                pathConfig.syncRootDir.absolutePath,
-                pathConfig.overridesDir,
+                MaaVfsPaths.GAME_PACKAGE_ROOT,
+                MaaVfsPaths.HOT_UPDATE_ROOT,
+                MaaVfsPaths.OVERRIDES_ROOT,
             ),
             loadedLayers,
         )
+        assertTrue(mountedPaths.contains("${MaaVfsPaths.HOT_UPDATE_ROOT}/resource/tasks/tasks.json"))
+        assertTrue(mountedPaths.contains("${MaaVfsPaths.GAME_PACKAGE_ROOT}/resource/config.json"))
+        assertTrue(mountedPaths.contains("${MaaVfsPaths.OVERRIDES_ROOT}/resource/tasks/tasks.json"))
+        assertTrue(mountedPaths.contains(MaaVfsPaths.USER_DIR))
         val gpJson = JsonUtils.common.parseToJsonElement(
-            File(pathConfig.gamePackageDir, "resource/config.json").readText()
+            File(pathConfig.stageDir, "game_package/resource/config.json").readText()
         ).jsonObject
         assertFalse(gpJson.containsKey("POISON"))
         assertEquals("com.custom.ark", gpJson["packageName"]!!.jsonObject["Official"]!!.jsonPrimitive.content)
         assertTrue(pathConfig.overrideTasksFile.isFile)
 
-        // 2. 切到 YoStarEN：自动重启 :maacore，按顺序加载 6 层
+        // 2. 切到 YoStarEN：自动重启 worker，按顺序加载 6 层
         loadedLayers.clear()
         assertTrue(loader.ensureLoaded("YoStarEN").isSuccess)
-        coVerify(exactly = 1) { coreProcessManager.restartProcess() }
+        coVerify(exactly = 1) { coreWorker.restartProcess() }
         assertEquals(
             listOf(
                 MaaVfsPaths.BASE_ROOT,
-                pathConfig.gamePackageDir,
-                pathConfig.syncRootDir.absolutePath,
+                MaaVfsPaths.GAME_PACKAGE_ROOT,
+                MaaVfsPaths.HOT_UPDATE_ROOT,
                 MaaVfsPaths.globalRoot("YoStarEN"),
-                File(pathConfig.syncResourceDir, "global/YoStarEN").absolutePath,
-                pathConfig.overridesDir,
+                MaaVfsPaths.hotUpdateGlobalRoot("YoStarEN"),
+                MaaVfsPaths.OVERRIDES_ROOT,
             ),
             loadedLayers,
         )
+        unmockkStatic(ParcelFileDescriptor::class)
     }
 
     @Test

@@ -92,8 +92,18 @@ internal class WorkerCoreService(private val host: CoreHostImpl) : MaaCoreServic
 
     override fun Connected(): Boolean = callBool(CoreWire.CONNECTED)
 
-    override fun AppendTask(type: String?, params: String?): Int =
-        callInt(CoreWire.APPEND_TASK, CoreWire.Writer().str(type.orEmpty()).str(params.orEmpty()).i32(0))
+    override fun AppendTask(type: String?, params: String?): Int = AppendTaskWithMounts(type, params, null)
+
+    override fun AppendTaskWithMounts(type: String?, params: String?, mounts: Array<out CoreMount>?): Int {
+        val entries = mounts.orEmpty()
+        val w = CoreWire.Writer().str(type.orEmpty()).str(params.orEmpty()).i32(entries.size)
+        entries.forEach { w.mount(it) }
+        return try {
+            callInt(CoreWire.APPEND_TASK, w)
+        } finally {
+            entries.forEach { runCatching { it.fd?.close() } }
+        }
+    }
 
     override fun SetTaskParams(taskId: Int, params: String?): Boolean =
         callBool(CoreWire.SET_TASK_PARAMS, CoreWire.Writer().i32(taskId).str(params.orEmpty()))

@@ -63,4 +63,7 @@ interface MaaCoreService {
     boolean SetUserDir(String path);
 
     boolean mountLayers(in String[] clearPrefixes, in CoreMount[] mounts);
+
+    // 任务参数引用的文件随任务一起挂上
+    int AppendTaskWithMounts(String type, String params, in CoreMount[] mounts);
 }

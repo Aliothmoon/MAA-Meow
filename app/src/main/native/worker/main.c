@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -44,6 +45,8 @@ int main(int argc, char **argv) {
     // linker 启动时已读过它，之后的 dlopen 仍按它搜索；MaaCore fork 出的子进程不再继承
     unsetenv("LD_LIBRARY_PATH");
     close_extra_fds();
+    // 本地暂存只给 shell 自己用
+    umask(077);
     signal(SIGPIPE, SIG_IGN);
 
     if (argc < 2) return fail("usage", "libmaacore_worker.so <nativeLibraryDir>");

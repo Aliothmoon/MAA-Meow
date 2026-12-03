@@ -11,8 +11,9 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.Packages
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
+import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
@@ -73,6 +74,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.koin.java.KoinJavaComponent.inject
 import timber.log.Timber
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -97,7 +99,8 @@ class MaaCompositionService(
     private val dropsRefresher: FightDropsRefresher,
     private val setParamsErrors: SetParamsErrorSignal,
     private val toolboxResultCollector: ToolboxResultCollector,
-    private val coreProcessManager: MaaCoreProcessManager,
+    private val coreWorker: CoreWorkerManager,
+    private val mountPlanner: CoreMountPlanner,
     private val telemetry: RunTelemetry,
     private val screenGate: ForegroundScreenGate,
     private val processExitJournal: ProcessExitJournal,
@@ -175,7 +178,6 @@ class MaaCompositionService(
                 runWakeLock.release()
                 appWatchdog.stopWatching()
                 gameFpsWatcher.stop()
-                coreProcessManager.exitForeground()
             }
             _state.value = state
             if (enteringTerminal) {
@@ -584,6 +586,7 @@ class MaaCompositionService(
 
     private suspend fun ensureMaaInstance(maa: MaaCoreService): StartResult? {
         if (maa.hasInstance()) return null
+        coreWorker.setCallback(callback)
         if (!maa.CreateInstance(callback)) {
             return failStart(
                 context.getString(R.string.runlog_create_instance_failed), "CREATE_INSTANCE_ERROR",
@@ -847,6 +850,18 @@ class MaaCompositionService(
         )
     }
 
+    /** worker 只读得到 /maa_vfs：参数里引用的文件先暂存，随任务一起挂上 */
+    private fun appendTask(maa: MaaCoreService, type: String, params: String): Int {
+        val (staged, mounts) = runCatching { mountPlanner.stageTask(type, params) }
+            .onFailure { Timber.w(it, "stage task files failed: %s", type) }
+            .getOrElse { params to emptyList() }
+        return try {
+            maa.AppendTaskWithMounts(type, staged, mounts.toTypedArray())
+        } finally {
+            mounts.forEach { runCatching { it.fd?.close() } }
+        }
+    }
+
     /** 主任务被 core 拒绝后按序试后备，首个成功即停；全失败则该任务位本轮无产出 */
     private fun appendFallbacks(
         maa: MaaCoreService,
@@ -857,7 +872,7 @@ class MaaCompositionService(
             log = { text, level -> sessionLogger.append(text.resolve(context), level) },
             append = { c ->
                 sessionLogger.appendToFileOnly("[TaskParams] ${c.type.value}: ${c.params}")
-                maa.AppendTask(c.type.value, c.params)
+                appendTask(maa, c.type.value, c.params)
             },
             onAppendFailed = { c -> logAppendFailed(c.logName.resolve(context)) },
         ) ?: return
@@ -881,7 +896,7 @@ class MaaCompositionService(
         val setParamsErrorsBefore = setParamsErrors.current
         tasks.forEach { t ->
             sessionLogger.appendToFileOnly("[TaskParams] ${t.type.value}: ${t.params}")
-            val taskId = maa.AppendTask(t.type.value, t.params)
+            val taskId = appendTask(maa, t.type.value, t.params)
             if (taskId > 0) {
                 taskChainStatusTracker.register(taskId, t.type.value, t.slot, t.logName)
                 telemetry.onTaskRegistered(taskId, t.params)
@@ -1138,7 +1153,8 @@ class MaaCompositionService(
 
     private fun buildConnectConfig(width: Int, height: Int, displayId: Int): String {
         return buildJsonObject {
-            put("library_path", "libbridge_client.so")
+            // 与 worker dlopen libmaaworker 的路径一致，ControlUnit 拿到的是同一个已加载实例
+            put("library_path", File(context.applicationInfo.nativeLibraryDir, "libmaaworker.so").absolutePath)
             put("screen_resolution", buildJsonObject {
                 put("width", width)
                 put("height", height)
@@ -1181,7 +1197,7 @@ class MaaCompositionService(
 
         return withContext(Dispatchers.IO) {
             try {
-                val maa = coreProcessManager.getOrNull()
+                val maa = coreWorker.getOrNull()
                     ?: return@withContext finishStop(StopResult.Success)
                 if (!maa.Running()) {
                     return@withContext finishStop(StopResult.Success)

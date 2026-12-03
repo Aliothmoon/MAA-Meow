@@ -13,7 +13,8 @@ import com.aliothmoon.maameow.maa.callback.SetParamsErrorSignal
 import com.aliothmoon.maameow.maa.callback.SubTaskHandler
 import com.aliothmoon.maameow.maa.callback.TaskChainStatusTracker
 import com.aliothmoon.maameow.maa.callback.ToolboxResultCollector
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import io.mockk.coEvery
 import io.mockk.every
@@ -275,7 +276,8 @@ class MaaCompositionServiceCloseGameTest {
             dropsRefresher = mockk<FightDropsRefresher>(relaxed = true),
             setParamsErrors = mockk<SetParamsErrorSignal>(relaxed = true),
             toolboxResultCollector = mockk<ToolboxResultCollector>(relaxed = true),
-            coreProcessManager = mockk<MaaCoreProcessManager>(relaxed = true),
+            coreWorker = mockk<CoreWorkerManager>(relaxed = true),
+            mountPlanner = mockk<CoreMountPlanner>(relaxed = true),
             telemetry = mockk<RunTelemetry>(relaxed = true),
             screenGate = mockk<ForegroundScreenGate>(relaxed = true),
             processExitJournal = mockk<ProcessExitJournal>(relaxed = true),

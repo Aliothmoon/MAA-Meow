@@ -6,6 +6,7 @@
 #include "worker_host.h"
 
 #include <cstring>
+#include <dlfcn.h>
 
 namespace {
 
@@ -105,11 +106,21 @@ struct JniListener : whost::Listener {
 
 JniListener g_listener;
 
-jint NativeStart(JNIEnv *env, jclass, jstring jdir) {
-    const char *dir = jdir ? env->GetStringUTFChars(jdir, nullptr) : nullptr;
-    if (!dir) return -1;
-    std::string lib_dir(dir);
-    env->ReleaseStringUTFChars(jdir, dir);
+// worker 可执行文件与 libmaaworker 和本库同目录（nativeLibraryDir）
+std::string LibDir() {
+    Dl_info info{};
+    if (!dladdr(reinterpret_cast<void *>(&RegisterWorkerHostNatives), &info) || !info.dli_fname) return {};
+    std::string path(info.dli_fname);
+    const size_t slash = path.rfind('/');
+    return slash == std::string::npos ? std::string() : path.substr(0, slash);
+}
+
+jint NativeStart(JNIEnv *, jclass) {
+    const std::string lib_dir = LibDir();
+    if (lib_dir.empty()) {
+        LOGE("WorkerHost: cannot locate native library dir");
+        return -1;
+    }
     std::string err;
     if (!g_host.Start(lib_dir, &g_listener, whost::HostOptions{}, &err)) {
         LOGE("WorkerHost start failed: %s", err.c_str());
@@ -143,7 +154,7 @@ void NativeKill(JNIEnv *, jclass) { g_host.Kill(); }
 jint NativePid(JNIEnv *, jclass) { return g_host.Pid(); }
 
 const JNINativeMethod kMethods[] = {
-        {"start",    "(Ljava/lang/String;)I", reinterpret_cast<void *>(NativeStart)},
+        {"start",    "()I",                   reinterpret_cast<void *>(NativeStart)},
         {"call",     "(I[B[II)[B",            reinterpret_cast<void *>(NativeCall)},
         {"post",     "(I[B)V",                reinterpret_cast<void *>(NativePost)},
         {"shutdown", "(I)V",                  reinterpret_cast<void *>(NativeShutdown)},

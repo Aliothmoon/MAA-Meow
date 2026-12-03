@@ -18,7 +18,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * worker 由 libbridge 的 WorkerHost 拉起，这里是它的 Java 侧监听者
  */
 internal class CoreHostImpl(
-    private val nativeLibDir: String,
     private val startApp: (String, Int, Boolean) -> Boolean,
     private val staleGuard: (Boolean) -> Unit,
 ) : ICoreHost.Stub(), WorkerHostLib.Listener {
@@ -37,7 +36,7 @@ internal class CoreHostImpl(
 
     override fun startWorker(): Int = synchronized(startLock) {
         WorkerHostLib.pid().takeIf { it > 0 }?.let { return it }
-        val pid = WorkerHostLib.start(nativeLibDir)
+        val pid = WorkerHostLib.start()
         Ln.i("$TAG: worker started pid=$pid")
         // 虚拟屏先于 worker 存在时补推一次，经 onShmChanged 走到 attachShm
         if (pid > 0 && NativeBridgeLib.LOADED) NativeBridgeLib.pushCurrentShm()

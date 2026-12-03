@@ -5,7 +5,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
+import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.manager.RemoteServiceManager
@@ -76,15 +76,13 @@ class UnifiedStateDispatcherPreloadTest {
     }
 
     @Test
-    fun backgroundConnecting_defersPrewarm_untilAppVisible() {
+    fun connecting_doesNotLoad_beforeElevatedServiceIsUp() {
+        processOwner.registry.currentState = Lifecycle.State.STARTED
         serviceState.value = RemoteServiceManager.ServiceState.Connecting
         newDispatcher().start()
 
         Thread.sleep(SETTLE_MS)
-        coVerify(exactly = 0) { resourceLoader.prewarmCore(any()) }
-
-        processOwner.registry.currentState = Lifecycle.State.STARTED
-        coVerify(timeout = TIMEOUT_MS, exactly = 1) { resourceLoader.prewarmCore(any()) }
+        coVerify(exactly = 0) { resourceLoader.ensureLoaded(any()) }
     }
 
     @Test
@@ -112,20 +110,6 @@ class UnifiedStateDispatcherPreloadTest {
         coVerify(timeout = TIMEOUT_MS, exactly = 1) { resourceLoader.ensureLoaded(any()) }
         Thread.sleep(SETTLE_MS)
         coVerify(exactly = 1) { resourceLoader.ensureLoaded(any()) }
-    }
-
-    @Test
-    fun foregroundColdStart_connecting_prewarmsOnlyOnce() {
-        coEvery { resourceLoader.prewarmCore(any()) } coAnswers {
-            delay(100)
-        }
-        processOwner.registry.currentState = Lifecycle.State.STARTED
-        serviceState.value = RemoteServiceManager.ServiceState.Connecting
-        newDispatcher().start()
-
-        coVerify(timeout = TIMEOUT_MS, exactly = 1) { resourceLoader.prewarmCore(any()) }
-        Thread.sleep(SETTLE_MS)
-        coVerify(exactly = 1) { resourceLoader.prewarmCore(any()) }
     }
 
     @Test
@@ -157,7 +141,7 @@ class UnifiedStateDispatcherPreloadTest {
             every { clientType } returns "Official"
             every { chain } returns MutableStateFlow(emptyList())
         },
-        coreProcessManager = mockk<MaaCoreProcessManager> {
+        coreWorker = mockk<CoreWorkerManager> {
             every { unexpectedDeath } returns MutableSharedFlow()
         },
         processExitJournal = mockk(relaxed = true),
