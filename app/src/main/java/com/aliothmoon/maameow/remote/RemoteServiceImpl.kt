@@ -10,6 +10,7 @@ import android.view.Surface
 import androidx.core.graphics.scale
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.IBridgeShmCallback
+import com.aliothmoon.maameow.ICoreHost
 import com.aliothmoon.maameow.ITouchEventCallback
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.bridge.NativeBridgeLib
@@ -40,6 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import com.aliothmoon.maameow.remote.internal.WakeUnlockController
 import com.aliothmoon.maameow.remote.internal.XmsfFirewall
 import com.aliothmoon.maameow.remote.recovery.RecoveryCoordinator
+import com.aliothmoon.maameow.remote.worker.CoreHostImpl
 import com.aliothmoon.maameow.root.ProcessExit
 import com.aliothmoon.maameow.root.RootUserService
 import com.aliothmoon.maameow.third.Command
@@ -133,6 +135,15 @@ class RemoteServiceImpl : RemoteService.Stub() {
             runCatching { cb.onShmDetached(epoch) }
                 .onFailure { Ln.w("$TAG: push onShmDetached failed: ${it.message}") }
         }
+    }
+
+    // MaaCore worker：首次取用时才挂上 WorkerHostLib 监听
+    private val coreHost by lazy {
+        CoreHostImpl(
+            nativeLibDir = RootUserService.nativeLibraryDir(),
+            startApp = ::startGameOnDisplay,
+            staleGuard = ::setStaleFrameGuardActive,
+        )
     }
 
     // 主屏真实触摸会占满全局 userActivity 节流，预览或任务期间单独给 VD 续命
@@ -516,6 +527,8 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun setPreviewMinIntervalMs(intervalMs: Int) {
         if (NativeBridgeLib.LOADED) NativeBridgeLib.setPreviewMinIntervalMs(intervalMs)
     }
+
+    override fun getCoreHost(): ICoreHost = coreHost
 
     override fun ensureLatestFrame(): Boolean =
         NativeBridgeLib.LOADED && NativeBridgeLib.ensureLatestFrame()

@@ -58,6 +58,7 @@ enum Status : int32_t {
     kNoInstance = -4,
     kNotFound = -5,
     kFailed = -6,
+    kTimeout = -7,     // 宿主本地生成：等响应超时
     kWorkerGone = -100, // 宿主本地生成：worker 已死
 };
 

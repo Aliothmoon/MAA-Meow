@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
 import com.aliothmoon.maameow.IBridgeShmCallback;
+import com.aliothmoon.maameow.ICoreHost;
 import com.aliothmoon.maameow.ITouchEventCallback;
 import com.aliothmoon.maameow.remote.PermissionGrantRequest;
 import com.aliothmoon.maameow.remote.PermissionStateInfo;
@@ -163,4 +164,6 @@ interface RemoteService {
     oneway void setPreviewMinIntervalMs(int intervalMs) = 81;
 
     boolean ensureLatestFrame() = 82;
+
+    ICoreHost getCoreHost() = 83;
 }

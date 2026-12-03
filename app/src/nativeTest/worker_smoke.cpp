@@ -1,12 +1,16 @@
 // worker 冒烟测试：扮演 RemoteService 拉起 libmaacore_worker 走一遍协议
 // worker_smoke run|crash <lib_dir> <apk> <pak_off> <pak_len> <workdir>
 // worker_smoke binding <lib_dir>    （需 LD_LIBRARY_PATH=<lib_dir>）
+// worker_smoke host <lib_dir>        （WorkerHost：多路复用、退出归因、存活检测）
 
+#include "worker_host.h"
 #include "worker_spawn.h"
 #include "worker_wire.h"
 
 #include <atomic>
 #include <cerrno>
+#include <condition_variable>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -276,6 +280,108 @@ int Binding(const std::string &lib_dir) {
     return g_failures;
 }
 
+
+struct TestListener : whost::Listener {
+    std::mutex mu;
+    std::condition_variable cv;
+    std::vector<whost::ExitInfo> exits;
+    std::atomic<int> events{0};
+
+    void OnEvent(int32_t, std::string_view) override { events.fetch_add(1); }
+
+    int32_t OnBridge(uint8_t, Reader &, Writer *) override { return wproto::kOk; }
+
+    void OnExit(const whost::ExitInfo &info) override {
+        std::lock_guard lock(mu);
+        exits.push_back(info);
+        cv.notify_all();
+    }
+
+    bool WaitExit(size_t n, whost::ExitInfo *out, int ms = 10000) {
+        std::unique_lock lock(mu);
+        if (!cv.wait_for(lock, std::chrono::milliseconds(ms), [&] { return exits.size() >= n; })) return false;
+        *out = exits[n - 1];
+        return true;
+    }
+};
+
+std::vector<uint8_t> Bytes(const Writer &w) { return w.buf; }
+
+std::string VersionOf(whost::WorkerHost &host) {
+    const whost::Reply r = host.Call(wproto::kGetVersion, {}, {}, 5000);
+    if (r.status != wproto::kOk) return "status=" + std::to_string(r.status);
+    return Reader(r.payload).str();
+}
+
+int Host(const std::string &lib_dir) {
+    whost::WorkerHost host;
+    TestListener l;
+    whost::HostOptions opts;
+    opts.heartbeat_interval_ms = 300;
+    opts.heartbeat_timeout_ms = 1500;
+    std::string err;
+    whost::ExitInfo ex;
+
+    EXPECT(host.Start(lib_dir, &l, opts, &err), "Start %s", err.c_str());
+    EXPECT(!host.Start(lib_dir, &l, opts, &err), "second Start rejected");
+    EXPECT(VersionOf(host) == "v6.23.3", "GetVersion via host = %s", VersionOf(host).c_str());
+
+    std::atomic<int> ok{0};
+    std::vector<std::thread> ts;
+    for (int i = 0; i < 8; ++i) {
+        ts.emplace_back([&] {
+            for (int k = 0; k < 20; ++k) {
+                if (host.Call(k % 2 ? wproto::kPing : wproto::kGetVersion, {}, {}, 5000).status == wproto::kOk) ++ok;
+            }
+        });
+    }
+    for (auto &t: ts) t.join();
+    EXPECT(ok.load() == 160, "160 concurrent calls multiplexed (%d ok)", ok.load());
+    EXPECT(host.Call(wproto::kLoadResource, Bytes(Writer().str("/maa_vfs/base")), {}, 5000).status == wproto::kOrder,
+           "order enforced through host");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    EXPECT(host.Alive(), "heartbeat keeps healthy worker alive");
+
+    // 挂起中的调用在 worker 死亡时立即失败
+    const pid_t pid1 = host.Pid();
+    kill(pid1, SIGSTOP);
+    std::atomic<int32_t> pending_status{1};
+    std::thread waiter([&] { pending_status = host.Call(wproto::kGetVersion, {}, {}, 0).status; });
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    host.Kill();
+    waiter.join();
+    EXPECT(pending_status.load() == wproto::kWorkerGone, "pending call failed on death (%d)", pending_status.load());
+    EXPECT(l.WaitExit(1, &ex) && ex.pid == pid1 && ex.signaled && ex.value == SIGKILL &&
+           ex.reason == whost::ExitReason::kKilled, "exit: killed (sig=%d reason=%d)", ex.value, (int) ex.reason);
+    EXPECT(host.Call(wproto::kPing, {}, {}, 1000).status == wproto::kWorkerGone, "call after death fails fast");
+
+    // 整体卡死：心跳超时被 SIGKILL
+    EXPECT(host.Start(lib_dir, &l, opts, &err), "restart %s", err.c_str());
+    const pid_t pid2 = host.Pid();
+    EXPECT(pid2 > 0 && pid2 != pid1, "new pid %d", pid2);
+    kill(pid2, SIGSTOP);
+    EXPECT(l.WaitExit(2, &ex) && ex.pid == pid2 && ex.reason == whost::ExitReason::kHang,
+           "exit: hang detected (reason=%d)", (int) ex.reason);
+
+    // 崩溃：MaaCore 处理后重抛，原样上报信号
+    EXPECT(host.Start(lib_dir, &l, opts, &err), "restart %s", err.c_str());
+    const pid_t pid3 = host.Pid();
+    host.Call(wproto::kSetUserDir, Bytes(Writer().str("/data/local/tmp/maameow_native_tests/host_userdir")), {}, 5000);
+    kill(pid3, SIGSEGV);
+    EXPECT(l.WaitExit(3, &ex) && ex.pid == pid3 && ex.signaled && ex.value == SIGSEGV &&
+           ex.reason == whost::ExitReason::kNone, "exit: SIGSEGV rethrown (sig=%d reason=%d)", ex.value,
+           (int) ex.reason);
+
+    // 正常退出
+    EXPECT(host.Start(lib_dir, &l, opts, &err), "restart %s", err.c_str());
+    const pid_t pid4 = host.Pid();
+    host.Shutdown(3000);
+    EXPECT(l.WaitExit(4, &ex) && ex.pid == pid4 && !ex.signaled && ex.value == 0, "exit: shutdown code=%d",
+           ex.value);
+    EXPECT(!host.Alive(), "not alive after shutdown");
+    return g_failures;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -283,6 +389,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     const std::string mode = argc > 1 ? argv[1] : "";
     if (mode == "binding" && argc == 3) return Binding(argv[2]);
+    if (mode == "host" && argc == 3) return Host(argv[2]);
     if ((mode == "run" || mode == "crash") && argc == 7) {
         return Run(argv[2], argv[3], std::strtoull(argv[4], nullptr, 10), std::strtoull(argv[5], nullptr, 10),
                    argv[6], mode == "crash");

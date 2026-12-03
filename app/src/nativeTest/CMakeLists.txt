@@ -30,6 +30,7 @@ target_link_libraries(worker_vfs_test z log)
 add_executable(worker_smoke
         worker_smoke.cpp
         ${NATIVE_SRC}/worker/worker_wire.cpp
-        ${NATIVE_SRC}/worker/host/worker_spawn.cpp)
+        ${NATIVE_SRC}/worker/host/worker_spawn.cpp
+        ${NATIVE_SRC}/worker/host/worker_host.cpp)
 target_include_directories(worker_smoke PRIVATE ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/host)
-target_link_libraries(worker_smoke dl log)
+target_link_libraries(worker_smoke android dl log)

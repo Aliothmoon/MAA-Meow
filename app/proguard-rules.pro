@@ -11,6 +11,14 @@
     private static void onShmChanged(int, int);
     private static void onShmDetached(int);
 }
+-keep class com.aliothmoon.maameow.bridge.WorkerHostLib {
+    native <methods>;
+    private static void onEvent(int, byte[]);
+    private static boolean onTouch(int, int, int, int, int);
+    private static boolean onKey(int, int, int);
+    private static boolean onStartApp(java.lang.String, int, boolean);
+    private static void onWorkerExit(int, boolean, int, int);
+}
 -keep class com.aliothmoon.maameow.bridge.BridgeClientLib {
     native <methods>;
 }

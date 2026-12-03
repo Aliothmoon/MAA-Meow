@@ -105,6 +105,7 @@ def smoke(base, binary: Path, package: str, apk: Path):
     failed = []
     cmds = {
         "binding": f"LD_LIBRARY_PATH={lib_dir} {remote} binding {lib_dir}",
+        "host": f"{remote} host {lib_dir}",
         "run": f"rm -rf {work} && {remote} run {lib_dir} {device_apk} {off} {length} {work}",
         "crash": f"rm -rf {work} && {remote} crash {lib_dir} {device_apk} {off} {length} {work}",
     }

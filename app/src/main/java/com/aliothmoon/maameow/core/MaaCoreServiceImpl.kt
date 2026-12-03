@@ -18,6 +18,7 @@ import com.aliothmoon.maameow.maa.AsstMsg
 import com.aliothmoon.maameow.maa.CallbackJsonAbbreviator
 import com.aliothmoon.maameow.maa.CallbackLogPolicy
 import com.aliothmoon.maameow.maa.MaaCoreLibrary
+import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.utils.CrashHandler
 import com.aliothmoon.maameow.vfs.NativeVfsLib
 import com.sun.jna.Pointer
@@ -406,6 +407,13 @@ class MaaCoreServiceImpl : MaaCoreService.Stub() {
 
     override fun exitForeground() {
         serviceHost?.exitForeground()
+    }
+
+    override fun SetUserDir(path: String?): Boolean = false
+
+    override fun mountLayers(clearPrefixes: Array<out String>?, mounts: Array<out CoreMount>?): Boolean {
+        mounts?.forEach { runCatching { it.fd?.close() } }
+        return false
     }
 
     private fun notifyStaleGuard(active: Boolean) {

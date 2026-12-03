@@ -103,7 +103,15 @@ add_library(bridge SHARED
         bridge_preview.cpp
         bridge_capture.h
         bridge_capture.cpp
-        misc.cpp)
+        misc.cpp
+        worker/worker_wire.cpp
+        worker/host/worker_spawn.cpp
+        worker/host/worker_host.cpp
+        worker/host/worker_host_jni.cpp)
+target_include_directories(bridge PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/worker
+        ${CMAKE_CURRENT_SOURCE_DIR}/worker/host)
 set_source_files_properties(
         bridge.cpp
         bridge_frame_buffer.cpp

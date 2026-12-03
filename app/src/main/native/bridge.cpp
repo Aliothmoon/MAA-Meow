@@ -2,6 +2,7 @@
 #include "bridge_frame_buffer.h"
 #include "bridge_internal.h"
 #include "bridge_preview.h"
+#include "worker_host_jni.h"
 
 static jstring ping(JNIEnv *env, jclass clazz) {
     (void) clazz;
@@ -130,6 +131,9 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     }
 
     InitShmNotifier(vm, env, nativeLibClass);
+    if (!RegisterWorkerHostNatives(vm, env)) {
+        LOGE("RegisterWorkerHostNatives failed");
+    }
     env->DeleteLocalRef(nativeLibClass);
     return JNI_VERSION_1_6;
 }
