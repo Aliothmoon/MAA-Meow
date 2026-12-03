@@ -20,7 +20,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -102,13 +101,9 @@ class UnifiedStateDispatcher(
                             cause = ServiceDeathInfo.Cause.CORE_DIED,
                             pid = death.pid.takeIf { it > 0 },
                             diedAtMs = death.diedAtMs,
+                            exit = death.exit,
                         )
                     )
-                }
-                // AMS 落盘退出记录晚于 binder 死亡通知，延迟补记
-                scope.launch(Dispatchers.IO) {
-                    delay(CORE_EXIT_RECORD_DELAY_MS)
-                    processExitJournal.recordSelf()
                 }
             }
         }
@@ -252,6 +247,5 @@ class UnifiedStateDispatcher(
     }
 
     private companion object {
-        const val CORE_EXIT_RECORD_DELAY_MS = 500L
     }
 }

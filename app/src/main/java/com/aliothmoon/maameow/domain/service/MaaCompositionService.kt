@@ -294,13 +294,10 @@ class MaaCompositionService(
                             context.getString(R.string.runlog_core_terminated),
                             LogLevel.ERROR,
                         )
-                        val cause = processExitJournal.explainCoreDeath(death.pid, death.diedAtMs)
-                        if (cause != null) {
-                            sessionLogger.appendAndWait(describeCoreExit(cause), LogLevel.WARNING)
-                        }
-                        if (GameExitOemHints.shouldShowKeepAliveHint(cause)) {
+                        // worker 是提权进程的子进程，不受厂商后台管控，不给保活提示
+                        death.exit?.let {
                             sessionLogger.appendAndWait(
-                                context.getString(OemPowerHints.hintResOrGeneric()),
+                                context.getString(R.string.runlog_core_exit_worker, it),
                                 LogLevel.WARNING,
                             )
                         }
@@ -370,18 +367,6 @@ class MaaCompositionService(
     private fun describeGameExit(cause: GameExitCause): String {
         val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
         return context.getString(cause.kind.messageRes, time, cause.tag)
-    }
-
-    private fun describeCoreExit(cause: GameExitCause): String {
-        val time = EXIT_TIME.format(Instant.ofEpochMilli(cause.timestamp).atZone(ZoneId.systemDefault()))
-        val res = when (cause.kind) {
-            GameExitCause.Kind.LOW_MEMORY -> R.string.runlog_core_exit_low_memory
-            GameExitCause.Kind.BACKGROUND_KILL -> R.string.runlog_core_exit_background_kill
-            GameExitCause.Kind.FORCE_STOPPED -> R.string.runlog_core_exit_force_stopped
-            GameExitCause.Kind.CRASH -> R.string.runlog_core_exit_crash
-            else -> R.string.runlog_game_exit_other
-        }
-        return context.getString(res, time, cause.tag)
     }
 
     fun handleCallback(msg: Int, json: String?) {

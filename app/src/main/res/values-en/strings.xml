@@ -2785,11 +2785,8 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="runlog_run_duration_limit_reached">Run duration limit reached (%1$d min), stopping tasks</string>
     <string name="runlog_service_terminated">MAA service terminated unexpectedly</string>
     <string name="runlog_core_terminated">MAA core inference process terminated unexpectedly</string>
+    <string name="runlog_core_exit_worker">Core process exit: %1$s</string>
     <string name="runlog_remote_service_disconnected">Privileged service (Shizuku / Root) disconnected; stopping tasks</string>
-    <string name="runlog_core_exit_low_memory">Exit cause (%1$s): the system ran low on memory and reclaimed the core process [%2$s]. Close other memory-heavy apps; turning off RAM expansion / memory extension may also help</string>
-    <string name="runlog_core_exit_background_kill">Exit cause (%1$s): the core process was killed by system background or power management [%2$s]</string>
-    <string name="runlog_core_exit_force_stopped">Exit cause (%1$s): the app was force-stopped [%2$s]. If you did not close it yourself, lock-screen cleanup, one-tap cleanup, or ROM power management is the usual cause</string>
-    <string name="runlog_core_exit_crash">Exit cause (%1$s): the core process itself crashed or stopped responding [%2$s]; it was not killed by the system</string>
     <string name="runlog_game_process_gone">Game process not started or closed unexpectedly (%1$s)</string>
     <string name="runlog_game_exit_low_memory">Exit cause (%1$s): the system ran low on memory and reclaimed the game [%2$s]. Close other memory-heavy apps; turning off RAM expansion / memory extension may also help</string>
     <string name="runlog_game_exit_background_kill">Exit cause (%1$s): the system\'s background management killed the game [%2$s], typical of vendor ROM power, memory, or game-mode policies</string>

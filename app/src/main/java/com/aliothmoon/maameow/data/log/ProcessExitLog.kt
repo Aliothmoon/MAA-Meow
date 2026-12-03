@@ -97,26 +97,6 @@ internal object ProcessExitLog {
         }
     }
 
-    fun matchCoreExit(
-        records: List<ProcessExitRecord>,
-        coreProcessName: String,
-        pid: Int?,
-        diedAtMs: Long,
-    ): ProcessExitRecord? {
-        if (pid != null && pid > 0) {
-            return records.firstOrNull {
-                it.pid == pid && (it.processName == coreProcessName || it.processName.isEmpty())
-            }
-        }
-        return records
-            .filter {
-                it.processName == coreProcessName &&
-                    it.timestamp in (diedAtMs - 5_000L)..(diedAtMs + 2_000L) &&
-                    !(it.reason == REASON_EXIT_SELF && it.status == 0)
-            }
-            .maxByOrNull { it.timestamp }
-    }
-
     /** 预期内的退出只记 INFO：覆盖安装、正常退出、任务重启游戏 */
     fun isExpected(subject: ExitSubject, record: ProcessExitRecord): Boolean = when {
         record.reason == REASON_PACKAGE_UPDATED -> true

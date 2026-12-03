@@ -16,7 +16,6 @@ import com.aliothmoon.maameow.remote.ProcessExitRecord
 import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -114,31 +113,6 @@ class ProcessExitRecorder(
         return cause
     }
 
-    override suspend fun explainCoreDeath(pid: Int?, diedAtMs: Long): GameExitCause? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val coreProc = "${appContext.packageName}:maacore"
-        val queryPid = pid?.takeIf { it > 0 } ?: 0
-        var cause: GameExitCause? = null
-        guarded(coreProc) {
-            repeat(CORE_EXIT_POLL_ATTEMPTS) { attempt ->
-                val matched = withContext(Dispatchers.IO) {
-                    appContext.getSystemService(ActivityManager::class.java)
-                        .getHistoricalProcessExitReasons(appContext.packageName, queryPid, ProcessExitLog.MAX_RECORDS)
-                        .map(ProcessExitRecord::from)
-                        .let { ProcessExitLog.matchCoreExit(it, coreProc, pid, diedAtMs) }
-                }
-                if (matched != null) {
-                    cause = ProcessExitLog.explain(matched, servicePid = null)
-                    return@guarded
-                }
-                if (attempt < CORE_EXIT_POLL_ATTEMPTS - 1) {
-                    delay(CORE_EXIT_POLL_INTERVAL_MS)
-                }
-            }
-        }
-        return cause
-    }
-
     /** 只是记日志，出什么错都不能挡住调用方：启动、连上服务、游戏死亡后的中止；取消照常上抛 */
     private suspend inline fun guarded(packageName: String, block: () -> Unit) {
         try {
@@ -195,8 +169,6 @@ class ProcessExitRecorder(
     private companion object {
         const val PREFS = "process_exit_watermark"
         const val MAX_ANR_TRACE_BYTES = 256 * 1024
-        const val CORE_EXIT_POLL_ATTEMPTS = 6
-        const val CORE_EXIT_POLL_INTERVAL_MS = 200L
         val ANR_FILE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
     }
 }

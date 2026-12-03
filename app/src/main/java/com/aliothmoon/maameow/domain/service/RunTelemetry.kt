@@ -98,6 +98,8 @@ data class ServiceDeathInfo(
     val cause: Cause,
     val pid: Int? = null,
     val diedAtMs: Long = System.currentTimeMillis(),
+    /** worker 的退出方式（信号、退出码、看门狗），只写本地运行日志 */
+    val exit: String? = null,
 ) {
     enum class Cause(val wireValue: String) {
         REMOTE_DIED("died"),
