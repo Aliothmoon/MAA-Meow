@@ -24,7 +24,7 @@ import java.io.File
 /**
  * worker 输出到外置的同步：
  * - 日志：worker 或提权进程在跑时每 3 秒合并镜像一次
- * - 调试产物：RemoteService 提示有变化时按清单对账拉取
+ * - 调试产物：RemoteService 提示有变化时按清单对账拉取；提示是 oneway，冻结期间丢了也有每分钟一次的兜底对账
  * 任务出错取证、导出前调 [flush] 两样都立即刷
  */
 class OutputMirror(
@@ -48,9 +48,11 @@ class OutputMirror(
                 core != null || remote is RemoteServiceManager.ServiceState.Connected
             }.distinctUntilChanged().collectLatest { active ->
                 flush()
+                var ticks = 0
                 while (active) {
                     delay(INTERVAL_MS)
                     mirrorLogs()
+                    if (++ticks % DEBUG_SYNC_TICKS == 0) syncDebug()
                 }
             }
         }
@@ -104,5 +106,6 @@ class OutputMirror(
 
     private companion object {
         const val INTERVAL_MS = 3_000L
+        const val DEBUG_SYNC_TICKS = 20
     }
 }
