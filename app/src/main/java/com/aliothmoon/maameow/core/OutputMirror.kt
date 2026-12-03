@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,6 +60,10 @@ class OutputMirror(
         }
         scope.launch {
             coreWorker.debugChanged.conflate().collect { syncDebug() }
+        }
+        scope.launch {
+            // 提权进程还在时 worker 退了要立刻拉：下次起 worker 会清掉本地 crash.log
+            coreWorker.service.drop(1).filter { it == null }.collect { mirrorLogs() }
         }
     }
 

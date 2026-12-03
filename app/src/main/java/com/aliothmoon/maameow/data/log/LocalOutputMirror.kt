@@ -45,6 +45,8 @@ internal class LocalOutputMirror(
             rotate(dst, bak)
         }
         pulled[ASST_BAK] = bakLen
+        // 拉失败也得记成从头开始，否则下一轮按旧进度续到刚清空的文件上，或再轮转一次把 bak 盖掉
+        pulled[ASST] = 0
         pulled[ASST] = pull(ASST, 0, dst) ?: return
     }
 

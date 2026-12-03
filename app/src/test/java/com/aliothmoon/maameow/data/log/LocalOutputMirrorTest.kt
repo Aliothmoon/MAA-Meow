@@ -105,6 +105,28 @@ class LocalOutputMirrorTest {
     }
 
     @Test
+    fun `failed pull right after rotation restarts from zero instead of rotating again`() {
+        var failFromZero = false
+        val flaky = LocalOutputMirror(debug, root) { name, offset, dest ->
+            if (failFromZero && name == LogCatalog.LOCAL_ASST_LOG && offset == 0L && dest != null) {
+                failFromZero = false
+                null
+            } else {
+                pull(name, offset, dest)
+            }
+        }
+        localAsst.writeText("a\n")
+        flaky.run()
+        localAsst.renameTo(localBak)
+        localAsst.writeText("n\n")
+        failFromZero = true
+        flaky.run()
+        flaky.run()
+        assertEquals("a\n", extBak.readText())
+        assertEquals("n\n", extAsst.readText())
+    }
+
+    @Test
     fun `crash of the last worker is copied in full even before the first tick`() {
         extCrash.writeText("kept\n")
         localCrash.writeText("=== FATAL ===\n")

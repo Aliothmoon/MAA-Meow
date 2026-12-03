@@ -183,12 +183,12 @@ class MaaResourceLoader(
     private fun mountOrLocalOutputs(maa: MaaCoreService, mounts: List<CoreMount>): Boolean {
         // 挂完再切模式：中途翻成 false 会让槽位镜像拿旧槽覆盖外置 asst.log
         return try {
-            maa.mountLayers(emptyArray(), mounts.toTypedArray()).also { coreSession.localOutputs = false }
+            maa.mountLayers(emptyArray(), mounts.toTypedArray()).also { if (it) coreSession.localOutputs = false }
         } catch (e: DeadObjectException) {
             if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
             Timber.w(e, "output fds rejected, worker writes outputs locally")
             maa.mountLayers(emptyArray(), mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
-                .also { coreSession.localOutputs = true }
+                .also { if (it) coreSession.localOutputs = true }
         }
     }
 
