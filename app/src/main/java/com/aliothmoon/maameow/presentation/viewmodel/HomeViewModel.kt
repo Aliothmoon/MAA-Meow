@@ -364,7 +364,7 @@ class HomeViewModel(
                     }
                     Timber.i("onOpenRemoteService: Reloading :maacore resources")
                 } else {
-                    RemoteServiceManager.bind()
+                    RemoteServiceManager.bind(force = true)
                     Timber.i("onOpenRemoteService: Service binding started")
                 }
                 _uiState.update { it.copy(isLoading = false) }

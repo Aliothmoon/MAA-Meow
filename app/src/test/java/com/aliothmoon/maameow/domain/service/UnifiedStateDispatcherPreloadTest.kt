@@ -49,6 +49,9 @@ class UnifiedStateDispatcherPreloadTest {
         every { ProcessLifecycleOwner.get() } returns processOwner
         mockkObject(RemoteServiceManager)
         every { RemoteServiceManager.state } returns serviceState
+        every { RemoteServiceManager.getInstanceOrNull() } answers {
+            (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
+        }
 
         val composition = mockk<MaaCompositionService> {
             every { state } returns MutableStateFlow(MaaExecutionState.IDLE)

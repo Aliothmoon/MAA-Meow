@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.manager
 
 import android.content.Context
 import android.os.IBinder
+import android.os.SystemClock
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -73,6 +74,10 @@ object RemoteServiceManager {
 
     // 纯兜底：连接器自带超时先行归因，此处按其最坏时长再放余量
     private const val CONNECT_TIMEOUT_GRACE_MS = 2_000L
+
+    /** 连上后这么快就死算「起来就崩」，连续 [MAX_QUICK_DEATHS] 次停止自动重连 */
+    private const val QUICK_DEATH_MS = 10_000L
+    private const val MAX_QUICK_DEATHS = 3
 
     // 调用方默认等待须晚于兜底：先于连接器超时就只剩裸超时，launcher 日志尾部等根因全被截胡
     private const val CALLER_WAIT_MARGIN_MS = 1_000L
@@ -151,6 +156,7 @@ object RemoteServiceManager {
                 currentDeathRecipient = recipient
                 service = RemoteService.Stub.asInterface(binder)
                 _state.value = ServiceState.Connected(service)
+                connectedAtMs = SystemClock.elapsedRealtime()
                 ServiceBootLogger.event("BINDER_CONNECTED", "backend=$backend linkToDeath ok")
             }
             runCatching { service.pid() }
@@ -173,6 +179,7 @@ object RemoteServiceManager {
                 clearCurrentBinderLocked()?.let { RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(it) }
                 boundBackend = null
                 if (wasConnected) {
+                    noteDeathLocked()
                     ServiceBootLogger.event("STATE_DIED")
                     _state.value = ServiceState.Died
                 } else {
@@ -237,6 +244,15 @@ object RemoteServiceManager {
         fileName to tail
     }.getOrNull()
 
+    /** 谁发起的连接，排查反复重连 */
+    private fun bindCaller(): String = Throwable().stackTrace
+        .firstOrNull {
+            it.className.substringBefore('$') != RemoteServiceManager::class.java.name &&
+                !it.className.startsWith("kotlin")
+        }
+        ?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        ?: "?"
+
     private fun onBinderDied(recipient: BindingDeathRecipient) {
         synchronized(lock) {
             if (currentBinder.get() !== recipient.binder) {
@@ -248,9 +264,17 @@ object RemoteServiceManager {
             clearCurrentBinderLocked()
             RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(recipient.binder)
             boundBackend = null
+            noteDeathLocked()
             ServiceBootLogger.event("STATE_DIED")
             _state.value = ServiceState.Died
         }
+    }
+
+    private var connectedAtMs = 0L
+    private var quickDeaths = 0
+
+    private fun noteDeathLocked() {
+        quickDeaths = if (SystemClock.elapsedRealtime() - connectedAtMs < QUICK_DEATH_MS) quickDeaths + 1 else 0
     }
 
     private fun clearCurrentBinderLocked(): IBinder? {
@@ -267,7 +291,20 @@ object RemoteServiceManager {
         return binder
     }
 
-    fun bind() {
+    /** [force] 为用户手动重连：清掉「起来就崩」的计数再试 */
+    fun bind(force: Boolean = false) {
+        synchronized(lock) {
+            if (force) {
+                quickDeaths = 0
+            } else if (quickDeaths >= MAX_QUICK_DEATHS) {
+                ServiceBootLogger.event("BIND_REFUSED", "quickDeaths=$quickDeaths caller=${bindCaller()}")
+                Timber.e("Elevated service died right after connecting %d times, auto reconnect stopped", quickDeaths)
+                _state.value = ServiceState.Error(
+                    IllegalStateException("elevated service exited right after connecting $quickDeaths times in a row"),
+                )
+                return
+            }
+        }
         val backend = RemoteAccessCoordinator.refresh().configuredBackend
         if (!RemoteAccessCoordinator.isGranted(backend)) {
             val exception = IllegalStateException("${backend.display} permission not granted")
@@ -305,7 +342,7 @@ object RemoteServiceManager {
             boundBackend = backend
             boundIdentity = identity
             attempt = connectAttempt.incrementAndGet()
-            ServiceBootLogger.event("BIND", "backend=$backend attempt=$attempt")
+            ServiceBootLogger.event("BIND", "backend=$backend attempt=$attempt caller=${bindCaller()}")
             _state.value = ServiceState.Connecting
             ServiceBootLogger.event("CONNECTING", "backend=$backend attempt=$attempt")
             connectors.getValue(backend).connect(connectorCallbacks)

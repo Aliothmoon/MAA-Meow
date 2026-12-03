@@ -169,6 +169,8 @@ class UnifiedStateDispatcher(
     // 另起协程，不能挡住状态收集器判断换进程
     private fun preload(): Job = scope.launch(Dispatchers.IO) {
         loadWhenIdle { clientType ->
+            // 等热更与空闲期间服务可能已死；预加载不负责把它拉起来，否则起来就崩时会无限重连
+            if (RemoteServiceManager.getInstanceOrNull() == null) return@loadWhenIdle
             val result = resourceLoader.ensureLoaded(clientType)
             if (result.isFailure) {
                 reportPreloadFailure(result.exceptionOrNull())
