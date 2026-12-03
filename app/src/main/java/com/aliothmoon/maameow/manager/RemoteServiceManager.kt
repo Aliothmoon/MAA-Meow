@@ -272,9 +272,11 @@ object RemoteServiceManager {
 
     private var connectedAtMs = 0L
     private var quickDeaths = 0
+    private var quickDeathBackend: RemoteBackend? = null
 
     private fun noteDeathLocked() {
         quickDeaths = if (SystemClock.elapsedRealtime() - connectedAtMs < QUICK_DEATH_MS) quickDeaths + 1 else 0
+        quickDeathBackend = boundBackend
     }
 
     private fun clearCurrentBinderLocked(): IBinder? {
@@ -293,8 +295,10 @@ object RemoteServiceManager {
 
     /** [force] 为用户手动重连：清掉「起来就崩」的计数再试 */
     fun bind(force: Boolean = false) {
+        val backend = RemoteAccessCoordinator.refresh().configuredBackend
         synchronized(lock) {
-            if (force) {
+            // 熔断只针对出事的那个后端，换了后端重新计数
+            if (force || backend != quickDeathBackend) {
                 quickDeaths = 0
             } else if (quickDeaths >= MAX_QUICK_DEATHS) {
                 ServiceBootLogger.event("BIND_REFUSED", "quickDeaths=$quickDeaths caller=${bindCaller()}")
@@ -305,13 +309,13 @@ object RemoteServiceManager {
                 return
             }
         }
-        val backend = RemoteAccessCoordinator.refresh().configuredBackend
         if (!RemoteAccessCoordinator.isGranted(backend)) {
             val exception = IllegalStateException("${backend.display} permission not granted")
             ServiceBootLogger.event("BIND_DENIED", "backend=$backend not granted")
             Timber.w(exception)
             synchronized(lock) {
-                boundBackend = null
+                // 已起的进程不收掉就成了孤儿，之后的死亡还会回写状态
+                unbindLocked()
                 _state.value = ServiceState.Error(exception)
             }
             return
@@ -446,12 +450,13 @@ object RemoteServiceManager {
             timeoutMs ?: defaultWaitMs(boundBackend ?: RemoteAccessCoordinator.configuredBackend())
         return try {
             withTimeout(waitMs.milliseconds) {
-                _state.first { it is ServiceState.Connected || it is ServiceState.Error }
+                // 连接中进程就死了会落到 Disconnected，不能干等到超时
+                _state.first { it !is ServiceState.Connecting }
                     .let { currentState ->
                         when (currentState) {
                             is ServiceState.Connected -> currentState.service
                             is ServiceState.Error -> throw currentState.exception
-                            else -> error("Unexpected state: $currentState")
+                            else -> throw IllegalStateException("elevated service exited while connecting: $currentState")
                         }
                     }
             }
