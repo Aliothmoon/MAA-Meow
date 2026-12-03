@@ -1,6 +1,5 @@
 package com.aliothmoon.maameow.domain.launch
 
-import com.aliothmoon.maameow.coVerifyEventually
 import android.content.Intent
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.TaskChainNode
@@ -37,13 +36,13 @@ import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -163,9 +162,12 @@ class LaunchPipelineTest {
             }
         }
 
+    // 虚拟时钟：driveTaskToEnd 等给 StateFlow 留的窗口、负向等待都不再真睡
+    private val dispatcher = StandardTestDispatcher()
+
     @Before
     fun setUp() {
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        scope = CoroutineScope(SupervisorJob() + dispatcher)
         mutex = LaunchMutex()
         startCalls.set(0)
         stopCalls.set(0)
@@ -278,6 +280,9 @@ class LaunchPipelineTest {
     fun tearDown() {
         scope.cancel()
     }
+
+    /** 被测协程与测试共用虚拟时钟：等一段让排着的状态响应都跑完，代替真实 sleep */
+    private suspend fun settle() = delay(SETTLE_MS)
 
     private fun waker() = ScheduleWaker(
         engine = wake,
@@ -400,7 +405,7 @@ class LaunchPipelineTest {
 
     // Shizuku 没起来时解锁注入必失败，以前被报成锁屏 / 拉起界面失败
     @Test
-    fun remoteUnavailable_failsStartBeforeUnlock() = runBlocking<Unit> {
+    fun remoteUnavailable_failsStartBeforeUnlock() = runTest(dispatcher) {
         val reason = uiTextOf(R.string.runlog_backend_unavailable, "Shizuku")
         remoteBlocker = BackendBlock(reason)
         givenWakeGate(interactive = false, keyguard = true, locked = true)
@@ -420,7 +425,7 @@ class LaunchPipelineTest {
 
     // 技术原因只进触发日志，通知里不放英文串
     @Test
-    fun connectFailure_detailOnlyInTriggerLog() = runBlocking<Unit> {
+    fun connectFailure_detailOnlyInTriggerLog() = runTest(dispatcher) {
         val reason = uiTextOf(R.string.runlog_backend_connect_failed, "Shizuku")
         remoteBlocker = BackendBlock(reason, detail = "launcher exited early code=1")
 
@@ -435,7 +440,7 @@ class LaunchPipelineTest {
 
     // 强制启动若先停在跑的再查后端，后端挂了就两头落空
     @Test
-    fun forceStart_remoteUnavailable_keepsRunningTask() = runBlocking<Unit> {
+    fun forceStart_remoteUnavailable_keepsRunningTask() = runTest(dispatcher) {
         compositionState.value = MaaExecutionState.RUNNING
         remoteBlocker = BackendBlock(uiTextOf(R.string.runlog_backend_unavailable, "Shizuku"))
 
@@ -447,7 +452,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun forcePreempt_remoteUnavailable_keepsInFlightLaunch() = runBlocking<Unit> {
+    fun forcePreempt_remoteUnavailable_keepsInFlightLaunch() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val p = pipeline(countdown = gatedCountdown(entered, release))
@@ -467,7 +472,7 @@ class LaunchPipelineTest {
 
     // Core 启动阶段已发过不带策略名的「任务出错」，只留带策略名的这条
     @Test
-    fun coreStartFailure_replacesStartFailureNotification() = runBlocking<Unit> {
+    fun coreStartFailure_replacesStartFailureNotification() = runTest(dispatcher) {
         val reason = uiTextOf(R.string.task_start_error_start_failed)
         coEvery {
             startTaskChain.invoke(
@@ -492,7 +497,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun remoteAvailable_launchesUiAndStarts() = runBlocking<Unit> {
+    fun remoteAvailable_launchesUiAndStarts() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest()).join()
 
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -502,7 +507,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun switchProfile_logsProfileName() = runBlocking<Unit> {
+    fun switchProfile_logsProfileName() = runTest(dispatcher) {
         profileId.value = "profile-0"
         every { chainState.profiles } returns MutableStateFlow(
             listOf(TaskProfile(id = "profile-1", name = "Daily", chain = emptyList())),
@@ -513,30 +518,32 @@ class LaunchPipelineTest {
 
     /** 目标配置已删时退回 ID */
     @Test
-    fun switchProfile_missingProfile_logsProfileId() = runBlocking<Unit> {
+    fun switchProfile_missingProfile_logsProfileId() = runTest(dispatcher) {
         profileId.value = "profile-0"
         pipeline().execute(scheduleRequest()).join()
         verify { logSession.append(uiTextOf(R.string.schedule_log_switch_profile, "profile-1")) }
     }
 
     @Test
-    fun closeGame_naturalEnd_stopsVirtualDisplay() = runBlocking<Unit> {
+    fun closeGame_naturalEnd_stopsVirtualDisplay() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(closeGame = true)).join()
         driveTaskToEnd()
-        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { composition.stopVirtualDisplay() }
+        settle()
+        coVerify(exactly = 1) { composition.stopVirtualDisplay() }
     }
 
     /** 掉线等回调侧中止视同结束，须关游戏 */
     @Test
-    fun closeGame_callbackAbort_stopsVirtualDisplay() = runBlocking<Unit> {
+    fun closeGame_callbackAbort_stopsVirtualDisplay() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(closeGame = true)).join()
         driveTaskToStop(MaaCompositionService.StopOrigin.CALLBACK)
-        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { composition.stopVirtualDisplay() }
+        settle()
+        coVerify(exactly = 1) { composition.stopVirtualDisplay() }
     }
 
     /** 用户手动停止保留游戏 */
     @Test
-    fun closeGame_manualStop_keepsGame() = runBlocking<Unit> {
+    fun closeGame_manualStop_keepsGame() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(closeGame = true)).join()
         driveTaskToStop(MaaCompositionService.StopOrigin.USER)
         delay(500)
@@ -545,7 +552,7 @@ class LaunchPipelineTest {
 
     /** 全局开关开启时由后台任务页负责，这里不重复关 */
     @Test
-    fun closeGame_globalSettingOn_leftToTaskEndRegistry() = runBlocking<Unit> {
+    fun closeGame_globalSettingOn_leftToTaskEndRegistry() = runTest(dispatcher) {
         closeAppOnTaskEnd.value = true
         pipeline().execute(scheduleRequest(closeGame = true)).join()
         driveTaskToEnd()
@@ -555,7 +562,7 @@ class LaunchPipelineTest {
 
     /** 熄屏要用 RemoteService，交给退出排在关服务前，管线自己不再熄屏 */
     @Test
-    fun exitApp_withAutoSleep_handsSleepToExit() = runBlocking<Unit> {
+    fun exitApp_withAutoSleep_handsSleepToExit() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(autoSleep = true, exitApp = true)).join()
         driveTaskToEnd()
         withTimeout(5_000) { while (endSteps.isEmpty()) delay(20) }
@@ -566,7 +573,7 @@ class LaunchPipelineTest {
 
     /** 只开退出也要登记收尾；掉线中止视同结束 */
     @Test
-    fun exitApp_callbackAbort_exits() = runBlocking<Unit> {
+    fun exitApp_callbackAbort_exits() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(exitApp = true)).join()
         driveTaskToStop(MaaCompositionService.StopOrigin.CALLBACK)
         withTimeout(5_000) { while (endSteps.isEmpty()) delay(20) }
@@ -574,7 +581,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun exitApp_manualStop_staysAlive() = runBlocking<Unit> {
+    fun exitApp_manualStop_staysAlive() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(exitApp = true)).join()
         driveTaskToStop(MaaCompositionService.StopOrigin.USER)
         delay(500)
@@ -582,16 +589,17 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoSleepWithoutSkipOption_sleepsEvenWhenAwake() = runBlocking<Unit> {
+    fun autoSleepWithoutSkipOption_sleepsEvenWhenAwake() = runTest(dispatcher) {
         screenInteractive.set(true)
         keyguardLocked.set(false)
         pipeline().execute(scheduleRequest(autoSleep = true)).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
     }
 
     @Test
-    fun autoSleepSkipIfAwake_awakeAndUnlocked_skipsSleep() = runBlocking<Unit> {
+    fun autoSleepSkipIfAwake_awakeAndUnlocked_skipsSleep() = runTest(dispatcher) {
         screenInteractive.set(true)
         keyguardLocked.set(false)
         pipeline().execute(scheduleRequest(autoSleep = true, skipIfAwake = true)).join()
@@ -602,44 +610,48 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoSleepSkipIfAwake_screenOff_stillSleeps() = runBlocking<Unit> {
+    fun autoSleepSkipIfAwake_screenOff_stillSleeps() = runTest(dispatcher) {
         screenInteractive.set(false)
         keyguardLocked.set(false)
         pipeline().execute(scheduleRequest(autoSleep = true, skipIfAwake = true)).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
     }
 
     @Test
-    fun autoSleepSkipIfAwake_awakeButLocked_stillSleeps() = runBlocking<Unit> {
+    fun autoSleepSkipIfAwake_awakeButLocked_stillSleeps() = runTest(dispatcher) {
         screenInteractive.set(true)
         keyguardLocked.set(true)
         pipeline().execute(scheduleRequest(autoSleep = true, skipIfAwake = true)).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
     }
 
     @Test
-    fun autoSleepSkipIfAwake_screenOffAndLocked_stillSleeps() = runBlocking<Unit> {
+    fun autoSleepSkipIfAwake_screenOffAndLocked_stillSleeps() = runTest(dispatcher) {
         screenInteractive.set(false)
         keyguardLocked.set(true)
         pipeline().execute(scheduleRequest(autoSleep = true, skipIfAwake = true)).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
     }
 
     @Test
-    fun autoScreenSaver_idleDevice_showsThenHides() = runBlocking<Unit> {
+    fun autoScreenSaver_idleDevice_showsThenHides() = runTest(dispatcher) {
         screenInteractive.set(false)
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
         coVerify(exactly = 1) { screenSaver.show() }
         driveTaskToEnd()
-        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { screenSaver.hide() }
+        settle()
+        coVerify(exactly = 1) { screenSaver.hide() }
     }
 
     @Test
-    fun autoScreenSaver_foreground_neverShows() = runBlocking<Unit> {
+    fun autoScreenSaver_foreground_neverShows() = runTest(dispatcher) {
         runMode.value = RunMode.FOREGROUND
         screenInteractive.set(false)
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
@@ -648,7 +660,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoScreenSaver_awakeAndUnlocked_neverShows() = runBlocking<Unit> {
+    fun autoScreenSaver_awakeAndUnlocked_neverShows() = runTest(dispatcher) {
         screenInteractive.set(true)
         keyguardLocked.set(false)
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
@@ -657,7 +669,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoScreenSaver_startFails_hidesImmediately() = runBlocking<Unit> {
+    fun autoScreenSaver_startFails_hidesImmediately() = runTest(dispatcher) {
         screenInteractive.set(false)
         coEvery {
             startTaskChain.invoke(
@@ -677,11 +689,12 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoScreenSaver_withAutoSleep_hidesBeforeSleeping() = runBlocking<Unit> {
+    fun autoScreenSaver_withAutoSleep_hidesBeforeSleeping() = runTest(dispatcher) {
         screenInteractive.set(false)
         pipeline().execute(scheduleRequest(autoScreenSaver = true, autoSleep = true)).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
         coVerifyOrder {
             screenSaver.hide()
             wake.lockAndSleep()
@@ -689,7 +702,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoScreenSaverDisabled_neverShows() = runBlocking<Unit> {
+    fun autoScreenSaverDisabled_neverShows() = runTest(dispatcher) {
         screenInteractive.set(false)
         pipeline().execute(scheduleRequest()).join()
         assertEquals(1, startCalls.get())
@@ -697,7 +710,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun autoScreenSaver_showFails_doesNotArmRelease() = runBlocking<Unit> {
+    fun autoScreenSaver_showFails_doesNotArmRelease() = runTest(dispatcher) {
         screenInteractive.set(false)
         coEvery { screenSaver.show() } returns false
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
@@ -707,7 +720,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_powersOffAfterCountdown() = runBlocking<Unit> {
+    fun hardwareScreenOff_powersOffAfterCountdown() = runTest(dispatcher) {
         givenIdleThenWakes()
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -736,7 +749,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_cancelDuringCountdown_neverPowersOff() = runBlocking<Unit> {
+    fun hardwareScreenOff_cancelDuringCountdown_neverPowersOff() = runTest(dispatcher) {
         givenIdleThenWakes()
         val entered = CompletableDeferred<Unit>()
         val p = pipeline(gatedCountdown(entered, CompletableDeferred()))
@@ -750,7 +763,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_startNow_powersOffBeforeStart() = runBlocking<Unit> {
+    fun hardwareScreenOff_startNow_powersOffBeforeStart() = runTest(dispatcher) {
         givenIdleThenWakes()
         val entered = CompletableDeferred<Unit>()
         val p = pipeline(gatedCountdown(entered, CompletableDeferred()))
@@ -763,7 +776,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_needsScreenOffSwitch() = runBlocking<Unit> {
+    fun hardwareScreenOff_needsScreenOffSwitch() = runTest(dispatcher) {
         givenIdleThenWakes()
         pipeline().execute(scheduleRequest(hardwareScreenOff = true)).join()
         assertTrue(powerOffCalls.isEmpty())
@@ -771,7 +784,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_inUseOrForeground_neverPowersOff() = runBlocking<Unit> {
+    fun hardwareScreenOff_inUseOrForeground_neverPowersOff() = runTest(dispatcher) {
         val p = pipeline()
         p.execute(scheduleRequest("in-use", autoScreenSaver = true, hardwareScreenOff = true)).join()
         compositionState.value = MaaExecutionState.IDLE
@@ -784,7 +797,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_sendFails_taskStillStarts() = runBlocking<Unit> {
+    fun hardwareScreenOff_sendFails_taskStillStarts() = runTest(dispatcher) {
         givenIdleThenWakes()
         powerOffSucceeds = false
         pipeline().execute(scheduleRequest(autoScreenSaver = true, hardwareScreenOff = true)).join()
@@ -793,7 +806,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_systemSleptDuringCountdown_skipsPowerOff() = runBlocking<Unit> {
+    fun hardwareScreenOff_systemSleptDuringCountdown_skipsPowerOff() = runTest(dispatcher) {
         screenInteractive.set(false)
         pipeline().execute(scheduleRequest(autoScreenSaver = true, hardwareScreenOff = true)).join()
         assertTrue(powerOffCalls.isEmpty())
@@ -801,18 +814,19 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun hardwareScreenOff_withAutoSleep_sleepsWithoutRestore() = runBlocking<Unit> {
+    fun hardwareScreenOff_withAutoSleep_sleepsWithoutRestore() = runTest(dispatcher) {
         givenIdleThenWakes()
         pipeline().execute(
             scheduleRequest(autoScreenSaver = true, hardwareScreenOff = true, autoSleep = true),
         ).join()
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
         assertEquals(listOf(ScreenPowerController.Origin.SCHEDULE), powerOffCalls.toList())
     }
 
     @Test
-    fun manualScreenOff_countsAsIdle_andKeepsHang() = runBlocking<Unit> {
+    fun manualScreenOff_countsAsIdle_andKeepsHang() = runTest(dispatcher) {
         screenPower.mark = ScreenPowerController.Origin.MANUAL
         blacklist.value = setOf("com.other")
         pipeline().execute(
@@ -836,7 +850,7 @@ class LaunchPipelineTest {
 
     /** 上一轮定时留下的黑屏不算用户挂机，本轮的自动熄屏照做 */
     @Test
-    fun leftoverScheduleScreenOff_isTakenOver() = runBlocking<Unit> {
+    fun leftoverScheduleScreenOff_isTakenOver() = runTest(dispatcher) {
         screenPower.mark = ScreenPowerController.Origin.SCHEDULE
         pipeline().execute(
             scheduleRequest(autoScreenSaver = true, autoSleep = true, skipIfAwake = true),
@@ -844,11 +858,12 @@ class LaunchPipelineTest {
         coVerify(exactly = 0) { screenSaver.show() }
         assertTrue(powerOffCalls.isEmpty())
         driveTaskToEnd()
-        coVerify(timeout = 5_000) { wake.lockAndSleep() }
+        settle()
+        coVerify { wake.lockAndSleep() }
     }
 
     @Test
-    fun hardwareScreenOff_existingUserScreenSaver_isKept() = runBlocking<Unit> {
+    fun hardwareScreenOff_existingUserScreenSaver_isKept() = runTest(dispatcher) {
         givenWakeGate(interactive = false, saverShowing = true)
         pipeline().execute(scheduleRequest(autoScreenSaver = true, hardwareScreenOff = true)).join()
         driveTaskToEnd()
@@ -859,7 +874,7 @@ class LaunchPipelineTest {
 
     /** force 须先 disarm，否则旧 autoSleep 会落在新一轮 */
     @Test
-    fun forceStart_dropsPreviousRunPostActions() = runBlocking<Unit> {
+    fun forceStart_dropsPreviousRunPostActions() = runTest(dispatcher) {
         screenInteractive.set(false)
         val p = pipeline()
         p.execute(scheduleRequest("a", autoSleep = true, autoScreenSaver = true)).join()
@@ -874,7 +889,7 @@ class LaunchPipelineTest {
 
     /** arm 前任务已结束须补跑收尾 */
     @Test
-    fun taskEndsBeforeArming_stillRunsPostActions() = runBlocking<Unit> {
+    fun taskEndsBeforeArming_stillRunsPostActions() = runTest(dispatcher) {
         screenInteractive.set(false)
         coEvery {
             startTaskChain.invoke(
@@ -892,7 +907,8 @@ class LaunchPipelineTest {
             StartTaskChainUseCase.Result.Success
         }
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
-        coVerifyEventually(exactly = 1, timeoutMs = 5_000) { screenSaver.hide() }
+        settle()
+        coVerify(exactly = 1) { screenSaver.hide() }
     }
 
     private fun externalRequest(id: String = "ext-1") = LaunchRequest(
@@ -906,7 +922,7 @@ class LaunchPipelineTest {
     )
 
     @Test
-    fun concurrentWithoutForce_secondIsSkippedBusy() = runBlocking<Unit> {
+    fun concurrentWithoutForce_secondIsSkippedBusy() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val p = pipeline(countdown = gatedCountdown(entered, release))
@@ -934,7 +950,7 @@ class LaunchPipelineTest {
     // --- 三种常见用法 ---
 
     @Test
-    fun usageHangSaver_multiRound_doesNotHideOrUnlock() = runBlocking<Unit> {
+    fun usageHangSaver_multiRound_doesNotHideOrUnlock() = runTest(dispatcher) {
         // 手动开熄屏挂机后连跑：不解系统锁、不收屏保
         givenWakeGate(keyguard = true, locked = true, saverShowing = true, type = "swipe")
         val p = pipeline()
@@ -951,7 +967,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageHangSaver_strategyAutoSaver_keepsUserSaver() = runBlocking<Unit> {
+    fun usageHangSaver_strategyAutoSaver_keepsUserSaver() = runTest(dispatcher) {
         givenWakeGate(interactive = false, keyguard = true, locked = true, saverShowing = true)
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -962,7 +978,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageHangSaver_skipsAutoSleepSoLaterRoundsKeepHang() = runBlocking<Unit> {
+    fun usageHangSaver_skipsAutoSleepSoLaterRoundsKeepHang() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, saverShowing = true)
         pipeline().execute(scheduleRequest(autoSleep = true)).join()
         driveTaskToEnd()
@@ -972,7 +988,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageSwipeLock_unlocksEmptyAndStarts() = runBlocking<Unit> {
+    fun usageSwipeLock_unlocksEmptyAndStarts() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = false, type = "swipe")
         pipeline().execute(scheduleRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -980,7 +996,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageSwipeLock_screenOff_unlocksAndStarts() = runBlocking<Unit> {
+    fun usageSwipeLock_screenOff_unlocksAndStarts() = runTest(dispatcher) {
         givenWakeGate(interactive = false, locked = false, type = "swipe")
         pipeline().execute(scheduleRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -988,7 +1004,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usagePinLock_injectsPinAndStarts() = runBlocking<Unit> {
+    fun usagePinLock_injectsPinAndStarts() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "pin", pin = "2580")
         pipeline().execute(scheduleRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -996,7 +1012,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageGestureLock_replaysRecordedGestureAndStarts() = runBlocking<Unit> {
+    fun usageGestureLock_replaysRecordedGestureAndStarts() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "gesture", gestureJson = GESTURE_JSON)
         pipeline().execute(scheduleRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -1004,7 +1020,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageGestureLock_withoutRecording_fallsBackToPlainUnlock() = runBlocking<Unit> {
+    fun usageGestureLock_withoutRecording_fallsBackToPlainUnlock() = runTest(dispatcher) {
         // 没录成也得把屏点亮，否则无锁屏的机器反而跑不起来
         givenWakeGate(keyguard = true, locked = false, type = "gesture", gestureJson = "")
         pipeline().execute(scheduleRequest()).join()
@@ -1013,7 +1029,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun usageGestureLock_replayRejected_skipsAsLocked() = runBlocking<Unit> {
+    fun usageGestureLock_replayRejected_skipsAsLocked() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "gesture", gestureJson = GESTURE_JSON)
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
         pipeline().execute(scheduleRequest()).join()
@@ -1022,7 +1038,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockFailed_logsSetupAndTrace_andHandsAttemptToTelemetry() = runBlocking<Unit> {
+    fun unlockFailed_logsSetupAndTrace_andHandsAttemptToTelemetry() = runTest(dispatcher) {
         givenWakeGate(interactive = false, keyguard = true, locked = true, type = "gesture", gestureJson = GESTURE_JSON)
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
         coEvery { wake.lastTrace() } returns "+0ms unlock, gesture"
@@ -1050,7 +1066,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockDiagnosticsThrowing_keepsSkippedLocked() = runBlocking<Unit> {
+    fun unlockDiagnosticsThrowing_keepsSkippedLocked() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "pin", pin = "1234")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
         coEvery { wake.lastTrace() } throws IllegalStateException("binder gone")
@@ -1066,7 +1082,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockSucceeded_handsNoAttemptToTelemetry() = runBlocking<Unit> {
+    fun unlockSucceeded_handsNoAttemptToTelemetry() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "pin", pin = "1234")
         pipeline().execute(scheduleRequest()).join()
         verify { logSession.end(ExecutionResult.STARTED, any(), null) }
@@ -1074,7 +1090,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun schedulePasswordLock_swipeSetting_triesUnlockThenSkips() = runBlocking<Unit> {
+    fun schedulePasswordLock_swipeSetting_triesUnlockThenSkips() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "swipe")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REQUIRED)
         pipeline().execute(scheduleRequest()).join()
@@ -1083,7 +1099,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleDeviceLocked_pinTypeButBlank_triesUnlockThenSkips() = runBlocking<Unit> {
+    fun scheduleDeviceLocked_pinTypeButBlank_triesUnlockThenSkips() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "pin", pin = "")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REQUIRED)
         pipeline().execute(scheduleRequest()).join()
@@ -1093,7 +1109,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleScreenOff_passwordLockWithoutPin_triesUnlockThenSkips() = runBlocking<Unit> {
+    fun scheduleScreenOff_passwordLockWithoutPin_triesUnlockThenSkips() = runTest(dispatcher) {
         givenWakeGate(interactive = false, keyguard = true, locked = true, type = "swipe")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REQUIRED)
         pipeline().execute(scheduleRequest()).join()
@@ -1102,7 +1118,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleForeground_passwordLockWithoutPin_triesUnlockThenSkips() = runBlocking<Unit> {
+    fun scheduleForeground_passwordLockWithoutPin_triesUnlockThenSkips() = runTest(dispatcher) {
         runMode.value = RunMode.FOREGROUND
         givenWakeGate(keyguard = true, locked = true, type = "swipe")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REQUIRED)
@@ -1112,7 +1128,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleWakeFailed_stillLocked_skips() = runBlocking<Unit> {
+    fun scheduleWakeFailed_stillLocked_skips() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = false, type = "swipe")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REQUIRED)
         pipeline().execute(scheduleRequest()).join()
@@ -1121,7 +1137,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleWakeFailed_keyguardGone_starts() = runBlocking<Unit> {
+    fun scheduleWakeFailed_keyguardGone_starts() = runTest(dispatcher) {
         givenWakeGate(keyguard = false, locked = false, type = "swipe")
         givenWakeResult(WakeUnlockEngine.WakeResult.WAKE_FAILED)
         pipeline().execute(scheduleRequest()).join()
@@ -1130,7 +1146,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleWakeFailed_stillLocked_skipsAsLocked() = runBlocking<Unit> {
+    fun scheduleWakeFailed_stillLocked_skipsAsLocked() = runTest(dispatcher) {
         givenWakeGate(interactive = false, keyguard = true, locked = true, type = "pin", pin = "1234")
         givenWakeResult(WakeUnlockEngine.WakeResult.WAKE_FAILED)
         pipeline().execute(scheduleRequest()).join()
@@ -1140,7 +1156,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleAutoScreenSaverNotShowing_passwordLock_skipsBeforeShow() = runBlocking<Unit> {
+    fun scheduleAutoScreenSaverNotShowing_passwordLock_skipsBeforeShow() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, type = "swipe", saverShowing = false)
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REQUIRED)
         pipeline().execute(scheduleRequest(autoScreenSaver = true)).join()
@@ -1149,7 +1165,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun scheduleUnlocked_swipe_startsAndUnlocks() = runBlocking<Unit> {
+    fun scheduleUnlocked_swipe_startsAndUnlocks() = runTest(dispatcher) {
         givenWakeGate(type = "swipe")
         pipeline().execute(scheduleRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -1157,7 +1173,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun externalKeyguardLocked_doesNotSkip() = runBlocking<Unit> {
+    fun externalKeyguardLocked_doesNotSkip() = runTest(dispatcher) {
         keyguardLocked.set(true)
         pipeline().execute(externalRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -1165,7 +1181,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun foregroundSchedule_isAllowed() = runBlocking<Unit> {
+    fun foregroundSchedule_isAllowed() = runTest(dispatcher) {
         runMode.value = RunMode.FOREGROUND
         pipeline().execute(scheduleRequest()).join()
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -1173,7 +1189,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun sameRequestId_isIdempotent() = runBlocking<Unit> {
+    fun sameRequestId_isIdempotent() = runTest(dispatcher) {
         val p = pipeline()
         p.execute(scheduleRequest("same")).join()
         p.execute(scheduleRequest("same")).join()
@@ -1182,7 +1198,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun cancelDuringCountdown_endsCancelled() = runBlocking<Unit> {
+    fun cancelDuringCountdown_endsCancelled() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val p = pipeline(countdown = object : CountdownUI {
             override suspend fun await(
@@ -1208,7 +1224,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun forceStartStopsRunningTask() = runBlocking<Unit> {
+    fun forceStartStopsRunningTask() = runTest(dispatcher) {
         compositionState.value = MaaExecutionState.RUNNING
         pipeline().execute(scheduleRequest(force = true)).join()
         assertTrue(stopCalls.get() >= 1)
@@ -1217,7 +1233,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun runningWithoutForce_skippedBusy() = runBlocking<Unit> {
+    fun runningWithoutForce_skippedBusy() = runTest(dispatcher) {
         compositionState.value = MaaExecutionState.RUNNING
         pipeline().execute(scheduleRequest(force = false)).join()
         assertEquals(listOf(ExecutionResult.SKIPPED_BUSY), recorded.toList())
@@ -1238,7 +1254,7 @@ class LaunchPipelineTest {
 
     /** 前台无倒计时，直接启动 */
     @Test
-    fun foreground_skipsCountdownAndStarts() = runBlocking<Unit> {
+    fun foreground_skipsCountdownAndStarts() = runTest(dispatcher) {
         runMode.value = RunMode.FOREGROUND
         var countdownCalled = false
         val p = pipeline(countdown = object : CountdownUI {
@@ -1259,7 +1275,7 @@ class LaunchPipelineTest {
 
     /** LAUNCH_PROFILE 前台同样跳过倒计时。 */
     @Test
-    fun foregroundExternal_alsoSkipsCountdown() = runBlocking<Unit> {
+    fun foregroundExternal_alsoSkipsCountdown() = runTest(dispatcher) {
         runMode.value = RunMode.FOREGROUND
         var countdownCalled = false
         val p = pipeline(countdown = object : CountdownUI {
@@ -1279,7 +1295,7 @@ class LaunchPipelineTest {
 
     /** 后台无论 Schedule/External 都有 Dialog 倒计时 */
     @Test
-    fun background_alwaysPresentUiCountdown() = runBlocking<Unit> {
+    fun background_alwaysPresentUiCountdown() = runTest(dispatcher) {
         runMode.value = RunMode.BACKGROUND
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
@@ -1294,7 +1310,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun mutexReleasedAfterStart() = runBlocking<Unit> {
+    fun mutexReleasedAfterStart() = runTest(dispatcher) {
         val p = pipeline()
         p.execute(scheduleRequest()).join()
         assertNull(mutex.current)
@@ -1309,7 +1325,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun startNowDuringCountdown_stillStarts() = runBlocking<Unit> {
+    fun startNowDuringCountdown_stillStarts() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val p = pipeline(countdown = object : CountdownUI {
             override suspend fun await(
@@ -1340,7 +1356,7 @@ class LaunchPipelineTest {
      * 旧 finally 不得擦掉新 session / 关掉新 journal（由 join + journal CAS 保证）。
      */
     @Test
-    fun forceStartWhileCountdown_preemptsPriorAndStartsNew() = runBlocking<Unit> {
+    fun forceStartWhileCountdown_preemptsPriorAndStartsNew() = runTest(dispatcher) {
         val firstEntered = CompletableDeferred<Unit>()
         val p = pipeline(
             countdown = object : CountdownUI {
@@ -1387,7 +1403,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun blacklistHit_inUse_skipsBeforeUnlockAndUi() = runBlocking<Unit> {
+    fun blacklistHit_inUse_skipsBeforeUnlockAndUi() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.game")
 
@@ -1405,7 +1421,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun blacklistMiss_inUse_starts() = runBlocking<Unit> {
+    fun blacklistMiss_inUse_starts() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.other")
 
@@ -1420,7 +1436,7 @@ class LaunchPipelineTest {
 
     // 小窗拿着焦点，压在下面的全屏游戏仍可见
     @Test
-    fun blacklistHit_visibleBehindFocusedWindow_skips() = runBlocking<Unit> {
+    fun blacklistHit_visibleBehindFocusedWindow_skips() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.chat", "com.game")
 
@@ -1448,7 +1464,7 @@ class LaunchPipelineTest {
         }
 
     @Test
-    fun blacklistHit_duringCountdown_skipsStart() = runBlocking<Unit> {
+    fun blacklistHit_duringCountdown_skipsStart() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.other")
         val p = pipeline(countdown = enterGameDuringCountdown())
@@ -1463,7 +1479,7 @@ class LaunchPipelineTest {
 
     // 用户点了立即开始就不再拦
     @Test
-    fun blacklist_startNow_notRechecked() = runBlocking<Unit> {
+    fun blacklist_startNow_notRechecked() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.other")
 
@@ -1475,7 +1491,7 @@ class LaunchPipelineTest {
 
     // 倒计时里熄了屏，同首查一样不算在用
     @Test
-    fun blacklist_idleAfterCountdown_notRechecked() = runBlocking<Unit> {
+    fun blacklist_idleAfterCountdown_notRechecked() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.other")
 
@@ -1496,30 +1512,30 @@ class LaunchPipelineTest {
 
     // 待机时顶层是熄屏前留下的应用，不代表在用
     @Test
-    fun blacklist_idleDevice_notChecked() = runBlocking<Unit> {
+    fun blacklist_idleDevice_notChecked() = runTest(dispatcher) {
         givenWakeGate(interactive = false)
         assertStartsWithoutProbe(scheduleRequest())
     }
 
     @Test
-    fun blacklist_lockedDevice_notChecked() = runBlocking<Unit> {
+    fun blacklist_lockedDevice_notChecked() = runTest(dispatcher) {
         givenWakeGate(keyguard = true)
         assertStartsWithoutProbe(scheduleRequest())
     }
 
     @Test
-    fun blacklist_foregroundMode_notChecked() = runBlocking<Unit> {
+    fun blacklist_foregroundMode_notChecked() = runTest(dispatcher) {
         runMode.value = RunMode.FOREGROUND
         assertStartsWithoutProbe(scheduleRequest())
     }
 
     @Test
-    fun blacklist_externalLaunch_notChecked() = runBlocking<Unit> {
+    fun blacklist_externalLaunch_notChecked() = runTest(dispatcher) {
         assertStartsWithoutProbe(externalRequest())
     }
 
     @Test
-    fun blacklistEmpty_skipsProbe() = runBlocking<Unit> {
+    fun blacklistEmpty_skipsProbe() = runTest(dispatcher) {
         foregroundPkgs = listOf("com.game")
 
         pipeline().execute(scheduleRequest()).join()
@@ -1529,7 +1545,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun blacklist_foregroundUnknown_startsAndLogs() = runBlocking<Unit> {
+    fun blacklist_foregroundUnknown_startsAndLogs() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         foregroundPkgs = null
 
@@ -1541,7 +1557,7 @@ class LaunchPipelineTest {
 
     // 探测超时也是 CancellationException，不能被当成被抢占
     @Test
-    fun blacklist_probeTimeout_treatedAsUnknown() = runBlocking<Unit> {
+    fun blacklist_probeTimeout_treatedAsUnknown() = runTest(dispatcher) {
         blacklist.value = setOf("com.game")
         probeTimesOut = true
 
@@ -1553,7 +1569,7 @@ class LaunchPipelineTest {
 
     // 命中就别把在跑的任务停了
     @Test
-    fun blacklistHit_forceStart_keepsRunningTask() = runBlocking<Unit> {
+    fun blacklistHit_forceStart_keepsRunningTask() = runTest(dispatcher) {
         compositionState.value = MaaExecutionState.RUNNING
         blacklist.value = setOf("com.game")
         foregroundPkgs = listOf("com.game")
@@ -1567,7 +1583,7 @@ class LaunchPipelineTest {
 
     // 也别抢占在途的启动
     @Test
-    fun blacklistHit_forcePreempt_keepsInFlightLaunch() = runBlocking<Unit> {
+    fun blacklistHit_forcePreempt_keepsInFlightLaunch() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val p = pipeline(countdown = gatedCountdown(entered, release))
@@ -1588,7 +1604,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun silent_inUse_noUiCountdownViaNotification() = runBlocking<Unit> {
+    fun silent_inUse_noUiCountdownViaNotification() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest(silent = true)).join()
 
         assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
@@ -1599,7 +1615,7 @@ class LaunchPipelineTest {
 
     // 待机时要靠拉起的界面保持亮屏
     @Test
-    fun silent_idleDevice_stillLaunchesUi() = runBlocking<Unit> {
+    fun silent_idleDevice_stillLaunchesUi() = runTest(dispatcher) {
         givenWakeGate(interactive = false)
 
         pipeline().execute(scheduleRequest(silent = true)).join()
@@ -1610,7 +1626,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun silentOff_inUse_launchesUi() = runBlocking<Unit> {
+    fun silentOff_inUse_launchesUi() = runTest(dispatcher) {
         pipeline().execute(scheduleRequest()).join()
 
         assertEquals(1, uiLaunches.get())
@@ -1619,7 +1635,7 @@ class LaunchPipelineTest {
 
     // 通知里的旧按钮不能误伤别的请求
     @Test
-    fun notificationCancel_staleRequestIgnored() = runBlocking<Unit> {
+    fun notificationCancel_staleRequestIgnored() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         val p = pipeline(countdown = gatedCountdown(entered, release))
@@ -1632,7 +1648,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun notificationCancel_matchingRequestCancels() = runBlocking<Unit> {
+    fun notificationCancel_matchingRequestCancels() = runTest(dispatcher) {
         val entered = CompletableDeferred<Unit>()
         val p = pipeline(countdown = object : CountdownUI {
             override suspend fun await(
@@ -1656,7 +1672,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun saverShowing_launchesUiWithoutUnlock() = runBlocking<Unit> {
+    fun saverShowing_launchesUiWithoutUnlock() = runTest(dispatcher) {
         givenWakeGate(keyguard = true, locked = true, saverShowing = true)
 
         pipeline().execute(scheduleRequest()).join()
@@ -1668,7 +1684,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun saverShowing_uiLaunchFailed_logsTraceAndEndsFailedUiLaunch() = runBlocking<Unit> {
+    fun saverShowing_uiLaunchFailed_logsTraceAndEndsFailedUiLaunch() = runTest(dispatcher) {
         every { screenSaver.isShowing() } returns true
         coEvery { wake.wakeAndLaunch(any(), any()) } returns
             WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.OK, uiLaunched = false)
@@ -1687,7 +1703,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun wakeAndLaunch_uiLaunchFailed_logsTraceAndEndsFailedUiLaunch() = runBlocking<Unit> {
+    fun wakeAndLaunch_uiLaunchFailed_logsTraceAndEndsFailedUiLaunch() = runTest(dispatcher) {
         coEvery { wake.wakeAndLaunch(any(), any()) } returns
             WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.OK, uiLaunched = false)
         coEvery { wake.lastTrace() } returns "+0ms unlock, PIN\n+2500ms ui launch failed"
@@ -1705,7 +1721,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockFailed_keyguardGone_uiLaunchedByRemote_starts() = runBlocking<Unit> {
+    fun unlockFailed_keyguardGone_uiLaunchedByRemote_starts() = runTest(dispatcher) {
         givenWakeGate(keyguard = false, locked = false, type = "pin", pin = "1234")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
 
@@ -1724,7 +1740,7 @@ class LaunchPipelineTest {
 
     // 提权侧判不出锁屏（反射失败）时不会拉，主进程确认锁屏不在后补拉一次
     @Test
-    fun unlockFailed_keyguardGone_remoteSkippedLaunch_relaunches() = runBlocking<Unit> {
+    fun unlockFailed_keyguardGone_remoteSkippedLaunch_relaunches() = runTest(dispatcher) {
         givenWakeGate(keyguard = false, locked = false)
         coEvery { wake.wakeAndLaunch(isNull(inverse = true), any()) } returns
             WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.UNSUPPORTED, uiLaunched = false)
@@ -1745,7 +1761,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockFailed_keyguardGone_uiNotLaunched_endsFailedUiLaunch() = runBlocking<Unit> {
+    fun unlockFailed_keyguardGone_uiNotLaunched_endsFailedUiLaunch() = runTest(dispatcher) {
         givenWakeGate(keyguard = false, locked = false)
         coEvery { wake.wakeAndLaunch(any(), any()) } returns
             WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.UNSUPPORTED, uiLaunched = false)
@@ -1764,7 +1780,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun wakeAndLaunch_slowSuccess_logsWakeTrace() = runBlocking<Unit> {
+    fun wakeAndLaunch_slowSuccess_logsWakeTrace() = runTest(dispatcher) {
         coEvery { wake.wakeAndLaunch(any(), any()) } returns
             WakeUnlockEngine.WakeLaunch(WakeUnlockEngine.WakeResult.OK, uiLaunched = true, elapsedMs = 6_000L)
         coEvery { wake.lastTrace() } returns "+0ms unlock, PIN\n+2300ms ui foreground confirmed"
@@ -1776,7 +1792,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockFailed_parsesWakeTraceSummary_andFetchesTraceOnce() = runBlocking<Unit> {
+    fun unlockFailed_parsesWakeTraceSummary_andFetchesTraceOnce() = runTest(dispatcher) {
         givenWakeGate(interactive = true, keyguard = true, locked = true, type = "pin", pin = "1234")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
         val trace = "+10ms screen on in 90ms, wasOn=false, display=OFF->ON (+20ms)\n" +
@@ -1804,7 +1820,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun startTaskChain_receivesLaunchSourceAndColdWake() = runBlocking<Unit> {
+    fun startTaskChain_receivesLaunchSourceAndColdWake() = runTest(dispatcher) {
         val captured = slot<TaskStartContext>()
         coEvery {
             startTaskChain.invoke(
@@ -1835,7 +1851,7 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun wakeIpcFailed_whenKeyguardUnlockedAndRetryAlsoIpcFailed_endsWithFailedStart() = runBlocking<Unit> {
+    fun wakeIpcFailed_whenKeyguardUnlockedAndRetryAlsoIpcFailed_endsWithFailedStart() = runTest(dispatcher) {
         givenWakeGate(interactive = true, keyguard = false, locked = false)
         coEvery { wake.wakeAndLaunch(any(), any()) } returns WakeUnlockEngine.WakeLaunch(
             result = WakeUnlockEngine.WakeResult.IPC_FAILED,
@@ -1854,6 +1870,7 @@ class LaunchPipelineTest {
     }
 
     private companion object {
+        const val SETTLE_MS = 5_000L
         const val GESTURE_JSON = """{"screenWidth":1080,"screenHeight":2220,"rotation":0,"steps":[]}"""
     }
 }
