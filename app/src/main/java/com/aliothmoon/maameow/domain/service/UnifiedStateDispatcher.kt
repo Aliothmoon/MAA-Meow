@@ -4,7 +4,6 @@ import android.os.RemoteException
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.data.migration.UpgradeMigrations
 import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -40,7 +39,7 @@ class UnifiedStateDispatcher(
     private val resourceLoader: MaaResourceLoader,
     private val permissionManager: PermissionManager,
     private val chainState: TaskChainState,
-    private val coreWorker: CoreWorkerManager,
+    private val coreSession: CoreSession,
     private val processExitJournal: ProcessExitJournal,
     private val crashRecovery: CrashRecoveryRecorder,
     private val upgradeMigrations: UpgradeMigrations,
@@ -91,7 +90,7 @@ class UnifiedStateDispatcher(
         Timber.i("Started observing unified state")
 
         scope.launch {
-            coreWorker.unexpectedDeath.collect { death ->
+            coreSession.unexpectedDeath.collect { death ->
                 Timber.w("MaaCore worker died unexpectedly (pid=%d, %s)", death.pid, death.exit)
                 if (death.pid > 0) {
                     crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs, death.exit)

@@ -10,7 +10,6 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.Packages
-import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.model.LogLevel
@@ -98,7 +97,7 @@ class MaaCompositionService(
     private val dropsRefresher: FightDropsRefresher,
     private val setParamsErrors: SetParamsErrorSignal,
     private val toolboxResultCollector: ToolboxResultCollector,
-    private val coreWorker: CoreWorkerManager,
+    private val coreSession: CoreSession,
     private val mountPlanner: CoreMountPlanner,
     private val telemetry: RunTelemetry,
     private val screenGate: ForegroundScreenGate,
@@ -390,7 +389,7 @@ class MaaCompositionService(
         callbackDispatcher.onEvent(msg, json)
     }
 
-    val callback = CoreWorkerManager.Callback { msg, json -> handleCallback(msg, json) }
+    val callback = CoreSession.Callback { msg, json -> handleCallback(msg, json) }
 
     private fun onAsyncConnectCallback(msg: Int, json: String?): Boolean {
         if (msg != AsstMsg.AsyncCallInfo.value) return false
@@ -581,7 +580,7 @@ class MaaCompositionService(
 
     private suspend fun ensureMaaInstance(maa: MaaCoreService): StartResult? {
         if (maa.hasInstance()) return null
-        coreWorker.setCallback(callback)
+        coreSession.setCallback(callback)
         if (!maa.CreateInstance()) {
             return failStart(
                 context.getString(R.string.runlog_create_instance_failed), "CREATE_INSTANCE_ERROR",
@@ -1192,7 +1191,7 @@ class MaaCompositionService(
 
         return withContext(Dispatchers.IO) {
             try {
-                val maa = coreWorker.getOrNull()
+                val maa = coreSession.getOrNull()
                     ?: return@withContext finishStop(StopResult.Success)
                 if (!maa.Running()) {
                     return@withContext finishStop(StopResult.Success)

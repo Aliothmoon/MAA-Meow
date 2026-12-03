@@ -8,6 +8,7 @@ import com.aliothmoon.maameow.ICoreHost
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
+import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.CoreEvent
 import com.aliothmoon.maameow.remote.DebugEntry
@@ -36,22 +37,16 @@ import java.io.File
  * - 每拉起一次 worker 给一个新身份（[WorkerCore.asBinder]），调用方按身份判断 worker 是否换过
  * - 回调按 seq 送达：跳号、或 App 冻结期间漏掉的，按 seq 向 RemoteService 补齐
  */
-class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
-
-    fun interface Callback {
-        fun onCallback(msg: Int, json: String)
-    }
-
-    data class UnexpectedCoreDeath(val pid: Int, val diedAtMs: Long, val exit: String)
+class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSession {
 
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _service = MutableStateFlow<WorkerCore?>(null)
-    val service: StateFlow<MaaCoreService?> = _service.asStateFlow()
+    override val service: StateFlow<MaaCoreService?> = _service.asStateFlow()
 
-    private val _unexpectedDeath = MutableSharedFlow<UnexpectedCoreDeath>(extraBufferCapacity = 4)
-    val unexpectedDeath: SharedFlow<UnexpectedCoreDeath> = _unexpectedDeath.asSharedFlow()
+    private val _unexpectedDeath = MutableSharedFlow<CoreSession.UnexpectedDeath>(extraBufferCapacity = 4)
+    override val unexpectedDeath: SharedFlow<CoreSession.UnexpectedDeath> = _unexpectedDeath.asSharedFlow()
 
     /** worker 本地调试产物有变化，已在 RemoteService 侧合并 0.5 秒 */
     private val _debugChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -64,19 +59,19 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
     private var stopping = false
 
     @Volatile
-    private var callback: Callback? = null
+    private var callback: CoreSession.Callback? = null
 
     private val deliverLock = Any()
     private var lastSeq = 0L
 
-    fun getOrNull(): MaaCoreService? = _service.value
+    override fun getOrNull(): MaaCoreService? = _service.value
 
-    /** 当前实例的回调接收者；worker 的回调统一走 ICoreHost 事件流 */
-    fun setCallback(cb: Callback?) {
+    /** worker 的回调统一走 ICoreHost 事件流 */
+    override fun setCallback(cb: CoreSession.Callback?) {
         callback = cb
     }
 
-    suspend fun ensureConnected(): MaaCoreService = mutex.withLock {
+    override suspend fun ensureConnected(): MaaCoreService = mutex.withLock {
         _service.value?.let { return it }
         withContext(Dispatchers.IO) {
             val remote = RemoteServiceManager.getInstanceOrNull()
@@ -91,7 +86,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
         }
     }
 
-    suspend fun restartProcess() = mutex.withLock {
+    override suspend fun restartProcess(): Unit = mutex.withLock {
         val h = host
         stopping = true
         _service.value = null
@@ -203,7 +198,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
         _service.value = null
         Timber.w("MaaCore worker exited: %s (expected=%s)", json, stopping)
         if (!stopping) {
-            _unexpectedDeath.tryEmit(UnexpectedCoreDeath(pid, System.currentTimeMillis(), describeExit(info)))
+            _unexpectedDeath.tryEmit(CoreSession.UnexpectedDeath(pid, System.currentTimeMillis(), describeExit(info)))
         }
     }
 

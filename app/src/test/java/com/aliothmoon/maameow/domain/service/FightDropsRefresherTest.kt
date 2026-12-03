@@ -9,7 +9,7 @@ import com.aliothmoon.maameow.data.resource.ItemInfo
 import com.aliothmoon.maameow.data.resource.StageApCostHelper
 import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.maa.callback.SubTaskHandler
-import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.maa.task.TaskSlot
 import io.mockk.every
 import io.mockk.mockk
@@ -44,7 +44,7 @@ class FightDropsRefresherTest {
         // 默认按「没有指定开跑档」处理，即沿用活跃配置档
         every { runProfileId } returns null
     }
-    private val coreWorker: CoreWorkerManager = mockk()
+    private val coreSession: CoreSession = mockk()
     private val maaCore: MaaCoreService = mockk()
     private lateinit var refresher: FightDropsRefresher
 
@@ -56,7 +56,7 @@ class FightDropsRefresherTest {
         every { itemHelper.getItemInfo(ITEM) } returns ItemInfo(id = ITEM, name = "源岩")
         every { itemHelper.getItemInfo(match { it != ITEM }) } returns null
 
-        every { coreWorker.getOrNull() } returns maaCore
+        every { coreSession.getOrNull() } returns maaCore
         every { maaCore.SetTaskParams(any(), any()) } answers {
             lastParamsJson = secondArg()
             true
@@ -73,7 +73,7 @@ class FightDropsRefresherTest {
             itemHelper,
             stageApCostHelper,
             subTaskHandler,
-            coreWorker,
+            coreSession,
         )
         lastParamsJson = null
     }
@@ -289,7 +289,7 @@ class FightDropsRefresherTest {
     @Test
     fun serviceUnavailable_reportsAppliedFalse() {
         every { depotRepository.countOf(any(), any()) } returns 0
-        every { coreWorker.getOrNull() } returns null
+        every { coreSession.getOrNull() } returns null
         stageAndBind(1, target(dropCount = 10))
         val outcome = refresher.onTaskStarted(1)
         assertTrue(outcome is FightDropsRefresher.RefreshOutcome.Updated)

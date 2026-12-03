@@ -11,7 +11,7 @@ import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.MaaApi
 import com.aliothmoon.maameow.constant.MaaFiles
-import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.api.MaaApiService
@@ -161,7 +161,7 @@ class StorageRefactorIntegrationTest {
             }
         }
         var currentCore = newCoreService()
-        val coreWorker = mockk<CoreWorkerManager>(relaxed = true) {
+        val coreSession = mockk<CoreSession>(relaxed = true) {
             every { getOrNull() } answers { currentCore }
             coEvery { ensureConnected() } answers { currentCore }
             coEvery { restartProcess() } answers {
@@ -203,7 +203,7 @@ class StorageRefactorIntegrationTest {
             chainState = chainState,
             hotUpdate = hotUpdate,
             fileSystem = fileSystem,
-            coreWorker = coreWorker,
+            coreSession = coreSession,
             mountPlanner = CoreMountPlanner(ctx, pathConfig, fileSystem),
         )
 
@@ -232,7 +232,7 @@ class StorageRefactorIntegrationTest {
         // 2. 切到 YoStarEN：自动重启 worker，按顺序加载 6 层
         loadedLayers.clear()
         assertTrue(loader.ensureLoaded("YoStarEN").isSuccess)
-        coVerify(exactly = 1) { coreWorker.restartProcess() }
+        coVerify(exactly = 1) { coreSession.restartProcess() }
         assertEquals(
             listOf(
                 MaaVfsPaths.BASE_ROOT,

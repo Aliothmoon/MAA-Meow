@@ -5,7 +5,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.manager.RemoteServiceManager
@@ -141,7 +141,7 @@ class UnifiedStateDispatcherPreloadTest {
             every { clientType } returns "Official"
             every { chain } returns MutableStateFlow(emptyList())
         },
-        coreWorker = mockk<CoreWorkerManager> {
+        coreSession = mockk<CoreSession> {
             every { unexpectedDeath } returns MutableSharedFlow()
         },
         processExitJournal = mockk(relaxed = true),

@@ -1,0 +1,32 @@
+package com.aliothmoon.maameow.domain.service
+
+import com.aliothmoon.maameow.MaaCoreService
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * MaaCore worker 会话：worker 跑在 RemoteService 下，这里负责起停、取调用代理、收回调
+ * 每拉起一次 worker，[getOrNull] 返回的对象身份（asBinder）都不同，调用方据此判断 worker 是否换过
+ */
+interface CoreSession {
+
+    fun interface Callback {
+        fun onCallback(msg: Int, json: String)
+    }
+
+    /** [exit] 为退出方式说明（信号、退出码或被宿主杀掉的原因） */
+    data class UnexpectedDeath(val pid: Int, val diedAtMs: Long, val exit: String)
+
+    val service: StateFlow<MaaCoreService?>
+    val unexpectedDeath: SharedFlow<UnexpectedDeath>
+
+    fun getOrNull(): MaaCoreService?
+
+    /** 当前实例的回调接收者；回调按 seq 送达，漏掉的会补齐 */
+    fun setCallback(cb: Callback?)
+
+    /** 没有活着的 worker 就拉起一个；要求已连上 RemoteService */
+    suspend fun ensureConnected(): MaaCoreService
+
+    suspend fun restartProcess()
+}

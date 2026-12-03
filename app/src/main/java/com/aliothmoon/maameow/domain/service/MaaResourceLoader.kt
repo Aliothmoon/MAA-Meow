@@ -4,7 +4,6 @@ import android.os.DeadObjectException
 import android.os.IBinder
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -33,7 +32,7 @@ class MaaResourceLoader(
     private val chainState: TaskChainState,
     private val hotUpdate: HotUpdateGate,
     private val fileSystem: MaaFileSystem,
-    private val coreWorker: CoreWorkerManager,
+    private val coreSession: CoreSession,
     private val mountPlanner: CoreMountPlanner,
 ) {
     /**
@@ -112,7 +111,7 @@ class MaaResourceLoader(
         sig: CoreSignature,
     ): Pair<MaaCoreService?, String?> {
         pathConfig.ensureDirectories()
-        val existing = coreWorker.getOrNull()
+        val existing = coreSession.getOrNull()
         if (existing != null && loadedCoreBinder === existing.asBinder() && loadedSignature == sig) {
             Timber.i("MaaCore worker already loaded for %s, reusing", clientType)
             return existing to null
@@ -151,7 +150,7 @@ class MaaResourceLoader(
         sig: CoreSignature,
     ): Pair<MaaCoreService, List<String>>? {
         repeat(2) { attempt ->
-            val maa = coreWorker.ensureConnected()
+            val maa = coreSession.ensureConnected()
             val plan = mountPlanner.build(clientType, sig.gamePackages, sig.overridesEnabled)
             val envOk = try {
                 maa.mountLayers(emptyArray(), plan.mounts.toTypedArray()) &&
@@ -209,7 +208,7 @@ class MaaResourceLoader(
 
     private suspend fun loadLocked(clientType: String): Result<Unit> {
         val sig = currentSignature(clientType)
-        val existing = coreWorker.getOrNull()
+        val existing = coreSession.getOrNull()
         val restartNeeded = loadedCoreBinder != null &&
             (existing == null || loadedCoreBinder !== existing.asBinder() || loadedSignature != sig)
 
@@ -249,7 +248,7 @@ class MaaResourceLoader(
         } finally {
             if (restartingCore.getAndSet(false)) {
                 when {
-                    coreWorker.getOrNull() == null -> reset()
+                    coreSession.getOrNull() == null -> reset()
                     RemoteServiceManager.state.value !is RemoteServiceManager.ServiceState.Connected ->
                         onRemoteServiceDisconnected()
                 }
@@ -270,7 +269,7 @@ class MaaResourceLoader(
         restartingCore.set(true)
         loadedCoreBinder = null
         loadedSignature = null
-        runCatching { coreWorker.restartProcess() }
+        runCatching { coreSession.restartProcess() }
             .onFailure { Timber.w(it, "restart MaaCore worker failed") }
     }
 
@@ -279,7 +278,7 @@ class MaaResourceLoader(
         return when (val s = _state.value) {
             is State.Ready -> {
                 val currentRemote = RemoteServiceManager.getInstanceOrNull()
-                val currentCore = coreWorker.getOrNull()
+                val currentCore = coreSession.getOrNull()
                 when {
                     currentCore == null || loadedCoreBinder !== currentCore.asBinder() -> {
                         reset()
@@ -318,7 +317,7 @@ class MaaResourceLoader(
 
     /** 已完成资源加载的那个 worker；换过或没加载完返回 null，调用方不能拿新 worker 顶替 */
     fun loadedCoreOrNull(): MaaCoreService? {
-        val core = coreWorker.getOrNull() ?: return null
+        val core = coreSession.getOrNull() ?: return null
         return core.takeIf { it.asBinder() === loadedCoreBinder && loadedSignature != null }
     }
 
@@ -335,7 +334,7 @@ class MaaResourceLoader(
     }
 
     fun onCoreProcessDied() {
-        if (restartingCore.get() || coreWorker.getOrNull() != null) {
+        if (restartingCore.get() || coreSession.getOrNull() != null) {
             Timber.i("Skip core-died fail mark while worker is restarting or already replaced")
             return
         }

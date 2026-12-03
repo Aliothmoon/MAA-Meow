@@ -18,6 +18,7 @@ import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
 import com.aliothmoon.maameow.data.api.YituliuApiService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.core.OutputMirror
 import com.aliothmoon.maameow.data.datasource.AppDownloader
@@ -309,7 +310,7 @@ val appModule = module {
     singleOf(::MaaFileSystem) { bind<MaaVfs>() }
     singleOf(::ResourcePackRepacker)
     singleOf(::CoreMountPlanner)
-    singleOf(::CoreWorkerManager)
+    singleOf(::CoreWorkerManager) { bind<CoreSession>() }
     singleOf(::OutputMirror)
     singleOf(::UpgradeMigrations)
     singleOf(::ResourceDownloader)
