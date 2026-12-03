@@ -13,9 +13,12 @@ plugins {
     id("com.aliothmoon.maameow.i18n-verify")
 }
 
-/** 单测 JVM 的 -javaagent：ByteBuddy agent 原始 jar */
+/** 单测 JVM 的 -javaagent：ByteBuddy agent 原始 jar，版本跟单测类路径上 MockK 带进来的那份走 */
 val mockkAgent: Configuration by configurations.creating {
     isTransitive = false
+}
+configurations.matching { it.name == "debugUnitTestRuntimeClasspath" }.configureEach {
+    mockkAgent.shouldResolveConsistentlyWith(this)
 }
 
 val localProperties = Properties().apply {
@@ -287,7 +290,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xzakota.focus.api)
 
-    mockkAgent(libs.byte.buddy.agent)
+    mockkAgent("net.bytebuddy:byte-buddy-agent")
 
     // 提权进程代码的单测要 mock 隐藏接口
     testImplementation(project(":hidden-api"))
