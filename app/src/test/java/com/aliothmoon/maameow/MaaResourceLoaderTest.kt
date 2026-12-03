@@ -636,22 +636,22 @@ class MaaResourceLoaderTest {
                 }
             }
 
+            fun plan(client: String, packages: Map<String, String>, overrides: Boolean): CoreMountPlanner.Plan {
+                val global = client.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
+                return CoreMountPlanner.Plan(
+                    emptyList(),
+                    CoreLayout.layers(
+                        globalClient = global,
+                        hasGamePackage = packages.isNotEmpty(),
+                        hotUpdateFiles = CoreLayout.listFiles(syncRes),
+                        hasGlobalBase = global != null,
+                        hasOverrides = overrides,
+                    ),
+                )
+            }
             val mountPlanner = mockk<CoreMountPlanner> {
-                every { build(any(), any(), any(), any()) } answers {
-                    val client = firstArg<String>()
-                    val packages = secondArg<Map<String, String>>()
-                    val global = client.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
-                    CoreMountPlanner.Plan(
-                        emptyList(),
-                        CoreLayout.layers(
-                            globalClient = global,
-                            hasGamePackage = packages.isNotEmpty(),
-                            hotUpdateFiles = CoreLayout.listFiles(syncRes),
-                            hasGlobalBase = global != null,
-                            hasOverrides = thirdArg(),
-                        ),
-                    )
-                }
+                every { build(any(), any(), any()) } answers { plan(firstArg(), secondArg(), thirdArg()) }
+                every { buildHotUpdate(any(), any(), any()) } answers { plan(firstArg(), secondArg(), thirdArg()) }
             }
 
             val elevatedAlive = AtomicBoolean(false)

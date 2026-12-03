@@ -197,7 +197,7 @@ class MaaResourceLoader(
      * 任务运行中 worker 会拒绝挂载，由调用方退回重启
      */
     private fun reloadHotUpdateLocked(maa: MaaCoreService, clientType: String, sig: CoreSignature): String? {
-        val plan = mountPlanner.build(clientType, sig.gamePackages, sig.overridesEnabled, hotUpdateOnly = true)
+        val plan = mountPlanner.buildHotUpdate(clientType, sig.gamePackages, sig.overridesEnabled)
         val mounted = try {
             maa.mountLayers(arrayOf(MaaVfsPaths.HOT_UPDATE_ROOT), plan.mounts.toTypedArray())
         } finally {

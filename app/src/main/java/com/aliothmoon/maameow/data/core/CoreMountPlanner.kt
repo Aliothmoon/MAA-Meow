@@ -25,48 +25,59 @@ class CoreMountPlanner(
     /** [mounts] 里的 fd 归调用方，交出后关闭 */
     class Plan(val mounts: List<CoreMount>, val layers: List<String>)
 
-    /** [hotUpdateOnly] 为 true 时只给热更节点，用于进程内重载：先清掉 hot_update 再挂新的 */
-    fun build(
-        clientType: String,
-        gamePackages: Map<String, String>,
-        overridesEnabled: Boolean,
-        hotUpdateOnly: Boolean = false,
-    ): Plan {
-        val mounts = ArrayList<CoreMount>()
-        try {
-            if (!hotUpdateOnly) {
-                addPackMounts(mounts)
-                addOutputMounts(mounts)
-                mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
-            }
-
+    /** 起 worker 时的整套挂载 */
+    fun build(clientType: String, gamePackages: Map<String, String>, overridesEnabled: Boolean): Plan =
+        collect { mounts ->
+            addPackMounts(mounts)
+            addOutputMounts(mounts)
+            mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
             val gamePackage = stageGamePackage(gamePackages)
-            if (!hotUpdateOnly) {
-                gamePackage?.let { mounts += fileMount("${MaaVfsPaths.GAME_PACKAGE_ROOT}/resource/config.json", it) }
-            }
-
-            val hotFiles = CoreLayout.listFiles(pathConfig.syncResourceDir)
-            hotFiles.forEach { mounts += fileMount("${MaaVfsPaths.HOT_UPDATE_ROOT}/resource/$it", File(pathConfig.syncResourceDir, it)) }
-
+            gamePackage?.let { mounts += fileMount("${MaaVfsPaths.GAME_PACKAGE_ROOT}/resource/config.json", it) }
+            val hotFiles = addHotUpdateMounts(mounts)
             val overrideFiles = if (overridesEnabled) stageOverrides() else emptyList()
             val overridesRoot = File(pathConfig.stageDir, OVERRIDES)
-            if (!hotUpdateOnly) {
-                overrideFiles.forEach { mounts += fileMount("${MaaVfsPaths.OVERRIDES_ROOT}/$it", File(overridesRoot, it)) }
-            }
+            overrideFiles.forEach { mounts += fileMount("${MaaVfsPaths.OVERRIDES_ROOT}/$it", File(overridesRoot, it)) }
+            layers(clientType, gamePackage != null, hotFiles, overrideFiles.isNotEmpty())
+        }
 
-            val globalClient = clientType.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
-            val layers = CoreLayout.layers(
-                globalClient = globalClient,
-                hasGamePackage = gamePackage != null,
-                hotUpdateFiles = hotFiles,
-                hasGlobalBase = globalClient != null && fileSystem.list("global/$globalClient/resource").isNotEmpty(),
-                hasOverrides = overrideFiles.isNotEmpty(),
-            )
-            return Plan(mounts, layers)
+    /**
+     * 进程内重载热更：只给 hot_update 节点，worker 先清掉旧的再挂
+     * 签名没变才走到这，游戏包与覆盖层沿用起 worker 时的暂存，不再重写、重新镜像
+     */
+    fun buildHotUpdate(clientType: String, gamePackages: Map<String, String>, overridesEnabled: Boolean): Plan =
+        collect { mounts ->
+            val hotFiles = addHotUpdateMounts(mounts)
+            val hasOverrides = overridesEnabled &&
+                CoreLayout.listFiles(File(pathConfig.stageDir, "$OVERRIDES/resource")).isNotEmpty()
+            layers(clientType, gamePackages.isNotEmpty(), hotFiles, hasOverrides)
+        }
+
+    /** 随开随加，中途失败时已开的 fd 统一关 */
+    private inline fun collect(block: (MutableList<CoreMount>) -> List<String>): Plan {
+        val mounts = ArrayList<CoreMount>()
+        try {
+            return Plan(mounts, block(mounts))
         } catch (e: Throwable) {
             mounts.forEach { runCatching { it.fd?.close() } }
             throw e
         }
+    }
+
+    private fun addHotUpdateMounts(mounts: MutableList<CoreMount>): List<String> {
+        val hotFiles = CoreLayout.listFiles(pathConfig.syncResourceDir)
+        hotFiles.forEach { mounts += fileMount("${MaaVfsPaths.HOT_UPDATE_ROOT}/resource/$it", File(pathConfig.syncResourceDir, it)) }
+        return hotFiles
+    }
+
+    private fun layers(clientType: String, hasGamePackage: Boolean, hotFiles: List<String>, hasOverrides: Boolean): List<String> {
+        val globalClient = clientType.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
+        return CoreLayout.layers(
+            globalClient = globalClient,
+            hasGamePackage = hasGamePackage,
+            hotUpdateFiles = hotFiles,
+            hasGlobalBase = globalClient != null && fileSystem.list("global/$globalClient/resource").isNotEmpty(),
+            hasOverrides = hasOverrides,
+        )
     }
 
     /** 任务参数引用的文件暂存后改写成虚拟路径；返回的挂载随 AppendTask 交出，交出后关闭 fd */
@@ -87,7 +98,6 @@ class CoreMountPlanner(
         CoreLayout.TASK_BUCKETS.forEach { File(pathConfig.stageDir, it).deleteRecursively() }
     }
 
-    /** 随开随加，中途失败时已开的 fd 由 [build] 统一关 */
     private fun addPackMounts(mounts: MutableList<CoreMount>) {
         mounts += context.assets.openFd(PackFormat.BASE_PACK_FILE_NAME).use { afd ->
             CoreMount(
