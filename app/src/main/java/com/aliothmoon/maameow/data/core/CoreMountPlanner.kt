@@ -11,10 +11,11 @@ import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.utils.log.LogCatalog
 import java.io.File
+import java.io.FileNotFoundException
 
 /**
  * 生成交给 worker 的挂载表与 LoadResource 层序
- * worker 只读写 App 内部文件：输入在 files/maa/{ro,sync,stage}，输出在 files/maa/out
+ * worker 读 App 内部文件（files/maa/{ro,sync,stage}），写的输出都在外置（Maa/.out、Maa/crash.log、debug/logcat/core）
  */
 class CoreMountPlanner(
     private val context: Context,
@@ -34,8 +35,8 @@ class CoreMountPlanner(
         val mounts = ArrayList<CoreMount>()
         try {
             if (!hotUpdateOnly) {
-                mounts += packMounts()
-                mounts += outputMounts()
+                addPackMounts(mounts)
+                addOutputMounts(mounts)
                 mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
             }
 
@@ -71,7 +72,14 @@ class CoreMountPlanner(
     /** 任务参数引用的文件暂存后改写成虚拟路径；返回的挂载随 AppendTask 交出，交出后关闭 fd */
     fun stageTask(type: String, params: String): Pair<String, List<CoreMount>> {
         val staged = CoreLayout.stageTaskFiles(type, params, pathConfig.stageDir)
-        return staged.params to staged.files.map { (vpath, file) -> fileMount(vpath, file) }
+        val mounts = ArrayList<CoreMount>(staged.files.size)
+        try {
+            staged.files.forEach { (vpath, file) -> mounts += fileMount(vpath, file) }
+        } catch (e: Throwable) {
+            mounts.forEach { runCatching { it.fd?.close() } }
+            throw e
+        }
+        return staged.params to mounts
     }
 
     /** worker 重启后旧任务引用的暂存文件不再需要 */
@@ -79,8 +87,9 @@ class CoreMountPlanner(
         CoreLayout.TASK_BUCKETS.forEach { File(pathConfig.stageDir, it).deleteRecursively() }
     }
 
-    private fun packMounts(): List<CoreMount> {
-        val base = context.assets.openFd(PackFormat.BASE_PACK_FILE_NAME).use { afd ->
+    /** 随开随加，中途失败时已开的 fd 由 [build] 统一关 */
+    private fun addPackMounts(mounts: MutableList<CoreMount>) {
+        mounts += context.assets.openFd(PackFormat.BASE_PACK_FILE_NAME).use { afd ->
             CoreMount(
                 CoreMount.KIND_PACK,
                 MaaVfsPaths.BASE_RESOURCE_DIR,
@@ -90,20 +99,23 @@ class CoreMountPlanner(
             )
         }
         // 同一挂载点的第二个 PACK 是上层：资源更新包
-        val overlay = fileSystem.overlayPackPath()?.let(::File)?.takeIf { it.isFile }?.let {
-            CoreMount(CoreMount.KIND_PACK, MaaVfsPaths.BASE_RESOURCE_DIR, fd = openRead(it))
+        fileSystem.overlayPackPath()?.let(::File)?.takeIf { it.isFile }?.let {
+            mounts += CoreMount(CoreMount.KIND_PACK, MaaVfsPaths.BASE_RESOURCE_DIR, fd = openRead(it))
         }
-        return listOfNotNull(base, overlay)
     }
 
-    private fun outputMounts(): List<CoreMount> {
+    private fun addOutputMounts(mounts: MutableList<CoreMount>) {
         val out = pathConfig.outDir.apply { mkdirs() }
         val append = ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or
             ParcelFileDescriptor.MODE_APPEND
         val rw = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
+        mounts += fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, LogCatalog.ASST_SLOT0), append)
+        mounts += fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append)
+        mounts += fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw)
+        mounts += fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(pathConfig.rootDir, LogCatalog.CRASH_LOG), append)
         // worker 自身日志环：旧→新排好，最后一个续写；不能 O_TRUNC，重启 worker 不抹掉崩前日志
-        val coreSlots = LogCatalog.CORE.openAppend(File(pathConfig.debugDir, LogCatalog.CORE.dir)).mapIndexed { order, fd ->
-            CoreMount(
+        LogCatalog.CORE.openAppend(File(pathConfig.debugDir, LogCatalog.CORE.dir)).forEachIndexed { order, fd ->
+            mounts += CoreMount(
                 CoreMount.KIND_FIXED,
                 "${MaaVfsPaths.USER_DIR}/.core_log/$order",
                 fd = fd,
@@ -112,16 +124,18 @@ class CoreMountPlanner(
                 length = LogCatalog.CORE.segmentBytes,
             )
         }
-        return listOf(
-            fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, LogCatalog.ASST_SLOT0), append),
-            fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append),
-            fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw),
-            fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(pathConfig.rootDir, LogCatalog.CRASH_LOG), append),
-        ) + coreSlots
     }
 
     private fun fixed(vpath: String, role: Int, file: File, mode: Int) =
-        CoreMount(CoreMount.KIND_FIXED, vpath, fd = ParcelFileDescriptor.open(file, mode), role = role)
+        CoreMount(CoreMount.KIND_FIXED, vpath, fd = openOutput(file, mode), role = role)
+
+    /** 旧版提权进程留下的 shell 属主文件 App 写不了，目录归 App 能删，删了重建（迁移清理可能还没跑到） */
+    private fun openOutput(file: File, mode: Int): ParcelFileDescriptor = try {
+        ParcelFileDescriptor.open(file, mode)
+    } catch (e: FileNotFoundException) {
+        if (!file.exists() || !file.delete()) throw e
+        ParcelFileDescriptor.open(file, mode)
+    }
 
     private fun fileMount(vpath: String, file: File) = CoreMount(CoreMount.KIND_FILE, vpath, fd = openRead(file))
 
