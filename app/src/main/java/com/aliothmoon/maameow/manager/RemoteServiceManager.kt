@@ -179,7 +179,7 @@ object RemoteServiceManager {
                 clearCurrentBinderLocked()?.let { RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(it) }
                 boundBackend = null
                 if (wasConnected) {
-                    noteDeathLocked()
+                    noteDeathLocked(backend)
                     ServiceBootLogger.event("STATE_DIED")
                     _state.value = ServiceState.Died
                 } else {
@@ -263,8 +263,9 @@ object RemoteServiceManager {
             Timber.w("RemoteService binder died")
             clearCurrentBinderLocked()
             RootServiceBootstrapRegistry.closeHandshakeFdsForBinder(recipient.binder)
+            val diedBackend = boundBackend
             boundBackend = null
-            noteDeathLocked()
+            noteDeathLocked(diedBackend)
             ServiceBootLogger.event("STATE_DIED")
             _state.value = ServiceState.Died
         }
@@ -274,9 +275,9 @@ object RemoteServiceManager {
     private var quickDeaths = 0
     private var quickDeathBackend: RemoteBackend? = null
 
-    private fun noteDeathLocked() {
+    private fun noteDeathLocked(backend: RemoteBackend?) {
         quickDeaths = if (SystemClock.elapsedRealtime() - connectedAtMs < QUICK_DEATH_MS) quickDeaths + 1 else 0
-        quickDeathBackend = boundBackend
+        quickDeathBackend = backend
     }
 
     private fun clearCurrentBinderLocked(): IBinder? {
