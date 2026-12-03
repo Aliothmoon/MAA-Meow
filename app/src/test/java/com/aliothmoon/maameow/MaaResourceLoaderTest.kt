@@ -147,28 +147,6 @@ class MaaResourceLoaderTest {
     }
 
     @Test
-    fun load_purgesLegacyFilesOnce_beforeStartingWorker_andRetriesAfterFailure() = runBlocking {
-        withEnv { env ->
-            val service = env.currentService()
-            every { service.purgeLegacyElevatedFiles(any()) } throws IllegalStateException("binder died") andThen 2
-            assertTrue(env.loader.load("Official").isSuccess)
-            assertFalse(env.legacyPurgeMarker().isFile)
-
-            env.loader.invalidate()
-            assertTrue(env.loader.load("Official").isSuccess)
-            assertTrue(env.legacyPurgeMarker().isFile)
-            coVerifyOrder {
-                service.purgeLegacyElevatedFiles(env.rootDir.absolutePath)
-                env.coreWorker.ensureConnected()
-            }
-
-            env.loader.invalidate()
-            assertTrue(env.loader.load("Official").isSuccess)
-            verify(exactly = 2) { service.purgeLegacyElevatedFiles(any()) }
-        }
-    }
-
-    @Test
     fun load_keepsTransientCoreFailureRetryable() = runBlocking {
         withEnv { env ->
             env.coreConnectFails.set(true)
@@ -515,12 +493,6 @@ class MaaResourceLoaderTest {
         val currentService: () -> RemoteService,
     )
 
-    private fun Env.legacyPurgeMarker() = File(rootDir, "internal_maa/.legacy_elevated_purged_v1")
-
-    private fun Env.markLegacyPurged() {
-        legacyPurgeMarker().apply { parentFile!!.mkdirs() }.writeText("1")
-    }
-
     private suspend fun withEnv(
         appLanguage: AppSettingsManager.AppLanguage = AppSettingsManager.AppLanguage.ZH,
         gamePackages: Map<String, String> = emptyMap(),
@@ -625,7 +597,6 @@ class MaaResourceLoaderTest {
                 every { pid() } returns 1234
                 justRun { setup() }
                 justRun { setForceFullscreenOnVirtualDisplay(any()) }
-                every { purgeLegacyElevatedFiles(any()) } returns 0
             }
             var service = newService()
 

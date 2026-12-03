@@ -154,4 +154,7 @@ interface RemoteService {
     boolean ensureLatestFrame() = 82;
 
     ICoreHost getCoreHost() = 83;
+
+    // 升级迁移用的通用清理：只删落在本包名几个根目录下的路径，返回删掉的条目数
+    int runCleanup(in String[] paths) = 84;
 }

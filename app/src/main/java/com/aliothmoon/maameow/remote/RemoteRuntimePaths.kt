@@ -37,6 +37,13 @@ object RemoteRuntimePaths {
         return "/data/local/tmp/$dirName"
     }
 
+    /** main 时代 LOCAL_TMP 存储模式的旧根目录，只供升级迁移清理 */
+    val LEGACY_CORE_DATA_ROOT: String = if (BuildConfig.APPLICATION_ID == BASE_APPLICATION_ID) {
+        "/data/local/tmp/maameow"
+    } else {
+        "/data/local/tmp/maameow_" + BuildConfig.APPLICATION_ID.removePrefix("$BASE_APPLICATION_ID.").replace('.', '_')
+    }
+
     /** worker 的 UserDir 本地暂存（debug、cache），App 不可见 */
     val WORKER_USER_DIR: String = "$RUNTIME_DIR/userdir"
 

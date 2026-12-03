@@ -5,6 +5,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.data.migration.UpgradeMigrations
 import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
@@ -42,6 +43,7 @@ class UnifiedStateDispatcher(
     private val coreWorker: CoreWorkerManager,
     private val processExitJournal: ProcessExitJournal,
     private val crashRecovery: CrashRecoveryRecorder,
+    private val upgradeMigrations: UpgradeMigrations,
     private val hotUpdate: HotUpdateGate,
     private val telemetry: RunTelemetry,
 ) {
@@ -198,6 +200,7 @@ class UnifiedStateDispatcher(
                 srv.setup()
                 ServiceBootLogger.syncFromRemoteAsync(srv)
                 crashRecovery.onRemoteConnected(srv)
+                upgradeMigrations.onRemoteConnected(srv)
                 permissionManager.grantRequiredPermissions(srv)
                 val mode = appSettingsManager.runMode.value
                 srv.setVirtualDisplayMode(mode.displayMode)

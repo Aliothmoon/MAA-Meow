@@ -22,7 +22,7 @@ import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
 import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.data.resource.GameMetadataLoader
 import com.aliothmoon.maameow.data.resource.HotUpdateSync
-import com.aliothmoon.maameow.data.storage.LegacyStorageCleanup
+import com.aliothmoon.maameow.data.migration.UpgradeMigrations
 import com.aliothmoon.maameow.domain.service.GameMuteCoordinator
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
@@ -141,7 +141,7 @@ class MaaApplication : Application() {
         cleanCachedUpdateApks()
         get<ShizukuDownMonitor>().start(applicationScope)
         applicationScope.launch {
-            get<LegacyStorageCleanup>().cleanupExternalResourcesIfNeeded()
+            get<UpgradeMigrations>().runAppMigrations()
             get<ResourcePackRepacker>().deleteStaleStaging(pathConfig.overlayPackFile)
             // 关掉调试模式后不再抓 logcat，旧文件只能在这里收
             runCatching { LogcatRetention.prune(File(pathConfig.debugDir, "logcat")) }

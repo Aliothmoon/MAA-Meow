@@ -24,7 +24,7 @@ import com.aliothmoon.maameow.data.datasource.AppDownloader
 import com.aliothmoon.maameow.data.datasource.ResourceDownloader
 import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
-import com.aliothmoon.maameow.data.storage.LegacyStorageCleanup
+import com.aliothmoon.maameow.data.migration.UpgradeMigrations
 import com.aliothmoon.maameow.data.datasource.update.AndroidUnmeteredNetworkChecker
 import com.aliothmoon.maameow.data.datasource.update.MirrorChyanAppVersionChecker
 import com.aliothmoon.maameow.data.datasource.update.MirrorChyanResourceVersionChecker
@@ -311,7 +311,7 @@ val appModule = module {
     singleOf(::CoreMountPlanner)
     singleOf(::CoreWorkerManager)
     singleOf(::OutputMirror)
-    singleOf(::LegacyStorageCleanup)
+    singleOf(::UpgradeMigrations)
     singleOf(::ResourceDownloader)
     singleOf(::AppDownloader)
 

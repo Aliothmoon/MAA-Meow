@@ -146,6 +146,7 @@ class UnifiedStateDispatcherPreloadTest {
         },
         processExitJournal = mockk(relaxed = true),
         crashRecovery = mockk(relaxed = true),
+        upgradeMigrations = mockk(relaxed = true),
         hotUpdate = mockk(relaxed = true),
         telemetry = mockk(relaxed = true),
     )

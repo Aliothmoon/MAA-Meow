@@ -268,6 +268,22 @@ class RemoteServiceImpl : RemoteService.Stub() {
         return deleted
     }
 
+    override fun runCleanup(paths: Array<out String>?): Int {
+        // 加减迁移只改 App 侧列表，这里只守住根目录
+        val roots = listOf(RemoteRuntimePaths.LEGACY_CORE_DATA_ROOT, RemoteRuntimePaths.RUNTIME_DIR)
+        var deleted = 0
+        paths.orEmpty().forEach { path ->
+            val file = File(path)
+            val canonical = runCatching { file.canonicalPath }.getOrNull() ?: return@forEach
+            if (roots.none { canonical == it || canonical.startsWith("$it/") }) {
+                Ln.w("$TAG: runCleanup refused $path")
+                return@forEach
+            }
+            if (file.exists() && file.deleteRecursively()) deleted++
+        }
+        return deleted
+    }
+
     override fun readRuntimeLogTail(fileName: String?, maxBytes: Int): String {
         if (fileName.isNullOrBlank() || '/' in fileName || ".." in fileName) return ""
         val file = File(RemoteRuntimePaths.RUNTIME_DIR, fileName)
