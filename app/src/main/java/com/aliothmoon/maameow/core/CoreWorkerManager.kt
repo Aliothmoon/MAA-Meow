@@ -65,6 +65,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
 
     private val deliverLock = Any()
     private var lastSeq = 0L
+    private var exitedPid = 0
 
     override fun getOrNull(): MaaCoreService? = _service.value
 
@@ -84,10 +85,18 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             val h = bindHost(remote)
             stopping = false
             mountPlanner.clearTaskStage()
+            // pid 会复用，只认这次启动之后的退出记录
+            synchronized(deliverLock) { exitedPid = 0 }
             val pid = h.startWorker()
             check(pid > 0) { "start MaaCore worker failed" }
+            val core = WorkerCore(h.core(), pid)
+            // 退出记录可能先于这里到达，那时 _service 还是空的会被忽略
+            synchronized(deliverLock) {
+                check(exitedPid != pid) { "MaaCore worker $pid exited during start" }
+                _service.value = core
+            }
             Timber.i("MaaCore worker ready pid=%d", pid)
-            WorkerCore(h.core(), pid).also { _service.value = it }
+            core
         }
     }
 
@@ -163,44 +172,49 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private fun bindHost(remote: RemoteService): ICoreHost {
         val h = remote.coreHost
         if (host?.asBinder() === h.asBinder()) return h
-        host = h
+        // RemoteService 死了 worker 随 lifeline 退出，按服务断开处理，不算 worker 意外死亡
+        // 已经死了这里直接抛，不留下空转的补齐循环
+        remote.asBinder().linkToDeath({
+            if (host === h) {
+                host = null
+                _service.value = null
+            }
+        }, 0)
         synchronized(deliverLock) { lastSeq = h.lastEventSeq() }
         h.setEventCallback(events)
-        // RemoteService 死了 worker 随 lifeline 退出，按服务断开处理，不算 worker 意外死亡
-        runCatching {
-            remote.asBinder().linkToDeath({
-                if (host === h) {
-                    host = null
-                    _service.value = null
-                }
-            }, 0)
-        }
+        host = h
         scope.launch { catchUpLoop(h) }
         return h
     }
 
-    /** oneway 投递给冻结中的 App 可能失败，定期按 seq 补齐，免得一直停在 RUNNING */
+    /** oneway 投递给冻结中的 App 可能失败，定期按 seq 补齐，免得一直停在 RUNNING；没有任务时也补，worker 退出记录靠它 */
     private suspend fun catchUpLoop(h: ICoreHost) {
         while (host === h) {
             delay(CATCH_UP_INTERVAL_MS)
-            if (callback == null || _service.value == null) continue
             val remoteLast = runCatching { h.lastEventSeq() }.getOrNull() ?: continue
             if (remoteLast > synchronized(deliverLock) { lastSeq }) catchUp(h, Long.MAX_VALUE)
         }
     }
 
-    private fun catchUp(h: ICoreHost, before: Long) {
-        val since = synchronized(deliverLock) { lastSeq }
-        val missed = runCatching { h.eventsSince(since) }.getOrNull() ?: return
-        synchronized(deliverLock) {
-            missed.filter { it.seq < before }.forEach(::deliverLocked)
+    /** 按页补齐 seq < [before] 的事件；拉取失败返回 false，lastSeq 停在缺口前 */
+    private fun catchUp(h: ICoreHost, before: Long): Boolean {
+        while (true) {
+            val since = synchronized(deliverLock) { lastSeq }
+            if (since >= before - 1) return true
+            val page = runCatching { h.eventsSince(since) }.getOrNull() ?: return false
+            if (page.isEmpty()) return true
+            synchronized(deliverLock) {
+                page.filter { it.seq < before }.forEach(::deliverLocked)
+            }
+            if (page.last().seq >= before - 1) return true
         }
     }
 
     private val events = object : ICoreEventCallback.Stub() {
         override fun onEvent(event: CoreEvent) {
             val h = host
-            if (h != null && event.seq > synchronized(deliverLock) { lastSeq } + 1) catchUp(h, event.seq)
+            // 缺口补不上就先不送这条，等补齐循环按顺序一起取，免得把缺口永久跳过
+            if (h != null && event.seq > synchronized(deliverLock) { lastSeq } + 1 && !catchUp(h, event.seq)) return
             synchronized(deliverLock) { deliverLocked(event) }
         }
 
@@ -223,6 +237,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private fun onWorkerExited(json: String) {
         val info = runCatching { JSONObject(json) }.getOrNull() ?: return
         val pid = info.optInt("pid")
+        exitedPid = pid
         val current = _service.value
         if (current == null || current.pid != pid) return
         _service.value = null
