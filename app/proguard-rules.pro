@@ -7,7 +7,6 @@
 # JNI RegisterNatives & native callbacks
 -keep class com.aliothmoon.maameow.bridge.NativeBridgeLib {
     native <methods>;
-    private static int[] allocateShmFromClient(long, int);
     private static void onShmChanged(int, int);
     private static void onShmDetached(int);
 }
@@ -19,34 +18,12 @@
     private static boolean onStartApp(java.lang.String, int, boolean);
     private static void onWorkerExit(int, boolean, int, int);
 }
--keep class com.aliothmoon.maameow.bridge.BridgeClientLib {
-    native <methods>;
-}
 -keep class com.aliothmoon.maameow.vfs.NativeVfsLib {
     native <methods>;
 }
 -keep class com.aliothmoon.maameow.utils.log.NativeLogLib {
     native <methods>;
 }
-
-# libbridge_client FindClass + GetStaticMethodID
--keep class com.aliothmoon.maameow.core.BridgeClientDriver {
-    public static boolean startApp(java.lang.String, int, boolean);
-    public static boolean touchDown(int, int, int, int);
-    public static boolean touchMove(int, int, int, int);
-    public static boolean touchUp(int, int, int, int);
-    public static boolean keyDown(int, int);
-    public static boolean keyUp(int, int);
-    public static boolean ensureLatestFrame();
-}
-
-# JNA：方法名即 C 符号；嵌套 Callback 整包留
--keep class com.aliothmoon.maameow.maa.** { *; }
-# libjnidispatch 只 FindClass 顶层；ptr/internal/win32 交给 R8
--keep class com.sun.jna.* { *; }
--keepclassmembers class * extends com.sun.jna.Structure { <fields>; }
--keepclassmembers class * implements com.sun.jna.Callback { <methods>; }
--dontwarn java.awt.**
 
 # Shizuku / Root 按类名拉起
 -keep class com.aliothmoon.maameow.remote.RemoteServiceImpl { <init>(); }
@@ -65,14 +42,16 @@
 -keep class com.aliothmoon.maameow.RemoteService$Stub { *; }
 -keep class com.aliothmoon.maameow.MaaCoreService { *; }
 -keep class com.aliothmoon.maameow.MaaCoreService$Stub { *; }
--keep class com.aliothmoon.maameow.MaaCoreCallback { *; }
--keep class com.aliothmoon.maameow.MaaCoreCallback$Stub { *; }
+-keep class com.aliothmoon.maameow.ICoreHost { *; }
+-keep class com.aliothmoon.maameow.ICoreHost$Stub { *; }
+-keep class com.aliothmoon.maameow.ICoreEventCallback { *; }
+-keep class com.aliothmoon.maameow.ICoreEventCallback$Stub { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback$Stub { *; }
--keep class com.aliothmoon.maameow.IBridgeShmCallback { *; }
--keep class com.aliothmoon.maameow.IBridgeShmCallback$Stub { *; }
 -keep class com.aliothmoon.maameow.remote.PermissionGrantRequest { *; }
 -keep class com.aliothmoon.maameow.remote.PermissionStateInfo { *; }
+-keep class com.aliothmoon.maameow.remote.CoreEvent { *; }
+-keep class com.aliothmoon.maameow.remote.CoreMount { *; }
 
 -keepclasseswithmembernames class * {
     native <methods>;

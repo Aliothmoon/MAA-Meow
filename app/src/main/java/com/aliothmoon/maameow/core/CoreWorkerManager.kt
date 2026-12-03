@@ -4,7 +4,6 @@ import android.os.Binder
 import android.os.IBinder
 import com.aliothmoon.maameow.ICoreEventCallback
 import com.aliothmoon.maameow.ICoreHost
-import com.aliothmoon.maameow.MaaCoreCallback
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
@@ -35,6 +34,10 @@ import timber.log.Timber
  */
 class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
 
+    fun interface Callback {
+        fun onCallback(msg: Int, json: String)
+    }
+
     data class UnexpectedCoreDeath(val pid: Int, val diedAtMs: Long)
 
     private val mutex = Mutex()
@@ -53,15 +56,15 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
     private var stopping = false
 
     @Volatile
-    private var callback: MaaCoreCallback? = null
+    private var callback: Callback? = null
 
     private val deliverLock = Any()
     private var lastSeq = 0L
 
     fun getOrNull(): MaaCoreService? = _service.value
 
-    /** 当前实例的回调接收者；worker 的回调不随 CreateInstance 传，统一走事件流 */
-    fun setCallback(cb: MaaCoreCallback?) {
+    /** 当前实例的回调接收者；worker 的回调统一走 ICoreHost 事件流 */
+    fun setCallback(cb: Callback?) {
         callback = cb
     }
 

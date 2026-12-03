@@ -9,7 +9,6 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.service.notification.StatusBarNotification
 import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.domain.notification.LiveCategory
 import com.aliothmoon.maameow.domain.notification.LiveNotifyIds
 import com.aliothmoon.maameow.domain.notification.LiveSession
@@ -119,7 +118,6 @@ class TaskExecutionService : Service() {
     }
 
     private val compositionService: MaaCompositionService by inject()
-    private val coreProcessManager: MaaCoreProcessManager by inject()
     private val sessionLogger: MaaSessionLogger by inject()
     private val taskChainStatusTracker: TaskChainStatusTracker by inject()
     private val liveCoordinator: LiveSessionCoordinator by inject()
@@ -127,10 +125,8 @@ class TaskExecutionService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var progressJob: Job? = null
     private var renderJob: Job? = null
-    private var coreSyncJob: Job? = null
     private var boundToken: Long = 0L
     private var observeToken: Long = 0L
-    private var corePromotedToken: Long = 0L
     private var lastStartId: Int = 0
 
     /** startForeground 被系统拒绝后本实例已 stopSelf，排队中的 start 不再重试 */
@@ -162,7 +158,8 @@ class TaskExecutionService : Service() {
             handleTerminalState(boundToken, initial)
             return
         }
-        launchProgressAndCoreSync(boundToken, notification)
+        ensureObserveProgress()
+        ensureObserveRenderChanges()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -190,7 +187,8 @@ class TaskExecutionService : Service() {
         if (isTerminal(snapshot.state)) {
             handleTerminalState(boundToken, snapshot)
         } else {
-            launchProgressAndCoreSync(boundToken, notification)
+            ensureObserveProgress()
+            ensureObserveRenderChanges()
         }
         return START_NOT_STICKY
     }
@@ -198,7 +196,6 @@ class TaskExecutionService : Service() {
     override fun onDestroy() {
         // 先停 collector 再撤通知，免得撤完又发一条
         serviceActive = false
-        coreSyncJob = null
         progressJob = null
         renderJob = null
         serviceScope.cancel()
@@ -419,41 +416,6 @@ class TaskExecutionService : Service() {
         )
     }
 
-    /** 先让 :maacore 挂上前台，再启动进度观察，保证后续进度刷新严格晚于 core 提升 */
-    private fun launchProgressAndCoreSync(token: Long, notification: Notification) {
-        if (corePromotedToken == token) {
-            if (coreSyncJob?.isActive == true) return
-            ensureObserveProgress()
-            ensureObserveRenderChanges()
-            return
-        }
-        coreSyncJob?.cancel()
-        corePromotedToken = token
-        coreSyncJob = serviceScope.launch {
-            var enterDone = false
-            try {
-                withContext(Dispatchers.IO) {
-                    if (liveCoordinator.isCurrent(token) && !isTerminal(compositionService.state.value)) {
-                        coreProcessManager.enterForeground(LiveNotifyIds.PROGRESS, notification)
-                    }
-                }
-                enterDone = true
-            } finally {
-                if (!enterDone && liveCoordinator.isCurrent(token)) {
-                    clearProgressNotification()
-                }
-            }
-            if (!liveCoordinator.isCurrent(token)) return@launch
-            val snapshot = currentSnapshot()
-            if (isTerminal(snapshot.state)) {
-                handleTerminalState(token, snapshot)
-                return@launch
-            }
-            ensureObserveProgress()
-            ensureObserveRenderChanges()
-        }
-    }
-
     /** 样式或后端设置变化时重发当前进度，不等下一次任务事件 */
     private fun ensureObserveRenderChanges() {
         if (renderJob?.isActive == true) return
@@ -535,7 +497,6 @@ class TaskExecutionService : Service() {
     }
 
     private fun clearProgressNotification() {
-        coreProcessManager.exitForeground()
         stopForeground(STOP_FOREGROUND_REMOVE)
         cancelProgressNotificationSafely()
     }

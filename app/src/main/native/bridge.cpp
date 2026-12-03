@@ -77,12 +77,6 @@ static void nativePushCurrentShm(JNIEnv *env, jclass clazz) {
     PushCurrentShm();
 }
 
-static jboolean nativeEnsureClientAllocatedShm(JNIEnv *env, jclass clazz) {
-    (void) env;
-    (void) clazz;
-    return EnsureClientAllocatedShm() ? JNI_TRUE : JNI_FALSE;
-}
-
 static jboolean nativeEnsureLatestFrame(JNIEnv *env, jclass clazz) {
     (void) env;
     (void) clazz;
@@ -102,7 +96,6 @@ static JNINativeMethod gMethods[] = {
         {"describeReleaseStage",    "()Ljava/lang/String;",        reinterpret_cast<void *>(nativeDescribeReleaseStage)},
         {"clearRemotePinnedSlot",   "()V",                         reinterpret_cast<void *>(nativeClearRemotePinnedSlot)},
         {"pushCurrentShm",          "()V",                         reinterpret_cast<void *>(nativePushCurrentShm)},
-        {"ensureClientAllocatedShm","()Z",                         reinterpret_cast<void *>(nativeEnsureClientAllocatedShm)},
         {"ensureLatestFrame",       "()Z",                         reinterpret_cast<void *>(nativeEnsureLatestFrame)},
 };
 

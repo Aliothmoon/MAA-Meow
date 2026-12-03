@@ -3,7 +3,6 @@ package com.aliothmoon.maameow;
 import android.content.Intent;
 import android.os.ParcelFileDescriptor;
 import android.view.Surface;
-import com.aliothmoon.maameow.IBridgeShmCallback;
 import com.aliothmoon.maameow.ICoreHost;
 import com.aliothmoon.maameow.ITouchEventCallback;
 import com.aliothmoon.maameow.remote.PermissionGrantRequest;
@@ -134,17 +133,6 @@ interface RemoteService {
     int injectText(String text) = 67;
 
     boolean sendKey(int keyCode, int metaState) = 68;
-
-    // ---- :maacore 跨进程桥接（通道 1：只读 SHM + linkToDeath；通道 2：统一同步控制面）----
-    void attachBridgeSession(IBinder clientToken, IBridgeShmCallback shmCallback) = 69;
-
-    void detachBridgeSession(IBinder clientToken) = 70;
-
-    boolean dispatchTouch(int action, int x, int y, int contact, int displayId) = 71;
-
-    boolean dispatchKey(int action, int keyCode, int displayId) = 72;
-
-    boolean startGameOnDisplay(String packageName, int displayId, boolean forceStop) = 73;
 
     void setStaleFrameGuardActive(boolean active) = 74;
 

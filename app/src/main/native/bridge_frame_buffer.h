@@ -14,7 +14,6 @@ void InitFrameBuffers(int width, int height);
 void ReleaseFrameBuffers();
 void ClearRemotePinnedSlot();
 void PushCurrentShm();
-bool EnsureClientAllocatedShm();
 
 std::string DescribeFrameBufferRelease();
 void PublishArrivedFrame(int64_t frameId);

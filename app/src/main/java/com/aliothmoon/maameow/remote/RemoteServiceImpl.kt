@@ -9,7 +9,6 @@ import android.os.Process
 import android.view.Surface
 import androidx.core.graphics.scale
 import com.aliothmoon.maameow.BuildConfig
-import com.aliothmoon.maameow.IBridgeShmCallback
 import com.aliothmoon.maameow.ICoreHost
 import com.aliothmoon.maameow.ITouchEventCallback
 import com.aliothmoon.maameow.RemoteService
@@ -101,41 +100,17 @@ class RemoteServiceImpl : RemoteService.Stub() {
     private val setupLock = Any()
     private val staleGuardActive = AtomicBoolean(false)
 
-    // 当前附着的 :maacore 桥接会话（通道 1：只读 SHM 推送 + linkToDeath 清 pinned_slot）
-    private val bridgeLock = Any()
-    private var bridgeToken: IBinder? = null
-    private var bridgeDeathRecipient: IBinder.DeathRecipient? = null
-    private var bridgeShmCallback: IBridgeShmCallback? = null
-
+    // 帧共享内存建好或拆掉时转给 worker
     private val shmListener = object : NativeBridgeLib.ShmListener {
-        override fun allocateShmPair(pixelsBytes: Long, ctrlBytes: Int): IntArray? {
-            val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return null
-            val pair = runCatching { cb.allocateShmPair(pixelsBytes, ctrlBytes) }
-                .onFailure { Ln.w("$TAG: allocateShmPair via :maacore failed: ${it.message}") }
-                .getOrNull() ?: return null
-            if (pair.size != 2 || pair[0] == null || pair[1] == null) {
-                pair.forEach { pfd -> runCatching { pfd?.close() } }
-                return null
-            }
-            return intArrayOf(pair[0].detachFd(), pair[1].detachFd())
-        }
-
         override fun onShmChanged(
             pixelsFd: ParcelFileDescriptor,
             ctrlFd: ParcelFileDescriptor,
         ) {
             if (coreHostDelegate.isInitialized()) coreHost.attachShm(pixelsFd, ctrlFd)
-            val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return
-            runCatching {
-                cb.onShmAttached(pixelsFd, ctrlFd)
-            }.onFailure { Ln.w("$TAG: push onShmAttached failed: ${it.message}") }
         }
 
         override fun onShmDetached(epoch: Int) {
             if (coreHostDelegate.isInitialized()) coreHost.detachShm(epoch)
-            val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return
-            runCatching { cb.onShmDetached(epoch) }
-                .onFailure { Ln.w("$TAG: push onShmDetached failed: ${it.message}") }
         }
     }
 
@@ -166,7 +141,6 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun destroy() {
         ProcessExit.exit("destroy requested") {
             NativeBridgeLib.setShmListener(null)
-            clearBridgeSession(null)
             InputControlUtils.setTouchCallback(null)
             GameFpsMonitor.stop()
             staleGuardActive.set(false)
@@ -233,89 +207,8 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun test(map: MutableMap<String, String>) {
     }
 
-    // ---- :maacore 跨进程桥接（3 槽只读 SHM + linkToDeath + 统一控制分发）----
-
-    override fun attachBridgeSession(clientToken: IBinder?, shmCallback: IBridgeShmCallback?) {
-        if (clientToken == null || shmCallback == null) return
-        val death = IBinder.DeathRecipient {
-            Ln.w("$TAG: :maacore client died, clearing pinned SHM slot and stale guard")
-            clearBridgeSession(clientToken)
-        }
-        val linked = synchronized(bridgeLock) {
-            unlinkCurrentBridgeLocked()
-            val ok = runCatching {
-                clientToken.linkToDeath(death, 0)
-                true
-            }.onFailure {
-                Ln.w("$TAG: bridge client linkToDeath failed: ${it.message}")
-            }.getOrDefault(false)
-            if (ok) {
-                bridgeToken = clientToken
-                bridgeDeathRecipient = death
-                bridgeShmCallback = shmCallback
-            }
-            ok
-        }
-        if (!linked) {
-            if (NativeBridgeLib.LOADED) {
-                NativeBridgeLib.clearRemotePinnedSlot()
-            }
-            if (staleGuardActive.getAndSet(false)) {
-                StaleFrameGuard.stop()
-            }
-            return
-        }
-        // 虚拟屏先于 :maacore 启动时，优先升级为客户端分配；已升级则经同一 onShmChanged 通道重推
-        if (NativeBridgeLib.LOADED && !NativeBridgeLib.ensureClientAllocatedShm()) {
-            NativeBridgeLib.pushCurrentShm()
-        }
-    }
-
-    override fun detachBridgeSession(clientToken: IBinder?) {
-        clearBridgeSession(clientToken)
-    }
-
-    private fun clearBridgeSession(expectedToken: IBinder?) {
-        synchronized(bridgeLock) {
-            if (expectedToken != null && bridgeToken !== expectedToken) return
-            unlinkCurrentBridgeLocked()
-        }
-        if (NativeBridgeLib.LOADED) {
-            NativeBridgeLib.clearRemotePinnedSlot()
-        }
-        if (staleGuardActive.getAndSet(false)) {
-            StaleFrameGuard.stop()
-        }
-    }
-
-    private fun unlinkCurrentBridgeLocked() {
-        val tok = bridgeToken
-        val dr = bridgeDeathRecipient
-        if (tok != null && dr != null) {
-            runCatching { tok.unlinkToDeath(dr, 0) }
-        }
-        bridgeToken = null
-        bridgeDeathRecipient = null
-        bridgeShmCallback = null
-    }
-
-    override fun dispatchTouch(action: Int, x: Int, y: Int, contact: Int, displayId: Int): Boolean =
-        when (action) {
-            MotionEvent.ACTION_DOWN -> InputControlUtils.down(x, y, contact, displayId)
-            MotionEvent.ACTION_MOVE -> InputControlUtils.move(x, y, contact, displayId)
-            MotionEvent.ACTION_UP -> InputControlUtils.up(x, y, contact, displayId)
-            else -> false
-        }
-
-    override fun dispatchKey(action: Int, keyCode: Int, displayId: Int): Boolean =
-        when (action) {
-            KeyEvent.ACTION_DOWN -> InputControlUtils.keyDown(keyCode, displayId)
-            KeyEvent.ACTION_UP -> InputControlUtils.keyUp(keyCode, displayId)
-            else -> false
-        }
-
     // MaaCore 拉起与 launchGame 共用：虚拟屏上校验没漂走、排除出最近任务，并等到首帧再返回
-    override fun startGameOnDisplay(packageName: String?, displayId: Int, forceStop: Boolean): Boolean {
+    private fun startGameOnDisplay(packageName: String?, displayId: Int, forceStop: Boolean): Boolean {
         if (packageName.isNullOrBlank()) return false
         if (displayId == PrimaryDisplayManager.DISPLAY_ID) {
             return ActivityUtils.startApp(packageName, displayId, forceStop)

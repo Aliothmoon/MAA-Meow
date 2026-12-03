@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.RemoteException
 import com.alibaba.fastjson2.JSON
-import com.aliothmoon.maameow.MaaCoreCallback
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.RemoteService
@@ -391,11 +390,7 @@ class MaaCompositionService(
         callbackDispatcher.onEvent(msg, json)
     }
 
-    val callback: MaaCoreCallback by lazy {
-        object : MaaCoreCallback.Stub() {
-            override fun onCallback(msg: Int, json: String?) = handleCallback(msg, json)
-        }
-    }
+    val callback = CoreWorkerManager.Callback { msg, json -> handleCallback(msg, json) }
 
     private fun onAsyncConnectCallback(msg: Int, json: String?): Boolean {
         if (msg != AsstMsg.AsyncCallInfo.value) return false
@@ -587,7 +582,7 @@ class MaaCompositionService(
     private suspend fun ensureMaaInstance(maa: MaaCoreService): StartResult? {
         if (maa.hasInstance()) return null
         coreWorker.setCallback(callback)
-        if (!maa.CreateInstance(callback)) {
+        if (!maa.CreateInstance()) {
             return failStart(
                 context.getString(R.string.runlog_create_instance_failed), "CREATE_INSTANCE_ERROR",
                 StartResult.InitializationError(StartResult.InitializationError.InitPhase.CREATE_INSTANCE)

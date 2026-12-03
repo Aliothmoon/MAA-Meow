@@ -1,8 +1,5 @@
 package com.aliothmoon.maameow.remote.worker
 
-import android.app.Notification
-import android.os.IBinder
-import com.aliothmoon.maameow.MaaCoreCallback
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.bridge.WorkerHostLib
 import com.aliothmoon.maameow.remote.CoreMount
@@ -33,17 +30,6 @@ internal class WorkerCoreService(private val host: CoreHostImpl) : MaaCoreServic
         return if (r.isOk) r.payload.i32() else 0
     }
 
-    override fun destroy() = host.stopWorker()
-
-    override fun initCoreEnv(
-        overlayPackPath: String?,
-        userDir: String?,
-        mainProcessToken: IBinder?,
-        remoteServiceBinder: IBinder?,
-    ): Boolean = false
-
-    override fun rebindRemoteService(remoteServiceBinder: IBinder?) = Unit
-
     override fun pid(): Int = host.workerPid()
 
     override fun SetUserDir(path: String?): Boolean =
@@ -68,7 +54,7 @@ internal class WorkerCoreService(private val host: CoreHostImpl) : MaaCoreServic
     override fun LoadResource(path: String?): Boolean =
         callBool(CoreWire.LOAD_RESOURCE, CoreWire.Writer().str(path.orEmpty()))
 
-    override fun CreateInstance(callback: MaaCoreCallback?): Boolean = callBool(CoreWire.CREATE_INSTANCE)
+    override fun CreateInstance(): Boolean = callBool(CoreWire.CREATE_INSTANCE)
 
     override fun DestroyInstance() {
         host.setStaleGuard(false)
@@ -135,10 +121,6 @@ internal class WorkerCoreService(private val host: CoreHostImpl) : MaaCoreServic
 
     override fun setLogTzOffsetSeconds(offsetSec: Int) =
         WorkerHostLib.post(CoreWire.SET_LOG_TZ_OFFSET, CoreWire.Writer().i32(offsetSec).bytes())
-
-    override fun enterForeground(notificationId: Int, notification: Notification?): Boolean = false
-
-    override fun exitForeground() = Unit
 
     private companion object {
         const val TAG = "WorkerCoreService"

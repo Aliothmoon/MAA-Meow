@@ -16,7 +16,7 @@ endif ()
 
 find_package(bytehook REQUIRED CONFIG)
 
-# ── pak 读取：静态库，分别链进 libmaapak / libmaavfs / libmaaworker ──
+# ── pak 读取：静态库，分别链进 libmaapak / libmaaworker ──
 add_library(pak_core STATIC
         pak/pack_format.h
         pak/pack_reader.h
@@ -30,20 +30,6 @@ target_link_libraries(pak_core PUBLIC z log)
 add_library(maapak SHARED pak/pak_jni.cpp)
 target_compile_options(maapak PRIVATE -O2)
 target_link_libraries(maapak pak_core log)
-
-# ── libmaavfs.so：:maacore 的 Overlay VFS（T8 随 :maacore 删除）──
-add_library(maavfs SHARED
-        vfs/vfs_mount.h
-        vfs/vfs_mount.cpp
-        vfs/vfs_hooks.h
-        vfs/vfs_hooks.cpp
-        vfs/vfs_jni.cpp)
-target_compile_options(maavfs PRIVATE -O2)
-target_link_libraries(maavfs
-        pak_core
-        bytehook::bytehook
-        android
-        log)
 
 # ── libmaacore_worker.so：worker 可执行文件，薄 main，纯 C 不依赖 libc++_shared ──
 add_executable(maacore_worker worker/main.c)
@@ -122,18 +108,6 @@ option(ENABLE_FRAME_TIMING "Enable per-frame timing logs" OFF)
 if (ENABLE_FRAME_TIMING)
     target_compile_definitions(bridge PRIVATE ENABLE_FRAME_TIMING)
 endif ()
-
-# ── libbridge_client.so：:maacore 进程侧（3 槽零拷贝读端 + Binder 统一控制 upcall）──
-add_library(bridge_client SHARED
-        bridge.h
-        bridge_internal.h
-        bridge_shm.h
-        bridge_input.h
-        bridge_input.cpp
-        bridge_client.cpp
-        misc.cpp)
-target_compile_options(bridge_client PRIVATE -O2)
-target_link_libraries(bridge_client log android)
 
 # ── liblauncher.so：提权进程守护与崩溃恢复拉起器 ──
 add_executable(launcher launcher.c)

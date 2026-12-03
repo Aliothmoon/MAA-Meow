@@ -28,7 +28,6 @@ struct ShmSession {
     int height = 0;
     int stride = 0;
     size_t slot_size = 0;
-    bool client_allocated = false;
     bridge_shm::ShmMappedBuffers mem{};
 };
 
@@ -44,10 +43,9 @@ std::atomic<int> g_local_reader_counts[bridge_shm::kSlotCount] = {0, 0, 0};
 std::atomic<int> g_release_slot{-1};
 std::atomic<int64_t> g_last_frame_count{0};
 
-// JNI 通知句柄（用于 SHM 建好/销毁时主动推送给 RemoteServiceImpl -> :maacore）
+// JNI 通知句柄（SHM 建好/销毁时推给 RemoteServiceImpl，再经 ctrl 交给 worker）
 JavaVM *g_jvm = nullptr;
 jclass g_bridge_cls = nullptr;
-jmethodID g_alloc_shm_client = nullptr;
 jmethodID g_on_shm_changed = nullptr;
 jmethodID g_on_shm_detached = nullptr;
 
@@ -59,53 +57,6 @@ uint64_t GetSessionNonce() {
     }();
     return nonce;
 }
-
-bool TryAllocateShmViaClient(size_t pixels_bytes, size_t ctrl_bytes, int *out_px_fd, int *out_ct_fd) {
-    if (!g_jvm || !g_bridge_cls || !g_alloc_shm_client) return false;
-    ScopedJniEnv jni(g_jvm);
-    if (!jni.env) return false;
-    bool ok = false;
-    auto arr = static_cast<jintArray>(jni.env->CallStaticObjectMethod(
-            g_bridge_cls, g_alloc_shm_client,
-            static_cast<jlong>(pixels_bytes), static_cast<jint>(ctrl_bytes)));
-    if (!CheckJNIException(jni.env, "NativeBridgeLib.allocateShmFromClient") && arr) {
-        if (jni.env->GetArrayLength(arr) == 2) {
-            jint vals[2] = {-1, -1};
-            jni.env->GetIntArrayRegion(arr, 0, 2, vals);
-            if (vals[0] >= 0 && vals[1] >= 0) {
-                *out_px_fd = vals[0];
-                *out_ct_fd = vals[1];
-                ok = true;
-            } else {
-                if (vals[0] >= 0) close(vals[0]);
-                if (vals[1] >= 0) close(vals[1]);
-            }
-        }
-        jni.env->DeleteLocalRef(arr);
-    }
-    return ok;
-}
-
-class ScopedAppTmpfsFsCreate {
-public:
-    ScopedAppTmpfsFsCreate() {
-        fd_ = open("/proc/thread-self/attr/fscreate", O_WRONLY | O_CLOEXEC);
-        if (fd_ >= 0) {
-            constexpr char kCtx[] = "u:object_r:appdomain_tmpfs:s0";
-            ssize_t n = write(fd_, kCtx, sizeof(kCtx));
-            (void) n;
-        }
-    }
-    ~ScopedAppTmpfsFsCreate() {
-        if (fd_ >= 0) {
-            ssize_t n = write(fd_, nullptr, 0);
-            (void) n;
-            close(fd_);
-        }
-    }
-private:
-    int fd_ = -1;
-};
 
 void ProcessFrameDataV2(
         const uint8_t *__restrict src,
@@ -271,11 +222,9 @@ jobject BuildArgb8888BitmapFromBgr(JNIEnv *env, const uint8_t *bgr, int width, i
 void InitShmNotifier(JavaVM *vm, JNIEnv *env, jclass nativeBridgeClass) {
     g_jvm = vm;
     g_bridge_cls = static_cast<jclass>(env->NewGlobalRef(nativeBridgeClass));
-    g_alloc_shm_client = env->GetStaticMethodID(nativeBridgeClass, "allocateShmFromClient", "(JI)[I");
     g_on_shm_changed = env->GetStaticMethodID(nativeBridgeClass, "onShmChanged", "(II)V");
     g_on_shm_detached = env->GetStaticMethodID(nativeBridgeClass, "onShmDetached", "(I)V");
     if (CheckJNIException(env, "InitShmNotifier")) {
-        g_alloc_shm_client = nullptr;
         g_on_shm_changed = nullptr;
         g_on_shm_detached = nullptr;
     }
@@ -283,7 +232,6 @@ void InitShmNotifier(JavaVM *vm, JNIEnv *env, jclass nativeBridgeClass) {
 
 void ReleaseShmNotifier(JNIEnv *env) {
     std::lock_guard lifecycle_lock(g_lifecycle_mutex);
-    g_alloc_shm_client = nullptr;
     g_on_shm_changed = nullptr;
     g_on_shm_detached = nullptr;
     if (g_bridge_cls && env) {
@@ -386,23 +334,17 @@ void InitFrameBuffers(int width, int height) {
     std::lock_guard lifecycle_lock(g_lifecycle_mutex);
     ReleaseFrameBuffersLifecycleLocked();
 
-    int pixelsFd = -1;
-    int ctrlFd = -1;
-    const bool clientAllocated = TryAllocateShmViaClient(
-            pixelsTotal, bridge_shm::kCtrlPageSize, &pixelsFd, &ctrlFd);
-    if (!clientAllocated) {
-        ScopedAppTmpfsFsCreate fscreate_guard;
-        pixelsFd = ASharedMemory_create("maameow_fb_px", pixelsTotal);
-        if (pixelsFd < 0) {
-            LOGE("InitFrameBuffers: ASharedMemory_create(pixels, %zu) failed errno=%d", pixelsTotal, errno);
-            return;
-        }
-        ctrlFd = ASharedMemory_create("maameow_fb_ctrl", bridge_shm::kCtrlPageSize);
-        if (ctrlFd < 0) {
-            LOGE("InitFrameBuffers: ASharedMemory_create(ctrl) failed errno=%d", errno);
-            close(pixelsFd);
-            return;
-        }
+    // worker 与本进程同为 shell 域，本地分配即可映射
+    const int pixelsFd = ASharedMemory_create("maameow_fb_px", pixelsTotal);
+    if (pixelsFd < 0) {
+        LOGE("InitFrameBuffers: ASharedMemory_create(pixels, %zu) failed errno=%d", pixelsTotal, errno);
+        return;
+    }
+    const int ctrlFd = ASharedMemory_create("maameow_fb_ctrl", bridge_shm::kCtrlPageSize);
+    if (ctrlFd < 0) {
+        LOGE("InitFrameBuffers: ASharedMemory_create(ctrl) failed errno=%d", errno);
+        close(pixelsFd);
+        return;
     }
 
     bridge_shm::ShmMappedBuffers mapped{};
@@ -435,8 +377,7 @@ void InitFrameBuffers(int width, int height) {
         g_shm.height = height;
         g_shm.stride = static_cast<int>(stride);
         g_shm.slot_size = slotSize;
-        g_shm.client_allocated = clientAllocated;
-        g_shm.mem = mapped;
+            g_shm.mem = mapped;
         {
             std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
             g_active_ctrl.store(ctrl, std::memory_order_release);
@@ -458,118 +399,6 @@ void InitFrameBuffers(int width, int height) {
     }
     if (notifyPixelsFd >= 0) close(notifyPixelsFd);
     if (notifyCtrlFd >= 0) close(notifyCtrlFd);
-}
-
-bool EnsureClientAllocatedShm() {
-    std::lock_guard lifecycle_lock(g_lifecycle_mutex);
-    int width = 0;
-    int height = 0;
-    int stride = 0;
-    size_t slotSize = 0;
-    size_t pixelsTotal = 0;
-    {
-        std::lock_guard lock(g_write_mutex);
-        if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
-            !g_shm.mem.ctrl || g_shm.client_allocated) {
-            return false;
-        }
-        width = g_shm.width;
-        height = g_shm.height;
-        stride = g_shm.stride;
-        slotSize = g_shm.slot_size;
-        pixelsTotal = g_shm.mem.pixels_total_size;
-    }
-
-    int pixelsFd = -1;
-    int ctrlFd = -1;
-    if (!TryAllocateShmViaClient(pixelsTotal, bridge_shm::kCtrlPageSize, &pixelsFd, &ctrlFd)) {
-        return false;
-    }
-
-    bridge_shm::ShmMappedBuffers nextMem{};
-    if (!bridge_shm::MapShmPair(pixelsFd, pixelsTotal, true, ctrlFd, &nextMem)) {
-        LOGE("EnsureClientAllocatedShm: MapShmPair failed errno=%d", errno);
-        return false;
-    }
-
-    const int epoch = g_epoch_counter.fetch_add(1, std::memory_order_acq_rel) + 1;
-    auto *newCtrl = nextMem.ctrl;
-    bridge_shm::InitCtrlHeader(
-            newCtrl,
-            static_cast<uint32_t>(epoch),
-            static_cast<uint32_t>(width),
-            static_cast<uint32_t>(height),
-            static_cast<uint32_t>(stride),
-            static_cast<uint32_t>(slotSize),
-            GetSessionNonce());
-
-    int detachedEpoch = -1;
-    int notifyPixelsFd = -1;
-    int notifyCtrlFd = -1;
-    {
-        std::lock_guard lock(g_write_mutex);
-        if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
-            !g_shm.mem.ctrl || g_shm.client_allocated ||
-            g_shm.mem.pixels_total_size != pixelsTotal) {
-            nextMem.UnmapAndClose();
-            return false;
-        }
-
-        // 迁移已落盘的最新一帧到新共享内存槽 0，避免切换后丢首帧
-        const int32_t oldSlot = g_shm.mem.ctrl->latest_slot.load(std::memory_order_acquire);
-        const int64_t oldPublished = g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire);
-        const int64_t oldSlotFrame = (oldSlot >= 0 && oldSlot < bridge_shm::kSlotCount)
-                                     ? g_shm.mem.ctrl->slot_frame[oldSlot].load(std::memory_order_acquire)
-                                     : 0;
-        if (oldSlotFrame != 0 && g_shm.mem.pixels_base) {
-            std::memcpy(nextMem.pixels_base,
-                        g_shm.mem.pixels_base + static_cast<size_t>(oldSlot) * slotSize,
-                        slotSize);
-            // 黑帧沿用 kBlankFrameCount，BlankFrame 的去重判断才不失效
-            newCtrl->slot_frame[0].store(oldSlotFrame, std::memory_order_relaxed);
-            newCtrl->latest_slot.store(0, std::memory_order_relaxed);
-            newCtrl->published_frame.store(oldPublished, std::memory_order_relaxed);
-        }
-        newCtrl->active.store(1, std::memory_order_release);
-
-        detachedEpoch = g_shm.epoch;
-        g_shm.mem.ctrl->active.store(0, std::memory_order_release);
-        for (int i = 0; i < bridge_shm::kSlotCount; ++i) {
-            g_release_slot.store(i, std::memory_order_release);
-            while (g_local_reader_counts[i].load(std::memory_order_acquire) > 0) {
-                std::this_thread::yield();
-            }
-        }
-        {
-            std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
-            const int64_t latestCount = g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire);
-            newCtrl->frame_count.store(latestCount, std::memory_order_release);
-            g_active_ctrl.store(newCtrl, std::memory_order_release);
-        }
-        g_release_slot.store(-1, std::memory_order_release);
-        DestroyShmResourcesLocked();
-
-        g_shm.epoch = epoch;
-        g_shm.width = width;
-        g_shm.height = height;
-        g_shm.stride = stride;
-        g_shm.slot_size = slotSize;
-        g_shm.client_allocated = true;
-        g_shm.mem = nextMem;
-        g_frame_buffers_initialized.store(true, std::memory_order_release);
-
-        notifyPixelsFd = fcntl(nextMem.pixels_fd, F_DUPFD_CLOEXEC, 0);
-        notifyCtrlFd = fcntl(nextMem.ctrl_fd, F_DUPFD_CLOEXEC, 0);
-    }
-
-    LOGI("EnsureClientAllocatedShm: upgraded fallback SHM oldEpoch=%d -> newEpoch=%d (%dx%d)",
-         detachedEpoch, epoch, width, height);
-    if (notifyPixelsFd >= 0 && notifyCtrlFd >= 0) {
-        NotifyShmChanged(notifyPixelsFd, notifyCtrlFd);
-    }
-    if (notifyPixelsFd >= 0) close(notifyPixelsFd);
-    if (notifyCtrlFd >= 0) close(notifyCtrlFd);
-    return true;
 }
 
 void ReleaseFrameBuffers() {
