@@ -94,7 +94,7 @@ object LogExportCollector {
         return priority to older
     }
 
-    private val OLDER_NUMBERED_REGEX = Regex("""^error_logs/error\.[1-9][0-9]*\.log$""")
+    private val OLDER_NUMBERED_REGEX = Regex("""^${LogCatalog.APP_ERROR_DIR}/error\.[1-9][0-9]*\.log$""")
     private val LEGACY_LOGCAT_REGEX = Regex("""^logcat/.+/logcat_.*\.log$""")
 
     private fun isUnderRollingDir(path: String): Boolean {

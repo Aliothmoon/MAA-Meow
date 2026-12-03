@@ -179,7 +179,7 @@ class UnifiedStateDispatcher(
     }
 
     /**
-     * 后台预加载：先在锁外等热更落盘（落盘与加载共用 startMutex），免得刚装完又因热更重启 :maacore
+     * 后台预加载：先在锁外等热更落盘（落盘与加载共用 startMutex），免得刚装完又因热更重启 worker
      * 客户端只取一次快照，等热更与加载用同一档
      */
     private suspend fun loadWhenIdle(block: suspend (clientType: String) -> Unit) {

@@ -22,7 +22,7 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
         private val HEADER_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss (Z)")
         private val FILE_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
-        /** App 与 :maacore 共享的纯文件崩溃写盘逻辑（不依赖 Timber） */
+        /** 纯文件崩溃写盘逻辑（不依赖 Timber） */
         fun writeCrashReport(
             crashDir: File,
             filePrefix: String,

@@ -101,7 +101,7 @@ class HotUpdateSync(
                     committed = changed.map { (path, r) -> api.commit(path, r) }.all { it }
                     // 写失败也可能已改了一部分，照样让读的一方重载
                     _revision.update { it + 1 }
-                    // gui/ 只给界面用，不该让 :maacore 重启
+                    // gui/ 只给界面用，不该让 worker 重启
                     if (changed.any { (path, _) -> path.startsWith(CORE_PREFIX) }) {
                         _coreRevision.update { it + 1 }
                     }

@@ -362,7 +362,7 @@ class HomeViewModel(
                     viewModelScope.launch(Dispatchers.IO) {
                         resourceLoader.ensureLoaded()
                     }
-                    Timber.i("onOpenRemoteService: Reloading :maacore resources")
+                    Timber.i("onOpenRemoteService: Reloading MaaCore resources")
                 } else {
                     RemoteServiceManager.bind(force = true)
                     Timber.i("onOpenRemoteService: Service binding started")

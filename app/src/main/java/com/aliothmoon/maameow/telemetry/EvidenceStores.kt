@@ -4,7 +4,7 @@ import com.aliothmoon.maameow.utils.log.LogCatalog
 import java.io.File
 import java.io.RandomAccessFile
 
-/** App 与 :maacore 同 UID 共享 debug/，直接本地读取证据文件 */
+/** 证据文件都在外置 Maa/ 下（worker 输出经镜像落到这里），直接本地读取 */
 internal class LocalEvidenceStore(
     private val debugDir: File,
 ) : EvidenceStore {

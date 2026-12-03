@@ -1081,7 +1081,7 @@ class MaaCompositionService(
                         ?: return@useRemoteService failStart(
                             context.getString(R.string.runlog_resource_load_failed),
                             "CORE_NOT_LOADED",
-                            StartResult.ResourceError(IllegalStateException(":maacore exited after resource load")),
+                            StartResult.ResourceError(IllegalStateException("MaaCore worker exited after resource load")),
                         )
                     ensureMaaInstance(maa)?.let { return@useRemoteService it }
 
@@ -1241,7 +1241,7 @@ class MaaCompositionService(
     }
 
     private fun stopRemoteMonitors() {
-        // 残影守卫由 :maacore 开关，特权侧在它死亡时兜底关闭
+        // 残影守卫由 worker 开关，特权侧在它退出时兜底关闭
         setUserActivityKeepAlive(false)
     }
 

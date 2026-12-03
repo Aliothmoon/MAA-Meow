@@ -7,7 +7,7 @@ import kotlin.time.Duration.Companion.seconds
 /** maa.plus 热更读侧；落盘走 [CoreFilesGate] 同一把锁，[awaitFresh] 只能在锁外调 */
 interface HotUpdateGate {
 
-    /** 只随 :maacore 会加载的 resource/ 提交递增，gui/ 等界面数据不计 */
+    /** 只随 worker 会加载的 resource/ 提交递增，gui/ 等界面数据不计 */
     val coreRevision: StateFlow<Int>
 
     /** 超时不取消请求，先用磁盘上的 */

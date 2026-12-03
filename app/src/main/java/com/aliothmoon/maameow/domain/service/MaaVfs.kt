@@ -1,5 +1,7 @@
 package com.aliothmoon.maameow.domain.service
 
+import com.aliothmoon.maameow.utils.log.LogCatalog
+
 /**
  * `/maa_vfs` 虚拟路径规范单一真源
  */
@@ -20,10 +22,10 @@ object MaaVfsPaths {
     const val HOT_UPDATE_ROOT = "$ROOT/hot_update"
     const val OVERRIDES_ROOT = "$ROOT/overrides"
     const val USER_DIR = "$ROOT/userdir"
-    const val ASST_LOG = "$USER_DIR/debug/asst.log"
-    const val ASST_BAK_LOG = "$USER_DIR/debug/asst.bak.log"
-    const val ASST_CTL = "$USER_DIR/debug/asst.ctl"
-    const val CRASH_LOG = "$USER_DIR/crash.log"
+    const val ASST_LOG = "$USER_DIR/${LogCatalog.LOCAL_ASST_LOG}"
+    const val ASST_BAK_LOG = "$USER_DIR/${LogCatalog.LOCAL_ASST_BAK_LOG}"
+    const val ASST_CTL = "$USER_DIR/debug/${LogCatalog.ASST_CTL}"
+    const val CRASH_LOG = "$USER_DIR/${LogCatalog.CRASH_LOG}"
 
     fun hotUpdateGlobalRoot(clientType: String): String =
         "$HOT_UPDATE_ROOT/resource/global/$clientType"
