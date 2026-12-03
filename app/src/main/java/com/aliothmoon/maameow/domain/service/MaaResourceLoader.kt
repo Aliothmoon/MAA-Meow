@@ -19,7 +19,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
@@ -175,14 +174,14 @@ class MaaResourceLoader(
      * worker 的 asst.log、crash.log 经 LOCAL userdir 落本地，由 App 拉取
      */
     private fun mountOrLocalOutputs(maa: MaaCoreService, mounts: List<CoreMount>): Boolean {
-        coreSession.localOutputs = false
+        // 挂完再切模式：中途翻成 false 会让槽位镜像拿旧槽覆盖外置 asst.log
         return try {
-            maa.mountLayers(emptyArray(), mounts.toTypedArray())
+            maa.mountLayers(emptyArray(), mounts.toTypedArray()).also { coreSession.localOutputs = false }
         } catch (e: DeadObjectException) {
             if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
             Timber.w(e, "output fds rejected, worker writes outputs locally")
-            coreSession.localOutputs = true
             maa.mountLayers(emptyArray(), mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
+                .also { coreSession.localOutputs = true }
         }
     }
 
@@ -258,6 +257,8 @@ class MaaResourceLoader(
         } catch (e: TimeoutCancellationException) {
             failLoad(e, inCoreLoad, "Resource loading timeout")
         } catch (e: CancellationException) {
+            // 调用方被取消（如 viewModelScope），不能把 Loading 留给后来的等待者
+            if (_state.value is State.Loading || _state.value is State.Reloading) _state.value = State.NotLoaded
             throw e
         } catch (e: Exception) {
             failLoad(e, inCoreLoad, "Resource loading exception")
@@ -316,14 +317,12 @@ class MaaResourceLoader(
             }
 
             is State.Loading, is State.Reloading -> {
-                val terminal = _state.first { it is State.Ready || it is State.Failed }
-                if (terminal is State.Ready && loadedSignature == currentSignature(clientType)) {
-                    Result.success(Unit)
-                } else if (terminal is State.Ready) {
-                    load(clientType)
-                } else {
-                    val failed = terminal as State.Failed
-                    Result.failure(failed.cause ?: Exception(failed.message))
+                // 等进行中的那次释放锁再看结果：StateFlow 会合并掉失败后紧跟的 reset，first {} 可能永远等不到终态
+                loadMutex.withLock { }
+                when (val after = _state.value) {
+                    is State.Ready -> ensureLoaded(clientType)
+                    is State.Failed -> Result.failure(after.cause ?: Exception(after.message))
+                    else -> load(clientType)
                 }
             }
 

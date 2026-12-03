@@ -26,8 +26,14 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -493,6 +499,24 @@ class MaaResourceLoaderTest {
             coVerify(exactly = 1) { env.coreSession.restartProcess() }
             verify(exactly = 1) { firstCore.mountLayers(any(), any()) }
             verify(exactly = 1) { brokenCore.mountLayers(any(), any()) }
+        }
+    }
+
+    @Test
+    fun ensureLoaded_doesNotWaitForever_afterLoadCallerWasCancelled() = runBlocking {
+        withEnv { env ->
+            val gate = CompletableDeferred<Unit>()
+            coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any()) } coAnswers {
+                gate.await()
+                secondArg<suspend (RemoteService) -> Result<Unit>>().invoke(env.currentService())
+            }
+            val caller = launch(Dispatchers.Default) { env.loader.load("Official") }
+            withTimeout(2_000) { env.loader.state.first { it is MaaResourceLoader.State.Loading } }
+            caller.cancelAndJoin()
+
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.NotLoaded)
+            gate.complete(Unit)
+            assertTrue(withTimeout(2_000) { env.loader.ensureLoaded("Official") }.isSuccess)
         }
     }
 
