@@ -52,7 +52,7 @@ internal class IncidentReporter(
     private var sessionLog: EvidenceFile? = null
 
     @Volatile
-    private var remoteLog: EvidenceFile? = null
+    private var processLogs: List<EvidenceFile>? = null
 
     /** 这一轮里已经配过截图的失败；同一个失败反复出现时画面几乎一样，再带是白占附件额度 */
     private val imagedFailures = HashSet<List<String>>()
@@ -60,13 +60,13 @@ internal class IncidentReporter(
     fun onRunStarted() {
         taskStart = null
         sessionLog = null
-        remoteLog = null
+        processLogs = null
         imagedFailures.clear()
         runStart = scope.async(workers + io) {
             val evidenceStore = store()
             val session = latestSessionLog(evidenceStore).also { sessionLog = it }
-            val remote = latestRemoteLog(evidenceStore).also { remoteLog = it }
-            TaskEvidence.captureStart(evidenceStore, runFiles(session, remote))
+            val logs = latestProcessLogs(evidenceStore).also { processLogs = it }
+            TaskEvidence.captureStart(evidenceStore, runFiles(session, logs))
         }
     }
 
@@ -74,8 +74,8 @@ internal class IncidentReporter(
         taskStart = scope.async(workers + io) {
             val evidenceStore = store()
             val session = sessionLog ?: latestSessionLog(evidenceStore)
-            val remote = remoteLog ?: latestRemoteLog(evidenceStore)
-            TaskEvidence.captureStart(evidenceStore, taskFiles(session, remote))
+            val logs = processLogs ?: latestProcessLogs(evidenceStore)
+            TaskEvidence.captureStart(evidenceStore, taskFiles(session, logs))
         }
     }
 
@@ -149,7 +149,7 @@ internal class IncidentReporter(
         runStart = null
         taskStart = null
         sessionLog = null
-        remoteLog = null
+        processLogs = null
         imagedFailures.clear()
     }
 
@@ -222,8 +222,12 @@ internal class IncidentReporter(
                 .filter { (store.length(it) ?: 0L) > 0L }
                 .maxWithOrNull(compareBy<EvidenceFile> { store.lastModified(it) ?: 0L }.thenBy { it.path })
 
-        fun taskFiles(session: EvidenceFile?, remoteLog: EvidenceFile? = null): List<EvidenceFile> =
-            listOfNotNull(CORE_LOG, session, APP_LOG, CORE_PROCESS_LOG, remoteLog)
+        /** worker 与提权进程日志环各自最新的一槽，开始时记下基线 */
+        fun latestProcessLogs(store: EvidenceStore): List<EvidenceFile> =
+            listOfNotNull(latestCoreSlot(store), latestRemoteLog(store))
+
+        fun taskFiles(session: EvidenceFile?, processLogs: List<EvidenceFile> = emptyList()): List<EvidenceFile> =
+            listOfNotNull(CORE_LOG, session, APP_LOG, CORE_PROCESS_LOG) + processLogs
 
         /** 基线长度记 0，取证时整份算新写的 */
         fun wholeFile(path: String) = EvidenceStart(
@@ -263,7 +267,7 @@ internal class IncidentReporter(
         /** 基线往回退一段，取证时这一段就算新写的 */
         fun withBootLogTails(store: EvidenceStore, triggerLog: String): EvidenceStart {
             val trigger = wholeFile(triggerLog)
-            val extra = BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG, latestRemoteLog(store))
+            val extra = BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG) + latestProcessLogs(store)
             return EvidenceStart(
                 files = trigger.files + extra,
                 lengths = trigger.lengths + tailLengths(store, extra, BOOT_LOG_TAIL_BYTES),
@@ -273,12 +277,8 @@ internal class IncidentReporter(
         }
 
         fun preloadLogTails(store: EvidenceStore): EvidenceStart {
-            val files = listOf(CRASH_LOG) + BOOT_LOGS + listOfNotNull(
-                CORE_PROCESS_LOG,
-                latestRemoteLog(store),
-                CORE_LOG,
-                APP_LOG,
-            )
+            val files = listOf(CRASH_LOG) + BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG) +
+                latestProcessLogs(store) + listOfNotNull(CORE_LOG, APP_LOG)
             return EvidenceStart(
                 files = files,
                 lengths = tailLengths(store, files, PRELOAD_LOG_TAIL_BYTES),
@@ -288,8 +288,8 @@ internal class IncidentReporter(
         }
 
         /** Core 的崩溃现场、启动诊断与双子进程日志排在前面，免得被大日志挤掉 */
-        fun runFiles(session: EvidenceFile?, remoteLog: EvidenceFile? = null): List<EvidenceFile> =
-            listOf(CRASH_LOG) + BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG, remoteLog) +
+        fun runFiles(session: EvidenceFile?, processLogs: List<EvidenceFile> = emptyList()): List<EvidenceFile> =
+            listOf(CRASH_LOG) + BOOT_LOGS + listOfNotNull(CORE_PROCESS_LOG) + processLogs +
                 listOfNotNull(CORE_LOG, session, APP_LOG)
     }
 }
