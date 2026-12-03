@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.22.1)
+
+# 原生单测：独立于 App 构建，由 scripts/native_tests.py 用 NDK 工具链编译后推到真机运行
+project("maameow_native_tests" CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(NATIVE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../main/native)
+
+add_executable(worker_wire_test
+        worker_wire_test.cpp
+        ${NATIVE_SRC}/worker/worker_wire.cpp)
+target_include_directories(worker_wire_test PRIVATE ${NATIVE_SRC}/worker .)
+target_link_libraries(worker_wire_test log)
