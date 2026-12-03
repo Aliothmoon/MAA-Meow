@@ -284,17 +284,21 @@ class StorageRefactorIntegrationTest {
         repo.saveConfig(CopilotConfig(loopTimes = 7))
         assertEquals(7, repo.loadConfig()?.loopTimes)
 
-        val legacyResCopilot = File(pathConfig.rootDir, "resource/copilot/main/1-7.json").absolutePath
-        assertEquals("/maa_vfs/base/resource/copilot/main/1-7.json", repo.toCorePath(legacyResCopilot))
-        assertEquals("""{"stage_name":"1-7"}""", repo.readCopilotJson(legacyResCopilot))
-        assertFalse(repo.deleteCopilotJson(legacyResCopilot))
+        // 旧版存的外置 resource/ 作业路径在载入列表时一次性改写为 VFS 路径，VFS 路径只读
+        val legacyResCopilot = "/storage/emulated/0/Android/data/com.aliothmoon.maameow.dev/files/Maa/resource/copilot/main/1-7.json"
+        repo.saveTaskList(listOf(CopilotListItem(name = "1-7", filePath = legacyResCopilot)))
+        val migrated = repo.loadTaskList().single().filePath
+        assertEquals("/maa_vfs/base/resource/copilot/main/1-7.json", migrated)
+        assertEquals(migrated, repo.loadTaskList().single().filePath)
+        assertEquals("""{"stage_name":"1-7"}""", repo.readCopilotJson(migrated))
+        assertFalse(repo.deleteCopilotJson(migrated))
         assertTrue(repo.deleteCopilotJson(namedPath))
         assertNull(repo.readCopilotJson(namedPath))
 
         val tree = provider.loadTree()
         assertEquals(listOf("root_doc.json", "main", "old"), tree.map { it.name })
 
-        // 2. 自定义基建历史路径重定向 + VFS 时间轮换班次解析
+        // 2. 自定义基建 VFS 预设路径（旧路径已在配置载入时改写）+ 时间轮换班次解析
         val paramCtx = TaskParamContext(
             node = mockk(relaxed = true),
             clientType = "Official",
@@ -308,10 +312,9 @@ class StorageRefactorIntegrationTest {
             logSink = mockk(relaxed = true),
             vfs = fileSystem,
         )
-        val legacyBuiltinPath = File(pathConfig.rootDir, "resource/custom_infrast/builtin_243.json").absolutePath
         val builtinParams = InfrastConfig(
             mode = InfrastMode.Custom,
-            customInfrastFile = legacyBuiltinPath,
+            customInfrastFile = "/maa_vfs/base/resource/custom_infrast/builtin_243.json",
             customInfrastPlanSelect = -1,
         ).toTaskParams(paramCtx).single()
         val builtinJson = JsonUtils.common.parseToJsonElement(builtinParams.params).jsonObject

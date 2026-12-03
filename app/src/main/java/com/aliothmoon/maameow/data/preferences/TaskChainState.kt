@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.preferences
 
+import com.aliothmoon.maameow.data.migration.LegacyResourcePath
 import android.content.Context
 import android.content.res.Configuration
 import androidx.datastore.core.DataStore
@@ -715,7 +716,17 @@ class TaskChainState(
     /** 旧配置迁移与取值校正，两个解码入口（DataStore 载入与导入备份）共用 */
     private fun List<TaskProfile>.migrated(): List<TaskProfile> = map { profile ->
         profile.copy(
-            chain = profile.chain.map { it.copy(config = it.config.migrate()) },
+            chain = profile.chain.map { node ->
+                val config = node.config.migrate()
+                // 旧版存的外置 Maa/resource/ 预设路径一次性改写为 VFS 路径
+                node.copy(
+                    config = if (config is InfrastConfig) {
+                        config.copy(customInfrastFile = LegacyResourcePath.rewrite(config.customInfrastFile))
+                    } else {
+                        config
+                    },
+                )
+            },
             // 手改的备份可能越界，界面显示与实际生效须一致
             runDurationLimitMinutes = profile.runDurationLimitMinutes
                 ?.coerceIn(RunDurationLimit.MIN_MINUTES, RunDurationLimit.MAX_MINUTES),

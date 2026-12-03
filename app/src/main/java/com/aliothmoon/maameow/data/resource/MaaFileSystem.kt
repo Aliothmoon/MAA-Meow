@@ -230,19 +230,16 @@ class MaaFileSystem(
         NativePackCodec.decodeBaseMetaMap(raw)
     }
 
-    override fun canonicalize(path: String): String = pathConfig.normalizeResourcePath(path)
-
-    /** 读取字节：自动路由相对资源路径、/maa_vfs/base/resource/...、旧版路径与普通磁盘路径 */
+    /** 读取字节：自动路由相对资源路径、/maa_vfs/base/resource/... 与普通磁盘路径 */
     fun readBytes(path: String): ByteArray? {
-        val canonical = canonicalize(path)
-        MaaVfsPaths.packRelPath(canonical)?.let { rel ->
+        MaaVfsPaths.packRelPath(path)?.let { rel ->
             return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, rel) }
         }
-        if (canonical.startsWith("/") || File(canonical).isAbsolute) {
-            val file = File(canonical)
+        if (path.startsWith("/") || File(path).isAbsolute) {
+            val file = File(path)
             return if (file.isFile) runCatching { file.readBytes() }.getOrNull() else null
         }
-        return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, canonical) }
+        return withSnapshot { snap -> readFromHandles(snap?.baseHandle ?: 0L, snap?.overlayHandle ?: 0L, path) }
     }
 
     override fun readUtf8(path: String): String? = readBytes(path)?.toString(Charsets.UTF_8)

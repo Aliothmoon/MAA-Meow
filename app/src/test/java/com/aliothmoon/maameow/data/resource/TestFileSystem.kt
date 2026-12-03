@@ -10,7 +10,6 @@ import java.io.File
 
 /** 测试用纯磁盘 VFS 替身 */
 internal val LocalDiskVfs: MaaVfs = object : MaaVfs {
-    override fun canonicalize(path: String): String = path
     override fun readUtf8(path: String): String? =
         File(path).takeIf { it.isFile }?.readText()
 }
@@ -21,9 +20,8 @@ internal fun dirBackedFileSystem(
     pathConfig: MaaPathConfig? = null,
 ): MaaFileSystem {
     val rev = MutableStateFlow(0)
-    fun canonical(path: String): String = pathConfig?.normalizeResourcePath(path) ?: path
     fun read(path: String): ByteArray? {
-        val norm = canonical(path)
+        val norm = path
         val rel = MaaVfsPaths.packRelPath(norm) ?: when {
             norm.startsWith("/") || File(norm).isAbsolute -> {
                 val f = File(norm)
@@ -39,8 +37,7 @@ internal fun dirBackedFileSystem(
         every { revision } returns rev
         every { isReady() } returns true
         every { overlayPackPath() } returns null
-        every { canonicalize(any()) } answers { canonical(firstArg()) }
-        every { isReadOnlyPath(any()) } answers { MaaVfsPaths.isVfsPath(canonical(firstArg())) }
+        every { isReadOnlyPath(any()) } answers { MaaVfsPaths.isVfsPath(firstArg()) }
         every { readBytes(any()) } answers { read(firstArg()) }
         every { readUtf8(any()) } answers { read(firstArg())?.toString(Charsets.UTF_8) }
         every { list(any()) } answers {

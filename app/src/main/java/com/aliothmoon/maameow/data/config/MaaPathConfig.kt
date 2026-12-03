@@ -97,26 +97,6 @@ class MaaPathConfig(
         File(rootDir, GAME_PACKAGE_DIR).absolutePath
     }
 
-    /** 旧版磁盘 resource/ 前缀，已保存的内置作业/基建预设路径据此映射到 VFS */
-    private val legacyResourcePrefixes: List<String> by lazy {
-        buildSet {
-            add("${File(rootDir, RESOURCE).invariantSeparatorsPath}/")
-            add("${File(expectedExternalFilesDir(), "$MAA/$RESOURCE").invariantSeparatorsPath}/")
-        }.toList()
-    }
-
-    /** 将旧版磁盘 resource/ 路径归一化映射至 /maa_vfs/base/resource/ */
-    fun normalizeResourcePath(path: String): String {
-        if (path.isBlank() || MaaVfsPaths.isVfsPath(path)) return path
-        val slashPath = path.replace('\\', '/')
-        for (prefix in legacyResourcePrefixes) {
-            if (slashPath.startsWith(prefix)) {
-                return MaaVfsPaths.baseResourcePath(slashPath.removePrefix(prefix))
-            }
-        }
-        return path
-    }
-
     fun ensureOverridesTemplate(): Boolean {
         val dest = overrideTasksFile
         return dest.isFile || runCatching {

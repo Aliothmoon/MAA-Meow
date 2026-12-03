@@ -48,10 +48,6 @@ class MaaPathConfigTest {
         assertEquals(expectedMounted, mountedCfg.rootDir)
         assertEquals(1, externalLookups)
 
-        // 旧版磁盘 resource/ 路径统一归一化为 /maa_vfs/base/resource/（兼容 '/' 与 '\'）
-        val legacyPath = File(mountedCfg.rootDir, "resource/copilot/main/1-7.json").absolutePath
-        assertEquals("/maa_vfs/base/resource/copilot/main/1-7.json", mountedCfg.normalizeResourcePath(legacyPath))
-
         // getExternalFilesDir 返回 null 时回落到预期外置路径
         val nullExtCtx = mockk<Context>(relaxed = true) {
             every { filesDir } returns internalFiles
@@ -64,7 +60,5 @@ class MaaPathConfigTest {
             File("/storage/emulated/0/Android/data/com.aliothmoon.maameow.dev/files/Maa").absolutePath,
             fallbackCfg.rootDir,
         )
-        val expectedFallbackLegacy = File("/storage/emulated/0/Android/data/com.aliothmoon.maameow.dev/files/Maa/resource/infrast/default.json").absolutePath
-        assertEquals("/maa_vfs/base/resource/infrast/default.json", fallbackCfg.normalizeResourcePath(expectedFallbackLegacy))
     }
 }

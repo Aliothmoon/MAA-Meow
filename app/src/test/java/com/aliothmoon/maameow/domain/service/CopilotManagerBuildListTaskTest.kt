@@ -23,7 +23,7 @@ class CopilotManagerBuildListTaskTest {
 
     private val manager = CopilotManager(
         apiService = mockk(),
-        repository = mockk { every { toCorePath(any()) } answers { firstArg() } },
+        repository = mockk(),
     )
 
     private val items = listOf(

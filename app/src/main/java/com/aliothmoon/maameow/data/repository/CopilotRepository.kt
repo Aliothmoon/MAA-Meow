@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.repository
 
+import com.aliothmoon.maameow.data.migration.LegacyResourcePath
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.model.CopilotConfig
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
@@ -95,7 +96,7 @@ class CopilotRepository(
     suspend fun deleteCopilotJson(filePath: String): Boolean = withContext(Dispatchers.IO) {
         try {
             if (fileSystem.isReadOnlyPath(filePath)) return@withContext false
-            File(fileSystem.canonicalize(filePath)).delete()
+            File(filePath).delete()
         } catch (e: Exception) {
             Timber.e(e, "$TAG: 删除作业文件失败: $filePath")
             false
@@ -119,15 +120,16 @@ class CopilotRepository(
      */
     fun getCopilotDir(): String = copilotDir.absolutePath
 
-    /** 下发给 core 的作业路径：兼容把旧版磁盘 resource/ 路径映射到只读 VFS */
-    fun toCorePath(filePath: String): String = fileSystem.canonicalize(filePath)
-
     suspend fun loadTaskList(): List<CopilotListItem> = withContext(Dispatchers.IO) {
         runCatching {
             if (!taskListFile.exists()) {
                 return@runCatching emptyList()
             }
-            JsonUtils.common.decodeFromString<List<CopilotListItem>>(taskListFile.readText(Charsets.UTF_8))
+            val items = JsonUtils.common.decodeFromString<List<CopilotListItem>>(taskListFile.readText(Charsets.UTF_8))
+            // 旧版存的外置 Maa/resource/ 作业路径一次性改写为 VFS 路径
+            val rewritten = items.map { it.copy(filePath = LegacyResourcePath.rewrite(it.filePath)) }
+            if (rewritten != items) saveTaskList(rewritten)
+            rewritten
         }.onFailure {
             Timber.e(it, "$TAG: 加载战斗列表失败")
         }.getOrDefault(emptyList())

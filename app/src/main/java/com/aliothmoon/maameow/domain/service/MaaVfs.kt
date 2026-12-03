@@ -46,12 +46,9 @@ object MaaVfsPaths {
  * App 侧统一 VFS 路径门面（Okio 风格）：屏蔽内置只读 .pak 虚拟路径、旧版路径归一化与磁盘读取差异
  */
 interface MaaVfs {
-    /** 规范化路径（将旧版 Maa/resource/ 透明映射为 /maa_vfs/base/resource/） */
-    fun canonicalize(path: String): String
-
     /** 是否为只读虚拟路径（禁止原地删除或覆写） */
-    fun isReadOnlyPath(path: String): Boolean = MaaVfsPaths.isVfsPath(canonicalize(path))
+    fun isReadOnlyPath(path: String): Boolean = MaaVfsPaths.isVfsPath(path)
 
-    /** 读取 UTF-8 文本（支持相对资源路径、/maa_vfs/...、旧版路径与普通磁盘路径） */
+    /** 读取 UTF-8 文本（支持相对资源路径、/maa_vfs/... 与普通磁盘路径） */
     fun readUtf8(path: String): String?
 }

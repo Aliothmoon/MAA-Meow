@@ -269,7 +269,7 @@ data class InfrastConfig(
             put("use_abyssal_hunter", useAbyssalHunter)
             put("mode", mode.value)
             if (mode == InfrastMode.Custom) {
-                put("filename", ctx.vfs.canonicalize(customInfrastFile))
+                put("filename", customInfrastFile)
                 put("plan_index", resolveCustomPlanIndex(customInfrastFile, ctx.vfs))
             }
         }
