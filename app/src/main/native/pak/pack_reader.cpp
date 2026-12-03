@@ -150,6 +150,14 @@ bool PackArchive::InitMapped(int fd, uint64_t base_offset, uint64_t pack_size) {
         VFS_LOGE("PackArchive: base_offset + pack_size overflow");
         return false;
     }
+    struct stat st{};
+    if (fstat(fd_, &st) != 0 || !S_ISREG(st.st_mode) ||
+        base_offset + pack_size > static_cast<uint64_t>(st.st_size)) {
+        VFS_LOGE("PackArchive: pack range %llu+%llu exceeds file size %lld",
+                 static_cast<unsigned long long>(base_offset), static_cast<unsigned long long>(pack_size),
+                 static_cast<long long>(st.st_size));
+        return false;
+    }
 
     PackHeader hdr{};
     if (pack_size < sizeof(PackHeader) || !PreadExact(fd_, &hdr, sizeof(hdr), base_offset_)) {

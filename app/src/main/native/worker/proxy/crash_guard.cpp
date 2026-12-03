@@ -6,6 +6,7 @@
 #include <cstring>
 #include <ctime>
 #include <link.h>
+#include <mutex>
 #include <pthread.h>
 #include <sys/syscall.h>
 #include <ucontext.h>
@@ -21,9 +22,11 @@ struct sigaction g_orig[kMaxSig];
 std::atomic<bool> g_saved[kMaxSig];
 std::atomic<sighandler_t> g_maacore[kMaxSig];
 std::atomic<int> g_crash_sig{0};
+std::atomic<pid_t> g_crash_tid{0}; // 现场写好后才发布
 std::atomic<wproto::StatusPage *> g_page{nullptr};
 siginfo_t g_info;
 void *g_uctx = nullptr;
+std::mutex g_install_mu;
 
 // libbytehook / libshadowhook 的代码段：它们读内存时自带 siglongjmp 保护，故障要先交回原处理
 struct Range {
@@ -111,6 +114,7 @@ void Wrapper(int sig, siginfo_t *info, void *uctx) {
     }
     if (info) g_info = *info;
     g_uctx = uctx;
+    g_crash_tid.store(gettid(), std::memory_order_release);
     if (auto *p = g_page.load(std::memory_order_acquire)) {
         timespec ts{};
         clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -141,6 +145,8 @@ void AttachStatusPage(void *page) {
 
 bool OnSignal(int sig, sighandler_t handler, sighandler_t *prev) {
     if (!Managed(sig) || handler == SIG_DFL || handler == SIG_IGN || handler == SIG_ERR) return false;
+    // 并发首次安装时后来者会把已装上的 Wrapper 当原处理存下，崩溃时自己调自己
+    std::lock_guard lock(g_install_mu);
     if (!g_saved[sig].load(std::memory_order_acquire)) {
         // 存完整 sigaction：debuggerd 是带 SA_SIGINFO | SA_ONSTACK 的三参数处理
         sigaction(sig, nullptr, &g_orig[sig]);
@@ -161,6 +167,8 @@ bool OnSignal(int sig, sighandler_t handler, sighandler_t *prev) {
 }
 
 void OnExit() {
+    // 别的线程此时退出不能拿崩溃线程的现场重抛
+    if (g_crash_tid.load(std::memory_order_acquire) != gettid()) return;
     const int sig = g_crash_sig.load(std::memory_order_acquire);
     if (sig != 0) Rethrow(sig, &g_info, g_uctx);
 }

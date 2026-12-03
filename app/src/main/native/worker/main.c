@@ -6,6 +6,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +46,8 @@ int main(int argc, char **argv) {
     // linker 启动时已读过它，之后的 dlopen 仍按它搜索；MaaCore fork 出的子进程不再继承
     unsetenv("LD_LIBRARY_PATH");
     close_extra_fds();
+    // posix_spawn 的 dup2 会清掉 CLOEXEC；子进程继承了还活着，宿主就永远等不到这几条 socket 的 EOF
+    for (int fd = 3; fd < FIRST_FREE_FD; ++fd) fcntl(fd, F_SETFD, FD_CLOEXEC);
     // 本地暂存只给 shell 自己用
     umask(077);
     signal(SIGPIPE, SIG_IGN);

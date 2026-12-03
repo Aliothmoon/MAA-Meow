@@ -50,6 +50,8 @@ internal class CoreHostImpl(
         WorkerHostLib.pid().takeIf { it > 0 }?.let { return it }
         // 本地 crash.log（输出 fd 被拒时才有）只留给上一个 worker，新 worker 从空文件开始，App 从头拉
         File(RemoteRuntimePaths.WORKER_USER_DIR, LogCatalog.CRASH_LOG).delete()
+        // 上一个 worker 的退出记录可能还没到，残留的 pin 在这里清
+        if (NativeBridgeLib.LOADED) NativeBridgeLib.clearRemotePinnedSlot()
         val pid = WorkerHostLib.start()
         Ln.i("$TAG: worker started pid=$pid")
         if (pid > 0) WorkerHostLib.startDebugWatch(debugRoot.absolutePath)
@@ -207,9 +209,12 @@ internal class CoreHostImpl(
         startApp(packageName, displayId, forceStop)
 
     override fun onWorkerExit(pid: Int, signaled: Boolean, value: Int, reason: Int) {
-        staleGuard(false)
-        // 死掉的 worker 可能还占着槽位，写端会一直绕开它
-        if (NativeBridgeLib.LOADED) NativeBridgeLib.clearRemotePinnedSlot()
+        // 退出记录最多晚 2 秒才到，新 worker 可能已经起来并 pin 了槽位
+        if (WorkerHostLib.pid().let { it <= 0 || it == pid }) {
+            staleGuard(false)
+            // 死掉的 worker 可能还占着槽位，写端会一直绕开它
+            if (NativeBridgeLib.LOADED) NativeBridgeLib.clearRemotePinnedSlot()
+        }
         val json = JSONObject()
             .put("pid", pid)
             .put("signaled", signaled)

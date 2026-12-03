@@ -51,6 +51,7 @@ public:
     std::unordered_map<uint32_t, std::shared_ptr<Pending>> pending;
     uint32_t next_id = 0;
     bool dead = false;           // ctrl 不可用
+    bool ready = false;          // kHello 已完成，之后才做心跳检测
     bool exited = false;         // 已确认进程退出（尚未回收或已回收）
     bool events_drained = false;
     uint32_t ping_id = 0;
@@ -119,6 +120,13 @@ public:
         wproto::SendMessage(w.ctrl, type, wproto::kFlagNoReply, 0, 0, payload.data(), payload.size(), nullptr, 0);
     }
 
+    // worker 卡死且 ctrl 发送缓冲满时，别的调用会一直占着 send_mu，关停与心跳不能跟着卡
+    bool TryPost(uint8_t type) {
+        std::unique_lock lock(send_mu, std::try_to_lock);
+        if (!lock.owns_lock()) return false;
+        return wproto::SendMessage(w.ctrl, type, wproto::kFlagNoReply, 0, 0, nullptr, 0, nullptr, 0);
+    }
+
     void CtrlReader() {
         for (;;) {
             wproto::Message m;
@@ -138,6 +146,13 @@ public:
             cv.notify_all();
         }
         MarkDead();
+        // 进程退出时 ctrl 跟着断，退出确认很快就到；断了进程却还在（协议错乱）就再也管不了它，杀掉
+        std::unique_lock lock(mu);
+        if (!cv.wait_for(lock, std::chrono::seconds(1), [&] { return exited; })) {
+            lock.unlock();
+            HLOGW("worker %d ctrl broken while alive, killing", w.pid);
+            KillWith(ExitReason::kKilled);
+        }
     }
 
     void EventReader() {
@@ -226,7 +241,8 @@ public:
             bool hang = false;
             {
                 std::lock_guard lock(mu);
-                if (dead) continue;
+                // 冷启动 dlopen MaaCore 可能比心跳超时还久，握手有自己的超时
+                if (dead || !ready) continue;
                 if (ping_id != 0) {
                     if (now - ping_sent_ms <= opts.heartbeat_timeout_ms) continue;
                     hang = true;
@@ -242,17 +258,30 @@ public:
                 KillWith(ExitReason::kHang);
                 continue;
             }
-            std::lock_guard lock(send_mu);
-            wproto::SendMessage(w.ctrl, wproto::kPing, 0, ping, 0, nullptr, 0, nullptr, 0);
+            // 拿不到发送锁说明有调用卡在发送上，ping 不发，超时后照样判定卡死
+            std::unique_lock lock(send_mu, std::try_to_lock);
+            if (lock.owns_lock()) wproto::SendMessage(w.ctrl, wproto::kPing, 0, ping, 0, nullptr, 0, nullptr, 0);
         }
+    }
+
+    void MarkReady() {
+        std::lock_guard lock(mu);
+        ready = true;
+        last_ping_ms = MonoMs();
+    }
+
+    // 启动失败时等进程真退出，免得 Pid() 还把它当活的
+    void AwaitExit(int timeout_ms) {
+        std::unique_lock lock(mu);
+        cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return exited; });
     }
 };
 
 bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const HostOptions &opts, std::string *err) {
-    std::lock_guard lock(mu_);
-    if (session_) {
-        std::lock_guard s_lock(session_->mu);
-        if (!session_->exited) {
+    std::lock_guard start_lock(start_mu_);
+    if (auto cur = Current()) {
+        std::lock_guard s_lock(cur->mu);
+        if (!cur->exited) {
             *err = "worker already running";
             return false;
         }
@@ -284,7 +313,6 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
     std::thread([s] { s->EventReader(); }).detach();
     std::thread([s] { s->BridgeServer(); }).detach();
     std::thread([s] { s->Watchdog(); }).detach();
-    session_ = s;
 
     const Reply attach = s->Call(wproto::kAttachStatusPage, {}, {page_fd}, opts.ready_timeout_ms);
     close(page_fd);
@@ -293,7 +321,14 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
     if (hello.status != wproto::kOk) {
         *err = "worker not ready, status=" + std::to_string(hello.status);
         s->KillWith(ExitReason::kKilled);
+        s->AwaitExit(opts.crash_hang_ms);
         return false;
+    }
+    s->MarkReady();
+    {
+        // 握手成功才发布，Pid() 不会把半启动或启动失败的进程当成可用
+        std::lock_guard lock(mu_);
+        session_ = s;
     }
     HLOGI("worker %d ready", s->w.pid);
     return true;
@@ -317,7 +352,7 @@ void WorkerHost::Post(uint8_t type, const std::vector<uint8_t> &payload) {
 void WorkerHost::Shutdown(int grace_ms) {
     auto s = Current();
     if (!s) return;
-    s->Post(wproto::kShutdown, {});
+    s->TryPost(wproto::kShutdown);
     std::unique_lock lock(s->mu);
     if (!s->cv.wait_for(lock, std::chrono::milliseconds(grace_ms), [&] { return s->exited; })) {
         lock.unlock();

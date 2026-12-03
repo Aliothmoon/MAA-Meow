@@ -71,6 +71,7 @@ public:
 private:
     std::shared_ptr<Session> Current();
 
+    std::mutex start_mu_; // 串行启动；握手期间不占 mu_，Kill / Shutdown / Pid 不被卡住
     std::mutex mu_;
     std::shared_ptr<Session> session_;
 };

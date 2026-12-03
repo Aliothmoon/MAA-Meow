@@ -2,6 +2,7 @@
 
 #include "worker_proto.h"
 
+#include <android/log.h>
 #include <atomic>
 #include <cerrno>
 #include <cstring>
@@ -56,7 +57,9 @@ void WriteCtl(uint32_t gen, int current) {
     c.gen = gen;
     c.current = static_cast<uint32_t>(current);
     c.crc32 = CtlCrc(c);
-    (void) pwrite(fd, &c, sizeof(c), 0);
+    if (pwrite(fd, &c, sizeof(c), 0) != static_cast<ssize_t>(sizeof(c))) {
+        __android_log_print(ANDROID_LOG_WARN, "MaaWorkerVfs", "write asst.ctl gen=%u failed errno=%d", gen, errno);
+    }
 }
 
 } // namespace
