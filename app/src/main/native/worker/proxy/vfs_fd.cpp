@@ -20,6 +20,7 @@ std::atomic<uint32_t> g_vfd_count{0};
 
 struct VirtualDir {
     std::vector<maavfs::DirListItem> items;
+    int owned_fd = -1;
     size_t cursor = 0;
     struct dirent current{};
 };
@@ -351,8 +352,8 @@ bool UnmapFixup(void *addr, int *rc) {
     return true;
 }
 
-DIR *OpenVirtualDir(std::vector<maavfs::DirListItem> items) {
-    auto *d = new VirtualDir{std::move(items)};
+DIR *OpenVirtualDir(std::vector<maavfs::DirListItem> items, int owned_fd) {
+    auto *d = new VirtualDir{std::move(items), owned_fd};
     std::lock_guard lock(g_dir_mu);
     g_dirs.insert(d);
     g_dir_count.fetch_add(1, std::memory_order_release);
@@ -386,6 +387,10 @@ bool CloseVirtualDir(DIR *dir) {
         std::lock_guard lock(g_dir_mu);
         if (g_dirs.erase(d) == 0) return false;
         g_dir_count.fetch_sub(1, std::memory_order_release);
+    }
+    if (d->owned_fd >= 0) {
+        UnregisterVfd(d->owned_fd);
+        close(d->owned_fd);
     }
     delete d;
     return true;

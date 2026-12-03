@@ -232,11 +232,8 @@ DIR *HookFdopendir(int fd) {
     auto st = LookupVfd(fd);
     if (!st) return BYTEHOOK_CALL_PREV(HookFdopendir, fd);
     if (st->kind != VfdKind::kDir) return Fail<DIR *>(ENOTDIR, nullptr);
-    DIR *d = OpenVirtualDir(st->dir_items);
-    // fdopendir 成功即接管 fd
-    UnregisterVfd(fd);
-    close(fd);
-    return d;
+    // fdopendir 接管 fd 但要留到 closedir：remove_all 还会拿它做 unlinkat/openat 的 dirfd，提前关掉号码会被别的线程复用
+    return OpenVirtualDir(st->dir_items, fd);
 }
 
 struct dirent *HookReaddir(DIR *dir) {

@@ -251,6 +251,15 @@ TEST(file_nodes_form_directory_tree) {
     CHECK(ops::Access("/maa_vfs/hot_update/resource/tasks.json", W_OK) == -1 && errno == EROFS);
     CHECK(ops::Access("/maa_vfs/hot_update/nope.json", F_OK) == -1 && errno == ENOENT);
     CHECK(!ops::Opendir("/maa_vfs/hot_update/resource/tasks.json") && errno == ENOTDIR);
+
+    // fdopendir 接管的占位 fd 留到 closedir 才关
+    const int dfd = ops::Open("/maa_vfs/hot_update/resource", O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0);
+    auto dst = LookupVfd(dfd);
+    CHECK(dst && dst->kind == VfdKind::kDir);
+    DIR *dir = dst ? OpenVirtualDir(dst->dir_items, dfd) : nullptr;
+    CHECK(dir && LookupVfd(dfd) && fcntl(dfd, F_GETFD) >= 0);
+    CHECK(dir && CloseVirtualDir(dir));
+    CHECK(!LookupVfd(dfd) && fcntl(dfd, F_GETFD) == -1 && errno == EBADF);
 }
 
 TEST(replaced_file_node_keeps_open_snapshot) {

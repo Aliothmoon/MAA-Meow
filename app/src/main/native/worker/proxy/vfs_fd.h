@@ -55,7 +55,8 @@ void *VfdMmap(VirtualFd &st, void *addr, size_t length, int prot, int flags, off
 // munmap 命中非页对齐映射的修正记录时还原真实区间并返回 true
 bool UnmapFixup(void *addr, int *rc);
 
-DIR *OpenVirtualDir(std::vector<maavfs::DirListItem> items);
+// owned_fd：fdopendir 接管的占位 fd，closedir 时才解绑关闭，之前号码不能被复用
+DIR *OpenVirtualDir(std::vector<maavfs::DirListItem> items, int owned_fd = -1);
 bool IsVirtualDir(DIR *dir);
 struct dirent *ReadVirtualDir(DIR *dir);
 bool CloseVirtualDir(DIR *dir);
