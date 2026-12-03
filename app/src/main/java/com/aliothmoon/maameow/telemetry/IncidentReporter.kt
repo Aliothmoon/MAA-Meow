@@ -216,9 +216,9 @@ internal class IncidentReporter(
             latestSlot(store, LogCatalog.CORE, "core_logcat")
 
         private fun latestSlot(store: EvidenceStore, ring: LogCatalog.Ring, kind: String): EvidenceFile? =
-            store.list(ring.mirrorDir).orEmpty()
+            store.list(ring.dir).orEmpty()
                 .filter { ring.isSlot(it) }
-                .map { EvidenceFile("${ring.mirrorDir}/$it", kind = kind, core = false, maxBytes = PROCESS_LOG_MAX_BYTES) }
+                .map { EvidenceFile("${ring.dir}/$it", kind = kind, core = false, maxBytes = PROCESS_LOG_MAX_BYTES) }
                 .filter { (store.length(it) ?: 0L) > 0L }
                 .maxWithOrNull(compareBy<EvidenceFile> { store.lastModified(it) ?: 0L }.thenBy { it.path })
 

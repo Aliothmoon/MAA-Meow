@@ -48,9 +48,12 @@ class MaaPathConfig(
     val stageDir: File
         get() = File(internalMaaDir, "stage")
 
-    /** worker 写的输出（asst 两槽与代际、crash.log），App 预开 fd 交出 */
+    /**
+     * worker 的 asst 两槽与代际，App 预开 fd 交出
+     * shell 域写不了 App 内部文件（Android 16 SELinux 拒绝经 binder 传来的 fd），放外置
+     */
     val outDir: File by lazy {
-        File(internalMaaDir, "out").apply { mkdirs() }
+        File(rootDir, ".out").apply { mkdirs() }
     }
 
     /** 日志导出等临时压缩包缓存目录 */

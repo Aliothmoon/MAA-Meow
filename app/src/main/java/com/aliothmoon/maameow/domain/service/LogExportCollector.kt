@@ -73,7 +73,7 @@ object LogExportCollector {
         val rings = listOf(LogCatalog.CORE, LogCatalog.REMOTE)
         // 槽号不代表新旧，每个环只把最新一槽当必留
         val newestSlots = rings.mapNotNull { ring ->
-            files.filter { ring.isMirror(relOf.getValue(it)) }
+            files.filter { ring.contains(relOf.getValue(it)) }
                 .maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
         }.toSet()
 
@@ -83,7 +83,7 @@ object LogExportCollector {
             val rel = relOf.getValue(file)
             val isOlderRolling = OLDER_NUMBERED_REGEX.matches(rel) ||
                 LEGACY_LOGCAT_REGEX.matches(rel) ||
-                (file !in newestSlots && rings.any { it.isMirror(rel) })
+                (file !in newestSlots && rings.any { it.contains(rel) })
             if (isOlderRolling) {
                 older += file
             } else {

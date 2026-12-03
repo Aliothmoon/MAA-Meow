@@ -7,16 +7,17 @@ import java.io.File
 
 /**
  * 日志文件名登记：镜像、导出、取证、崩溃补写、调试产物对账都按这里找文件
- * worker 与提权进程只写 App 内部 files/maa/out，OutputMirror 镜像到外置 Maa/debug（crash.log 在 Maa 根）
+ * worker 与提权进程是 shell 域，写不了 App 内部文件，写的日志全在外置：
+ * 日志环直接写 Maa/debug/logcat/<name>/，crash.log 在 Maa 根，asst 两槽在 Maa/.out 由 App 镜像成 asst.log
  */
 object LogCatalog {
 
-    // files/maa/out：asst 两槽，asst.ctl 记当前槽与代际
+    // Maa/.out：asst 两槽，asst.ctl 记当前槽与代际
     const val ASST_SLOT0 = "asst.0.log"
     const val ASST_SLOT1 = "asst.1.log"
     const val ASST_CTL = "asst.ctl"
 
-    /** MaaCore 崩溃日志：内部在 out/，外置在 Maa 根 */
+    /** MaaCore 崩溃日志，在 Maa 根 */
     const val CRASH_LOG = "crash.log"
 
     // 以下相对外置 Maa/debug
@@ -34,7 +35,7 @@ object LogCatalog {
     val REMOTE = Ring("remote", LogConfig.REMOTE_LOG_RING_SLOTS, LogConfig.REMOTE_LOG_SEGMENT_BYTES)
 
     /** worker 意外退出后从系统 logcat 补写 */
-    val CORE_RECOVERED_LOG = "${CORE.mirrorDir}/core.log"
+    val CORE_RECOVERED_LOG = "${CORE.dir}/core.log"
 
     /** 导出只留近几天 */
     val ROLLING_DIRS = listOf(SESSION_DIR, SCHEDULE_DIR, APP_ERROR_DIR, APP_CRASH_DIR, LOGCAT_DIR)
@@ -44,10 +45,11 @@ object LogCatalog {
         SESSION_DIR, SCHEDULE_DIR, APP_ERROR_DIR, APP_CRASH_DIR, LOGCAT_DIR, EXPORT_DIR, MaaFiles.SCREENSHOTS,
     )
 
-    /** 日志环：内部按槽轮写，外置镜像到 logcat/<name>/ 同名文件；槽号不代表新旧 */
+    /** 日志环：按槽轮写，槽号不代表新旧 */
     class Ring(val name: String, val slots: Int, val segmentBytes: Long) {
 
-        val mirrorDir = "$LOGCAT_DIR/$name"
+        /** 相对外置 Maa/debug */
+        val dir = "$LOGCAT_DIR/$name"
 
         private val slotRegex = Regex("""^${Regex.escape(name)}\.\d+\.log$""")
 
@@ -56,7 +58,7 @@ object LogCatalog {
         fun isSlot(fileName: String) = slotRegex.matches(fileName)
 
         /** [rel] 相对外置 Maa/debug */
-        fun isMirror(rel: String) = rel.substringBeforeLast('/', "") == mirrorDir && isSlot(rel.substringAfterLast('/'))
+        fun contains(rel: String) = rel.substringBeforeLast('/', "") == dir && isSlot(rel.substringAfterLast('/'))
 
         /** 空/未建槽排最前，最新槽排最后作续写槽 */
         fun oldestToNewest(dir: File): List<File> = slotFiles(dir).sortedWith(

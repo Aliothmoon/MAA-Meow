@@ -12,17 +12,15 @@ import java.security.MessageDigest
 import java.util.zip.CRC32
 
 /**
- * 把 worker 写在 files/maa/out 的日志增量镜像到外置（用户可见、导出与取证读的位置）
+ * 把 worker 写在 Maa/.out 的 asst 两槽增量镜像成 debug/asst.log、asst.bak.log
  *
  * - asst 两槽：asst.ctl 的 gen 恰好加 1 时补完旧槽尾部、外置 asst.log 改名为 asst.bak.log，新槽从 0 写入，不重拷；
  *   gen 跳了 2 以上（App 冻结期间两槽都换过）按 current 全量重抄
  * - 已镜像字节数、槽头哈希记在 [stateFile]，App 重启后接着镜像；源被截断或换了内容就从 0 重抄
- * - crash.log 只追加
  */
 internal class LogMirror(
     private val outDir: File,
     private val externalDebugDir: File,
-    private val externalRootDir: File,
     private val stateFile: File = File(outDir, ".mirror.json"),
 ) {
     @Serializable
@@ -31,13 +29,7 @@ internal class LogMirror(
         val current: Int = 0,
         val asstBytes: Long = 0,
         val asstHead: String = "",
-        val crashBytes: Long = 0,
-        /** worker 与提权进程日志环各槽：已镜像字节数与槽头哈希 */
-        val slots: Map<String, Slot> = emptyMap(),
     )
-
-    @Serializable
-    data class Slot(val bytes: Long = 0, val head: String = "")
 
     private val slots = listOf(File(outDir, LogCatalog.ASST_SLOT0), File(outDir, LogCatalog.ASST_SLOT1))
     private val asstLog get() = File(externalDebugDir, LogCatalog.ASST_LOG)
@@ -45,11 +37,7 @@ internal class LogMirror(
 
     fun run() {
         val prev = load()
-        var next = mirrorAsst(prev)
-        next = mirrorCrash(next)
-        for (ring in listOf(LogCatalog.CORE, LogCatalog.REMOTE)) {
-            next = mirrorRing(next, ring.slotFiles(outDir), File(externalDebugDir, ring.mirrorDir))
-        }
+        val next = mirrorAsst(prev)
         if (next != prev) save(next)
     }
 
@@ -67,7 +55,7 @@ internal class LogMirror(
                 } else if (asstLog.isFile && asstLog.length() > 0) {
                     replace(asstLog, asstBak)
                 }
-                s = State(gen = gen, current = current, crashBytes = prev.crashBytes)
+                s = State(gen = gen, current = current)
             }
 
             gen == prev.gen + 1 -> {
@@ -98,40 +86,6 @@ internal class LogMirror(
         }
         val copied = appendFrom(src, asstLog, from)
         return s.copy(asstBytes = copied, asstHead = if (copied > 0) headHash(src, copied) else "")
-    }
-
-    private fun mirrorCrash(prev: State): State {
-        val src = File(outDir, LogCatalog.CRASH_LOG)
-        val size = src.length()
-        if (size == prev.crashBytes) return prev
-        val from = if (size < prev.crashBytes) 0L else prev.crashBytes
-        externalRootDir.mkdirs()
-        return prev.copy(crashBytes = appendFrom(src, File(externalRootDir, LogCatalog.CRASH_LOG), from))
-    }
-
-    /** 环形槽写满会被清空换下一个，内容变短或槽头变了就从 0 重抄 */
-    private fun mirrorRing(prev: State, sources: List<File>, dir: File): State {
-        val slots = prev.slots.toMutableMap()
-        for (src in sources) {
-            if (!src.isFile) continue
-            val dst = File(dir, src.name)
-            val old = slots[src.name] ?: Slot()
-            val size = src.length()
-            if (size == old.bytes && dst.isFile && dst.length() == old.bytes) continue
-            val stale = size < old.bytes || (old.bytes > 0 && headHash(src, old.bytes) != old.head) ||
-                dst.length() != old.bytes
-            dir.mkdirs()
-            val from = if (stale) {
-                dst.delete()
-                0L
-            } else {
-                old.bytes
-            }
-            val copied = appendFrom(src, dst, from)
-            dst.setLastModified(src.lastModified())
-            slots[src.name] = Slot(copied, if (copied > 0) headHash(src, copied) else "")
-        }
-        return prev.copy(slots = slots)
     }
 
     private fun readCtl(): Pair<Long, Int>? {

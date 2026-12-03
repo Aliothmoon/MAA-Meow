@@ -36,7 +36,7 @@ class OutputMirror(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val logs by lazy {
-        LogMirror(pathConfig.outDir, File(pathConfig.debugDir), File(pathConfig.rootDir))
+        LogMirror(pathConfig.outDir, File(pathConfig.debugDir))
     }
 
     fun start() {

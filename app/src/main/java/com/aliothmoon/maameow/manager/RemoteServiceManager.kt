@@ -210,8 +210,8 @@ object RemoteServiceManager {
         RemoteAccessCoordinator.initialize(appSettings)
         RootRemoteServiceConnector.initialize(context)
         ShizukuProcessServiceConnector.initialize(context)
-        // 提权进程只写 App 内部文件，外置 logcat/remote 由 OutputMirror 镜像
-        val remoteLogDir = pathConfig.outDir
+        // 提权进程是 shell 域，写不了 App 内部文件，日志环直接放外置
+        val remoteLogDir = File(pathConfig.debugDir, LogCatalog.REMOTE.dir)
         RootServiceBootstrapRegistry.setRemoteLogProvider {
             runCatching {
                 val fds = LogCatalog.REMOTE.openAppend(remoteLogDir)

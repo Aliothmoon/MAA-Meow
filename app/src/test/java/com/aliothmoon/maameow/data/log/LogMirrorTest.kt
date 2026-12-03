@@ -34,7 +34,7 @@ class LogMirrorTest {
         slot1.writeText("")
     }
 
-    private fun mirror() = LogMirror(out, debug, root).run()
+    private fun mirror() = LogMirror(out, debug).run()
 
     /** 模拟 worker 写 asst.ctl */
     private fun ctl(gen: Int, current: Int, torn: Boolean = false) {
@@ -149,25 +149,12 @@ class LogMirrorTest {
     }
 
     @Test
-    fun `crash log is appended after existing external content`() {
-        ctl(0, 0)
-        File(root, "crash.log").writeText("old crash\n")
-        val crash = File(out, "crash.log")
-        crash.writeText("=== FATAL ERROR ===\n")
-        mirror()
-        crash.appendText("Reason: SIGSEGV\n")
-        mirror()
-        mirror()
-        assertEquals("old crash\n=== FATAL ERROR ===\nReason: SIGSEGV\n", File(root, "crash.log").readText())
-    }
-
-    @Test
     fun `progress survives a restart through the state file`() {
         ctl(0, 0)
         slot0.writeText("a\n")
         mirror()
         slot0.appendText("b\n")
-        LogMirror(out, debug, root).run()
+        LogMirror(out, debug).run()
         assertEquals("a\nb\n", extLog.readText())
     }
 }

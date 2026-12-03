@@ -161,8 +161,7 @@ class CrashLogRecovery(
             }
 
             Target.CORE -> appendFile(File(pathConfig.debugDir, LogCatalog.CORE_RECOVERED_LOG), content)
-            // 写内部槽，外置那份由镜像带过去
-            Target.REMOTE -> appendFile(LogCatalog.REMOTE.newestSlot(pathConfig.outDir), content)
+            Target.REMOTE -> appendFile(LogCatalog.REMOTE.newestSlot(File(pathConfig.debugDir, LogCatalog.REMOTE.dir)), content)
         }
     }
 

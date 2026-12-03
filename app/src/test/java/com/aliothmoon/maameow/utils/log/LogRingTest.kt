@@ -37,11 +37,11 @@ class LogRingTest {
     }
 
     @Test
-    fun isMirror_matchesOnlySlotsUnderItsMirrorDir() {
+    fun contains_matchesOnlySlotsUnderItsDir() {
         val core = LogCatalog.CORE
-        assertEquals(true, core.isMirror("logcat/core/core.3.log"))
-        assertEquals(false, core.isMirror(LogCatalog.CORE_RECOVERED_LOG))
-        assertEquals(false, core.isMirror("logcat/remote/remote.1.log"))
-        assertEquals(false, core.isMirror("logcat/core/sub/core.1.log"))
+        assertEquals(true, core.contains("logcat/core/core.3.log"))
+        assertEquals(false, core.contains(LogCatalog.CORE_RECOVERED_LOG))
+        assertEquals(false, core.contains("logcat/remote/remote.1.log"))
+        assertEquals(false, core.contains("logcat/core/sub/core.1.log"))
     }
 }

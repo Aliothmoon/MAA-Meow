@@ -102,7 +102,7 @@ class CoreMountPlanner(
             ParcelFileDescriptor.MODE_APPEND
         val rw = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
         // worker 自身日志环：旧→新排好，最后一个续写；不能 O_TRUNC，重启 worker 不抹掉崩前日志
-        val coreSlots = LogCatalog.CORE.openAppend(out).mapIndexed { order, fd ->
+        val coreSlots = LogCatalog.CORE.openAppend(File(pathConfig.debugDir, LogCatalog.CORE.dir)).mapIndexed { order, fd ->
             CoreMount(
                 CoreMount.KIND_FIXED,
                 "${MaaVfsPaths.USER_DIR}/.core_log/$order",
@@ -116,7 +116,7 @@ class CoreMountPlanner(
             fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, LogCatalog.ASST_SLOT0), append),
             fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append),
             fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw),
-            fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(out, LogCatalog.CRASH_LOG), append),
+            fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(pathConfig.rootDir, LogCatalog.CRASH_LOG), append),
         ) + coreSlots
     }
 
