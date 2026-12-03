@@ -439,6 +439,24 @@ class MaaResourceLoaderTest {
     }
 
     @Test
+    fun load_fallsBackToLocalOutputs_whenOutputFdsRejectedButElevatedAlive() = runBlocking {
+        withEnv { env ->
+            env.elevatedAlive.set(true)
+            val core = env.coreSession.getOrNull()!!
+            var calls = 0
+            every { core.mountLayers(any(), any()) } answers {
+                if (calls++ == 0) throw DeadObjectException()
+                true
+            }
+
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.localOutputs())
+            coVerify(exactly = 0) { env.coreSession.restartProcess() }
+            assertTrue(env.loader.loadedCoreOrNull() === core)
+        }
+    }
+
+    @Test
     fun load_propagatesNonDeadObjectException_withoutRetryingRestart() = runBlocking {
         withEnv { env ->
             val core = env.coreSession.getOrNull()!!
@@ -488,6 +506,9 @@ class MaaResourceLoaderTest {
         val resourceRevision: MutableStateFlow<Int>,
         val resourceReady: AtomicBoolean,
         val coreConnectFails: AtomicBoolean,
+        /** 提权进程还活着：挂载失败时据此判断是输出 fd 被拒还是进程死了 */
+        val elevatedAlive: AtomicBoolean,
+        val localOutputs: () -> Boolean,
         val serviceState: MutableStateFlow<RemoteServiceManager.ServiceState>,
         val replaceService: () -> RemoteService,
         val currentService: () -> RemoteService,
@@ -563,8 +584,11 @@ class MaaResourceLoaderTest {
                 }
             }
             var activeCore: MaaCoreService? = newCore()
+            var localOutputs = false
             val coreSession = mockk<CoreSession> {
                 every { getOrNull() } answers { activeCore }
+                every { this@mockk.localOutputs } answers { localOutputs }
+                every { this@mockk.localOutputs = any() } answers { localOutputs = firstArg() }
                 coEvery { ensureConnected() } answers {
                     if (coreConnectFails.get()) error("worker connect failed")
                     activeCore ?: newCore().also { activeCore = it }
@@ -592,8 +616,9 @@ class MaaResourceLoaderTest {
                 }
             }
 
+            val elevatedAlive = AtomicBoolean(false)
             fun newService(): RemoteService = mockk<RemoteService> {
-                every { asBinder() } returns mockk<IBinder>()
+                every { asBinder() } returns mockk<IBinder> { every { pingBinder() } answers { elevatedAlive.get() } }
                 every { pid() } returns 1234
                 justRun { setup() }
                 justRun { setForceFullscreenOnVirtualDisplay(any()) }
@@ -635,6 +660,8 @@ class MaaResourceLoaderTest {
                     resourceRevision = resourceRevision,
                     resourceReady = resourceReady,
                     coreConnectFails = coreConnectFails,
+                    elevatedAlive = elevatedAlive,
+                    localOutputs = { localOutputs },
                     serviceState = serviceState,
                     replaceService = {
                         service = newService()

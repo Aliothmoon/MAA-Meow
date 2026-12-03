@@ -6,12 +6,17 @@ import android.os.Looper;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 
+import com.aliothmoon.maameow.constant.LogConfig;
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths;
 import com.aliothmoon.maameow.third.Ln;
+import com.aliothmoon.maameow.utils.log.LogCatalog;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.TimeZone;
 
 /** Shizuku / Root 共用的提权服务入口 */
 public final class RemoteServiceStarter {
@@ -91,6 +96,15 @@ public final class RemoteServiceStarter {
             ClassLoader serviceClassLoader
     ) {
         ArrayList<ParcelFileDescriptor> logFds = result.logFds();
+        long maxSegmentBytes = result.logMaxSegmentBytes();
+        int minPriority = result.logMinPriority();
+        int tzOffsetSec = result.logTzOffsetSec();
+        if (result.logFdsRejected()) {
+            // App 给的外置文件 fd 被拒收：日志环改写提权侧运行目录，导出经 readRuntimeLogTail 读
+            logFds = openLocalLogRing();
+            maxSegmentBytes = LogConfig.REMOTE_LOG_SEGMENT_BYTES;
+            tzOffsetSec = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000;
+        }
         if (logFds == null || logFds.isEmpty()) {
             clampRemoteLogMinPriority(serviceClassLoader);
             return;
@@ -107,9 +121,9 @@ public final class RemoteServiceStarter {
             if (Boolean.TRUE.equals(attach.invoke(
                     null,
                     rawFds,
-                    result.logMaxSegmentBytes(),
-                    result.logMinPriority(),
-                    result.logTzOffsetSec()
+                    maxSegmentBytes,
+                    minPriority,
+                    tzOffsetSec
             ))) {
                 attached = true;
                 Method isHooked = bridge.getMethod("isLiblogHooked");
@@ -132,6 +146,18 @@ public final class RemoteServiceStarter {
                     }
                 }
             }
+        }
+    }
+
+    private static ArrayList<ParcelFileDescriptor> openLocalLogRing() {
+        try {
+            File dir = new File(RemoteRuntimePaths.INSTANCE.getRUNTIME_DIR());
+            ArrayList<ParcelFileDescriptor> fds = LogCatalog.INSTANCE.getREMOTE().openAppend(dir);
+            Ln.w(TAG + ": log fds rejected, remote log ring falls back to " + dir);
+            return fds;
+        } catch (Throwable tr) {
+            Ln.w(TAG + ": open local log ring failed", tr);
+            return null;
         }
     }
 

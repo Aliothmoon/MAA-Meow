@@ -30,4 +30,7 @@ interface ICoreHost {
     // 把 path 的内容灌进 sink 后关闭；立即返回、后台写管道，调用方随即关掉自己手里的写端
     // 0 已开始写，1 文件已不存在，-1 路径非法
     int pullDebugFile(String path, in ParcelFileDescriptor sink);
+    // 输出 fd 被拒收时 worker 写本地的日志（debug/asst.log、debug/asst.bak.log、crash.log）
+    // 从 offset 起灌到打开时的末尾；返回打开时的长度，-1 名字非法，-2 不存在
+    long pullOutput(String name, long offset, in ParcelFileDescriptor sink);
 }

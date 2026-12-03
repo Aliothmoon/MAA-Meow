@@ -1,0 +1,102 @@
+package com.aliothmoon.maameow.data.log
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.RandomAccessFile
+
+class LocalOutputMirrorTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var local: File
+    private lateinit var root: File
+    private lateinit var debug: File
+
+    private val localAsst get() = File(local, "debug/asst.log")
+    private val localBak get() = File(local, "debug/asst.bak.log")
+    private val localCrash get() = File(local, "crash.log")
+    private val extAsst get() = File(debug, "asst.log")
+    private val extBak get() = File(debug, "asst.bak.log")
+    private val extCrash get() = File(root, "crash.log")
+
+    @Before
+    fun setUp() {
+        local = tmp.newFolder("worker")
+        File(local, "debug").mkdirs()
+        root = tmp.newFolder("Maa")
+        debug = File(root, "debug").apply { mkdirs() }
+    }
+
+    /** 模拟提权侧 pullOutput：从 offset 灌到当前末尾 */
+    private fun pull(name: String, offset: Long, dest: File?): Long? {
+        val src = File(local, name)
+        if (!src.isFile) return 0L
+        val len = src.length()
+        val from = offset.coerceIn(0, len)
+        if (dest != null && len > from) {
+            val bytes = RandomAccessFile(src, "r").use { raf ->
+                raf.seek(from)
+                ByteArray((len - from).toInt()).also { raf.readFully(it) }
+            }
+            dest.appendBytes(bytes)
+        }
+        return len
+    }
+
+    private val mirror by lazy { LocalOutputMirror(debug, root, ::pull) }
+
+    @Test
+    fun `first pull keeps the old external log as bak and copies from zero`() {
+        extAsst.writeText("old\n")
+        localAsst.writeText("a\n")
+        mirror.run()
+        assertEquals("old\n", extBak.readText())
+        assertEquals("a\n", extAsst.readText())
+    }
+
+    @Test
+    fun `later pulls append only the new tail`() {
+        localAsst.writeText("a\n")
+        mirror.run()
+        localAsst.appendText("b\n")
+        mirror.run()
+        mirror.run()
+        assertEquals("a\nb\n", extAsst.readText())
+    }
+
+    @Test
+    fun `maacore rotation finishes the old tail then restarts from the new file`() {
+        localAsst.writeText("a\n")
+        mirror.run()
+        localAsst.appendText("tail\n")
+        localAsst.renameTo(localBak)
+        localAsst.writeText("n\n")
+        mirror.run()
+        assertEquals("a\ntail\n", extBak.readText())
+        assertEquals("n\n", extAsst.readText())
+    }
+
+    @Test
+    fun `crash log only gets what is written after mirroring starts`() {
+        localCrash.writeText("before\n")
+        extCrash.writeText("kept\n")
+        mirror.run()
+        localCrash.appendText("=== FATAL ===\n")
+        mirror.run()
+        assertEquals("kept\n=== FATAL ===\n", extCrash.readText())
+    }
+
+    @Test
+    fun `missing local files are a no-op`() {
+        mirror.run()
+        mirror.run()
+        assertFalse(extCrash.exists())
+        assertEquals("", extAsst.takeIf { it.exists() }?.readText().orEmpty())
+    }
+}

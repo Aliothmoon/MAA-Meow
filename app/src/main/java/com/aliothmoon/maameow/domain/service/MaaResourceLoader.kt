@@ -12,6 +12,7 @@ import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
+import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.utils.log.NativeLogLib
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -153,8 +154,7 @@ class MaaResourceLoader(
             val maa = coreSession.ensureConnected()
             val plan = mountPlanner.build(clientType, sig.gamePackages, sig.overridesEnabled)
             val envOk = try {
-                maa.mountLayers(emptyArray(), plan.mounts.toTypedArray()) &&
-                    maa.SetUserDir(MaaVfsPaths.USER_DIR)
+                mountOrLocalOutputs(maa, plan.mounts) && maa.SetUserDir(MaaVfsPaths.USER_DIR)
             } catch (e: DeadObjectException) {
                 Timber.w(e, "elevated service died during worker init (attempt=%d)", attempt + 1)
                 false
@@ -168,6 +168,22 @@ class MaaResourceLoader(
             }
         }
         return null
+    }
+
+    /**
+     * 输出 fd 被 SELinux 拒收时整笔调用失败、提权进程却还活着：去掉 FIXED 输出重挂，
+     * worker 的 asst.log、crash.log 经 LOCAL userdir 落本地，由 App 拉取
+     */
+    private fun mountOrLocalOutputs(maa: MaaCoreService, mounts: List<CoreMount>): Boolean {
+        coreSession.localOutputs = false
+        return try {
+            maa.mountLayers(emptyArray(), mounts.toTypedArray())
+        } catch (e: DeadObjectException) {
+            if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
+            Timber.w(e, "output fds rejected, worker writes outputs locally")
+            coreSession.localOutputs = true
+            maa.mountLayers(emptyArray(), mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
+        }
     }
 
     /**

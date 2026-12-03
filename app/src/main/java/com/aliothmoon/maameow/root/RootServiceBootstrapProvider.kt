@@ -15,7 +15,8 @@ class RootServiceBootstrapProvider : ContentProvider() {
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (method != RootServiceBootstrapRegistry.METHOD_ATTACH_REMOTE_SERVICE &&
-            method != RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP
+            method != RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP &&
+            method != RootServiceBootstrapRegistry.METHOD_FETCH_LOG_FDS
         ) {
             return super.call(method, arg, extras)
         }
@@ -33,6 +34,10 @@ class RootServiceBootstrapProvider : ContentProvider() {
             return Bundle.EMPTY
         }
 
+        if (method == RootServiceBootstrapRegistry.METHOD_FETCH_LOG_FDS) {
+            return fetchLogFds(arg)
+        }
+
         if (extras == null) return null
 
         val token = extras.getString(RootServiceBootstrapRegistry.KEY_TOKEN)
@@ -46,24 +51,27 @@ class RootServiceBootstrapProvider : ContentProvider() {
         }
 
         val lifeline = RootServiceBootstrapRegistry.lifelineReadEnd()
-        val logHandshake = RootServiceBootstrapRegistry.openRemoteLogHandshake()
-        val tracked = ArrayList<java.io.Closeable>(1 + (logHandshake?.fds?.size ?: 0))
-        tracked.add(lifeline)
-        if (logHandshake != null) {
-            tracked.addAll(logHandshake.fds)
-        }
         // Bundle 不向嵌套 PFD 传 WRITE_RETURN_VALUE，由对端 ack 后主动关
-        RootServiceBootstrapRegistry.trackHandshakeFds(token, binder, tracked)
+        RootServiceBootstrapRegistry.trackHandshakeFds(token, binder, listOf(lifeline))
 
         return Bundle().apply {
             putBinder(RootServiceBootstrapRegistry.KEY_APP_BINDER, appBinder)
             putParcelable(RootServiceBootstrapRegistry.KEY_LIFELINE, lifeline)
-            if (logHandshake != null) {
-                putParcelableArrayList(RootServiceBootstrapRegistry.KEY_LOG_FDS, logHandshake.fds)
-                putLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, logHandshake.maxSegmentBytes)
-                putInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, logHandshake.minPriority)
-                putInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, logHandshake.tzOffsetSec)
-            }
+        }
+    }
+
+    private fun fetchLogFds(token: String?): Bundle? {
+        if (token.isNullOrEmpty()) return null
+        val handshake = RootServiceBootstrapRegistry.openRemoteLogHandshake() ?: return Bundle.EMPTY
+        if (!RootServiceBootstrapRegistry.trackLogFds(token, handshake.fds)) {
+            handshake.fds.forEach { runCatching { it.close() } }
+            return null
+        }
+        return Bundle().apply {
+            putParcelableArrayList(RootServiceBootstrapRegistry.KEY_LOG_FDS, handshake.fds)
+            putLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, handshake.maxSegmentBytes)
+            putInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, handshake.minPriority)
+            putInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, handshake.tzOffsetSec)
         }
     }
 

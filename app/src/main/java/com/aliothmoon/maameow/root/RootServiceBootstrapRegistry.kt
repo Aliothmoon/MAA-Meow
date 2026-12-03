@@ -20,6 +20,9 @@ object RootServiceBootstrapRegistry : BootstrapRegistry {
     const val AUTHORITY_SUFFIX = ".root.bootstrap"
     const val METHOD_ATTACH_REMOTE_SERVICE = "attachRemoteService"
     const val METHOD_ACK_BOOTSTRAP = "ackBootstrap"
+
+    /** 日志 fd 单独取：被 SELinux 拒收时整笔回包失败，不能连累 binder 交接 */
+    const val METHOD_FETCH_LOG_FDS = "fetchLogFds"
     const val KEY_TOKEN = "token"
     const val KEY_SERVICE_BINDER = "service_binder"
     const val KEY_APP_BINDER = "app_binder"
@@ -92,10 +95,21 @@ object RootServiceBootstrapRegistry : BootstrapRegistry {
     }
 
     fun closeHandshakeFds(token: String) {
-        trackedHandshakeFds.remove(token)?.let { tracked ->
-            closeAll(tracked.resources)
+        for (key in listOf(token, logKey(token))) {
+            trackedHandshakeFds.remove(key)?.let { tracked ->
+                closeAll(tracked.resources)
+            }
         }
     }
+
+    /** 交接已成、ack 未到之间才取得到；日志 fd 跟着交接登记，一起随 ack 或服务死亡关闭 */
+    fun trackLogFds(token: String, resources: List<Closeable>): Boolean {
+        val binder = trackedHandshakeFds[token]?.binder ?: return false
+        trackHandshakeFds(logKey(token), binder, resources)
+        return true
+    }
+
+    private fun logKey(token: String) = "$token#log"
 
     fun closeHandshakeFdsForBinder(binder: IBinder) {
         val iterator = trackedHandshakeFds.entries.iterator()

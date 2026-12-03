@@ -53,7 +53,9 @@ object LogCatalog {
 
         private val slotRegex = Regex("""^${Regex.escape(name)}\.\d+\.log$""")
 
-        fun slotFiles(dir: File): List<File> = (0 until slots).map { File(dir, "$name.$it.log") }
+        fun slotNames(): List<String> = (0 until slots).map { "$name.$it.log" }
+
+        fun slotFiles(dir: File): List<File> = slotNames().map { File(dir, it) }
 
         fun isSlot(fileName: String) = slotRegex.matches(fileName)
 

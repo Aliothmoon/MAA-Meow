@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.core
 
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.log.DebugReconcile
+import com.aliothmoon.maameow.data.log.LocalOutputMirror
 import com.aliothmoon.maameow.data.log.LogMirror
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,8 @@ class OutputMirror(
     private val debugMutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private var local: LocalOutputMirror? = null
+
     private val logs by lazy {
         LogMirror(pathConfig.outDir, File(pathConfig.debugDir))
     }
@@ -63,8 +66,23 @@ class OutputMirror(
 
     private suspend fun mirrorLogs() = withContext(Dispatchers.IO) {
         logMutex.withLock {
-            runCatching { logs.run() }.onFailure { Timber.w(it, "log mirror failed") }
+            runCatching {
+                logs.run()
+                mirrorLocalOutputs()
+            }.onFailure { Timber.w(it, "log mirror failed") }
         }
+    }
+
+    /** 每次切到本地输出都从头建，进度不跨 worker 沿用 */
+    private fun mirrorLocalOutputs() {
+        if (!coreWorker.localOutputs) {
+            local = null
+            return
+        }
+        val m = local ?: LocalOutputMirror(File(pathConfig.debugDir), File(pathConfig.rootDir)) { name, offset, dest ->
+            coreWorker.pullOutput(name, offset, dest)
+        }.also { local = it }
+        m.run()
     }
 
     private suspend fun syncDebug() = withContext(Dispatchers.IO) {

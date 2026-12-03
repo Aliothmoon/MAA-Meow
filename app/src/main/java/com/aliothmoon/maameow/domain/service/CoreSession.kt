@@ -22,6 +22,9 @@ interface CoreSession {
 
     fun getOrNull(): MaaCoreService?
 
+    /** 输出 fd 被拒收（SELinux）时 worker 改写本地，由 App 拉取镜像 */
+    var localOutputs: Boolean
+
     /** 当前实例的回调接收者；回调按 seq 送达，漏掉的会补齐 */
     fun setCallback(cb: Callback?)
 

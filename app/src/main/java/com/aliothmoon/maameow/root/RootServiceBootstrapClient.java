@@ -67,13 +67,37 @@ public final class RootServiceBootstrapClient {
                 return null;
             }
             ParcelFileDescriptor lifeline = readLifeline(reply);
-            ArrayList<ParcelFileDescriptor> logFds = readLogFds(reply);
-            long logMaxSegmentBytes = reply.getLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, 0L);
-            int logMinPriority = reply.getInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, Log.WARN);
-            int logTzOffsetSec = reply.getInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, 0);
+
+            // 日志 fd 被 SELinux 拒收只丢日志环，不影响交接
+            ArrayList<ParcelFileDescriptor> logFds = null;
+            long logMaxSegmentBytes = 0L;
+            int logMinPriority = Log.WARN;
+            int logTzOffsetSec = 0;
+            boolean logFdsRejected = false;
+            try {
+                Bundle logReply = RootIContentProviderCompat.call(
+                        provider,
+                        null,
+                        null,
+                        authority,
+                        RootServiceBootstrapRegistry.METHOD_FETCH_LOG_FDS,
+                        token,
+                        null
+                );
+                if (logReply != null) {
+                    logFds = readLogFds(logReply);
+                    logMaxSegmentBytes = logReply.getLong(RootServiceBootstrapRegistry.KEY_LOG_MAX_SEGMENT_BYTES, 0L);
+                    logMinPriority = logReply.getInt(RootServiceBootstrapRegistry.KEY_LOG_MIN_PRIORITY, Log.WARN);
+                    logTzOffsetSec = logReply.getInt(RootServiceBootstrapRegistry.KEY_LOG_TZ_OFFSET_SEC, 0);
+                }
+            } catch (Throwable tr) {
+                logFdsRejected = true;
+                Ln.w("Root bootstrap log fds rejected", tr);
+            }
             System.err.println("[BootstrapClient] lifecycle binder received ok, lifeline=" + (lifeline != null)
-                    + ", logFds=" + (logFds != null ? logFds.size() : 0));
-            return new BootstrapResult(lifecycleBinder, lifeline, logFds, logMaxSegmentBytes, logMinPriority, logTzOffsetSec);
+                    + ", logFds=" + (logFds != null ? logFds.size() : 0) + ", logFdsRejected=" + logFdsRejected);
+            return new BootstrapResult(lifecycleBinder, lifeline, logFds, logMaxSegmentBytes, logMinPriority,
+                    logTzOffsetSec, logFdsRejected);
         } catch (Throwable tr) {
             Ln.e("Failed to send binder back to app", tr);
             System.err.println("[BootstrapClient] exception: " + tr);
@@ -131,7 +155,8 @@ public final class RootServiceBootstrapClient {
             ArrayList<ParcelFileDescriptor> logFds,
             long logMaxSegmentBytes,
             int logMinPriority,
-            int logTzOffsetSec
+            int logTzOffsetSec,
+            boolean logFdsRejected
     ) {
     }
 }

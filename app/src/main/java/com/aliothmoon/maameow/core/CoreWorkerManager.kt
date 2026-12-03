@@ -31,6 +31,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
+import java.io.FileOutputStream
 
 /**
  * App 侧的 MaaCore worker 入口：worker 跑在 RemoteService 下（uid 2000），这里经 ICoreHost 起停、取调用代理、收事件
@@ -66,6 +67,9 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private var lastSeq = 0L
 
     override fun getOrNull(): MaaCoreService? = _service.value
+
+    @Volatile
+    override var localOutputs = false
 
     /** worker 的回调统一走 ICoreHost 事件流 */
     override fun setCallback(cb: CoreSession.Callback?) {
@@ -129,6 +133,31 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         }
         dest.setLastModified(entry.mtime)
         return true
+    }
+
+    /** worker 本地输出从 [offset] 起追加到 [dest]（null 只取长度）；返回源长度，不存在为 0，失败为 null */
+    fun pullOutput(name: String, offset: Long, dest: File?): Long? {
+        val h = host ?: return null
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        val len = try {
+            runCatching { h.pullOutput(name, offset, write) }.getOrNull()
+        } finally {
+            write.close()
+        }
+        if (len == null || len < 0) {
+            read.close()
+            return if (len == OUTPUT_NOT_FOUND) 0L else null
+        }
+        ParcelFileDescriptor.AutoCloseInputStream(read).use { input ->
+            if (dest == null) {
+                val buf = ByteArray(8192)
+                while (input.read(buf) >= 0) Unit
+            } else {
+                dest.parentFile?.mkdirs()
+                FileOutputStream(dest, true).use { input.copyTo(it) }
+            }
+        }
+        return len
     }
 
     private fun bindHost(remote: RemoteService): ICoreHost {
@@ -212,5 +241,6 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
 
     private companion object {
         const val CATCH_UP_INTERVAL_MS = 10_000L
+        const val OUTPUT_NOT_FOUND = -2L
     }
 }

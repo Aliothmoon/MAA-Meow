@@ -16,6 +16,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.RandomAccessFile
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -107,6 +108,40 @@ internal class CoreHostImpl(
         return 0
     }
 
+    override fun pullOutput(name: String?, offset: Long, sink: ParcelFileDescriptor?): Long {
+        if (sink == null) return PULL_BAD_PATH.toLong()
+        if (name !in LOCAL_OUTPUTS) {
+            sink.close()
+            return PULL_BAD_PATH.toLong()
+        }
+        val raf = try {
+            RandomAccessFile(File(RemoteRuntimePaths.WORKER_USER_DIR, name!!), "r")
+        } catch (_: FileNotFoundException) {
+            sink.close()
+            return OUTPUT_NOT_FOUND
+        }
+        val length = raf.length()
+        val from = offset.coerceIn(0, length)
+        pullExecutor.execute {
+            runCatching {
+                raf.use { src ->
+                    src.seek(from)
+                    ParcelFileDescriptor.AutoCloseOutputStream(sink).use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var left = length - from
+                        while (left > 0) {
+                            val n = src.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            left -= n
+                        }
+                    }
+                }
+            }.onFailure { Ln.w("$TAG: pull output $name failed: ${it.message}") }
+        }
+        return length
+    }
+
     private fun resolveDebug(path: String): File? {
         if (path.isEmpty() || path.startsWith("/") || path.split('/').any { it == ".." }) return null
         val file = File(debugRoot, path)
@@ -188,5 +223,7 @@ internal class CoreHostImpl(
         const val DEBUG_CAP_BYTES = 200L * 1024 * 1024
         const val PULL_NOT_FOUND = 1
         const val PULL_BAD_PATH = -1
+        const val OUTPUT_NOT_FOUND = -2L
+        val LOCAL_OUTPUTS = setOf("debug/asst.log", "debug/asst.bak.log", "crash.log")
     }
 }
