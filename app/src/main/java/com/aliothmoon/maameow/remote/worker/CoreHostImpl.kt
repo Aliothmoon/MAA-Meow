@@ -9,8 +9,14 @@ import com.aliothmoon.maameow.bridge.NativeBridgeLib
 import com.aliothmoon.maameow.bridge.WorkerHostLib
 import com.aliothmoon.maameow.maa.InputControlUtils
 import com.aliothmoon.maameow.remote.CoreEvent
+import com.aliothmoon.maameow.remote.DebugEntry
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.third.Ln
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -26,6 +32,8 @@ internal class CoreHostImpl(
     private val core = WorkerCoreService(this)
     private val startLock = Any()
     private val dropped = AtomicInteger()
+    private val debugRoot = File(RemoteRuntimePaths.WORKER_USER_DIR, "debug")
+    private val pullExecutor = Executors.newSingleThreadExecutor { Thread(it, "debug-pull").apply { isDaemon = true } }
 
     @Volatile
     private var callback: ICoreEventCallback? = null
@@ -38,6 +46,7 @@ internal class CoreHostImpl(
         WorkerHostLib.pid().takeIf { it > 0 }?.let { return it }
         val pid = WorkerHostLib.start()
         Ln.i("$TAG: worker started pid=$pid")
+        if (pid > 0) WorkerHostLib.startDebugWatch(debugRoot.absolutePath)
         // 虚拟屏先于 worker 存在时补推一次，经 onShmChanged 走到 attachShm
         if (pid > 0 && NativeBridgeLib.LOADED) NativeBridgeLib.pushCurrentShm()
         pid
@@ -56,6 +65,60 @@ internal class CoreHostImpl(
     override fun lastEventSeq(): Long = log.lastSeq()
 
     override fun eventsSince(seq: Long): List<CoreEvent> = log.since(seq)
+
+    override fun listDebug(): List<DebugEntry> {
+        val files = debugRoot.walkTopDown().filter { it.isFile }.toMutableList()
+        // BlackFlow、skill 等目录不受 MaaCore 的 filenum_ctrl 约束，按修改时间删最旧，删除经对账同步到外置
+        var total = files.sumOf { it.length() }
+        if (total > DEBUG_CAP_BYTES) {
+            files.sortBy { it.lastModified() }
+            val it = files.iterator()
+            while (total > DEBUG_CAP_BYTES && it.hasNext()) {
+                val f = it.next()
+                val len = f.length()
+                if (f.delete()) {
+                    total -= len
+                    it.remove()
+                }
+            }
+        }
+        return files.map { DebugEntry(it.relativeTo(debugRoot).invariantSeparatorsPath, it.length(), it.lastModified()) }
+    }
+
+    override fun pullDebugFile(path: String?, sink: ParcelFileDescriptor?): Int {
+        if (sink == null) return PULL_BAD_PATH
+        val file = path?.let { resolveDebug(it) }
+        if (file == null) {
+            sink.close()
+            return PULL_BAD_PATH
+        }
+        // 同步打开、后台灌管道：管道缓冲只有 64 KB，同步灌完再返回会和 App 互等
+        val input = try {
+            FileInputStream(file)
+        } catch (_: FileNotFoundException) {
+            sink.close()
+            return PULL_NOT_FOUND
+        }
+        pullExecutor.execute {
+            runCatching {
+                input.use { src -> ParcelFileDescriptor.AutoCloseOutputStream(sink).use { src.copyTo(it) } }
+            }.onFailure { Ln.w("$TAG: pull $path failed: ${it.message}") }
+        }
+        return 0
+    }
+
+    private fun resolveDebug(path: String): File? {
+        if (path.isEmpty() || path.startsWith("/") || path.split('/').any { it == ".." }) return null
+        val file = File(debugRoot, path)
+        return file.takeIf { it.canonicalPath.startsWith(debugRoot.canonicalPath + File.separator) }
+    }
+
+    override fun onDebugChanged() {
+        val cb = callback ?: return
+        runCatching { cb.onDebugChanged() }.onFailure {
+            if (it is DeadObjectException && callback === cb) callback = null
+        }
+    }
 
     fun setStaleGuard(active: Boolean) = staleGuard(active)
 
@@ -122,5 +185,8 @@ internal class CoreHostImpl(
         const val TAG = "CoreHost"
         const val SHUTDOWN_GRACE_MS = 3_000
         const val SHM_CALL_TIMEOUT_MS = 3_000
+        const val DEBUG_CAP_BYTES = 200L * 1024 * 1024
+        const val PULL_NOT_FOUND = 1
+        const val PULL_BAD_PATH = -1
     }
 }

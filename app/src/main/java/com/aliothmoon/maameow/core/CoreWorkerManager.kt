@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.core
 
 import android.os.Binder
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.aliothmoon.maameow.ICoreEventCallback
 import com.aliothmoon.maameow.ICoreHost
 import com.aliothmoon.maameow.MaaCoreService
@@ -9,6 +10,7 @@ import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.CoreEvent
+import com.aliothmoon.maameow.remote.DebugEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,8 +25,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.channels.BufferOverflow
 import org.json.JSONObject
 import timber.log.Timber
+import java.io.File
 
 /**
  * App 侧的 MaaCore worker 入口：worker 跑在 RemoteService 下（uid 2000），这里经 ICoreHost 起停、取调用代理、收事件
@@ -48,6 +52,10 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
 
     private val _unexpectedDeath = MutableSharedFlow<UnexpectedCoreDeath>(extraBufferCapacity = 4)
     val unexpectedDeath: SharedFlow<UnexpectedCoreDeath> = _unexpectedDeath.asSharedFlow()
+
+    /** worker 本地调试产物有变化，已在 RemoteService 侧合并 0.5 秒 */
+    private val _debugChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val debugChanged: SharedFlow<Unit> = _debugChanged.asSharedFlow()
 
     @Volatile
     private var host: ICoreHost? = null
@@ -94,6 +102,39 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
         }
     }
 
+    /** worker 本地调试产物清单；还没连上 RemoteService 时为 null */
+    fun listDebug(): List<DebugEntry>? = host?.let { h -> runCatching { h.listDebug() }.getOrNull() }
+
+    /** 经管道把一个调试产物拉到 dest（先写 .part，字节数对得上才改名）；文件已被删掉返回 null */
+    fun pullDebug(entry: DebugEntry, dest: File): Boolean? {
+        val h = host ?: return false
+        val (read, write) = ParcelFileDescriptor.createPipe()
+        // 自己手里的写端必须立刻关，否则读端永远等不到 EOF
+        val rc = try {
+            runCatching { h.pullDebugFile(entry.path, write) }.getOrDefault(-1)
+        } finally {
+            write.close()
+        }
+        if (rc != 0) {
+            read.close()
+            return if (rc == 1) null else false
+        }
+        dest.parentFile?.mkdirs()
+        val part = File(dest.parentFile, dest.name + ".part")
+        ParcelFileDescriptor.AutoCloseInputStream(read).use { input -> part.outputStream().use { input.copyTo(it) } }
+        if (part.length() != entry.size) {
+            part.delete()
+            return false
+        }
+        dest.delete()
+        if (!part.renameTo(dest)) {
+            part.delete()
+            return false
+        }
+        dest.setLastModified(entry.mtime)
+        return true
+    }
+
     private fun bindHost(remote: RemoteService): ICoreHost {
         val h = remote.coreHost
         if (host?.asBinder() === h.asBinder()) return h
@@ -136,6 +177,10 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
             val h = host
             if (h != null && event.seq > synchronized(deliverLock) { lastSeq } + 1) catchUp(h, event.seq)
             synchronized(deliverLock) { deliverLocked(event) }
+        }
+
+        override fun onDebugChanged() {
+            _debugChanged.tryEmit(Unit)
         }
     }
 

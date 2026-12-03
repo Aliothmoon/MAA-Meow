@@ -93,7 +93,8 @@ add_library(bridge SHARED
         worker/worker_wire.cpp
         worker/host/worker_spawn.cpp
         worker/host/worker_host.cpp
-        worker/host/worker_host_jni.cpp)
+        worker/host/worker_host_jni.cpp
+        worker/host/debug_watcher.cpp)
 target_include_directories(bridge PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/worker

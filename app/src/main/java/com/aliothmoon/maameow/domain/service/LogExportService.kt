@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
-import com.aliothmoon.maameow.data.log.OutputMirror
+import com.aliothmoon.maameow.core.OutputMirror
 import timber.log.Timber
 import java.io.BufferedOutputStream
 import java.io.File

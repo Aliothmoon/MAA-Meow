@@ -1,8 +1,10 @@
 package com.aliothmoon.maameow;
 
+import android.os.ParcelFileDescriptor;
 import com.aliothmoon.maameow.ICoreEventCallback;
 import com.aliothmoon.maameow.MaaCoreService;
 import com.aliothmoon.maameow.remote.CoreEvent;
+import com.aliothmoon.maameow.remote.DebugEntry;
 
 // RemoteService 托管的 MaaCore worker：起停、调用代理、带 seq 的事件流
 interface ICoreHost {
@@ -21,4 +23,11 @@ interface ICoreHost {
     long lastEventSeq();
 
     List<CoreEvent> eventsSince(long seq);
+
+    // worker 本地调试产物清单；顺带执行本地总量上限
+    List<DebugEntry> listDebug();
+
+    // 把 path 的内容灌进 sink 后关闭；立即返回、后台写管道，调用方随即关掉自己手里的写端
+    // 0 已开始写，1 文件已不存在，-1 路径非法
+    int pullDebugFile(String path, in ParcelFileDescriptor sink);
 }

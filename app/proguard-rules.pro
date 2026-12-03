@@ -17,6 +17,7 @@
     private static boolean onKey(int, int, int);
     private static boolean onStartApp(java.lang.String, int, boolean);
     private static void onWorkerExit(int, boolean, int, int);
+    private static void onDebugChanged();
 }
 -keep class com.aliothmoon.maameow.vfs.NativeVfsLib {
     native <methods>;
@@ -52,6 +53,7 @@
 -keep class com.aliothmoon.maameow.remote.PermissionStateInfo { *; }
 -keep class com.aliothmoon.maameow.remote.CoreEvent { *; }
 -keep class com.aliothmoon.maameow.remote.CoreMount { *; }
+-keep class com.aliothmoon.maameow.remote.DebugEntry { *; }
 
 -keepclasseswithmembernames class * {
     native <methods>;

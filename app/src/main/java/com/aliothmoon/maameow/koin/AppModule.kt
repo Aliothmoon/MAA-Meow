@@ -19,7 +19,7 @@ import com.aliothmoon.maameow.data.api.YituliuApiService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
-import com.aliothmoon.maameow.data.log.OutputMirror
+import com.aliothmoon.maameow.core.OutputMirror
 import com.aliothmoon.maameow.data.datasource.AppDownloader
 import com.aliothmoon.maameow.data.datasource.ResourceDownloader
 import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker

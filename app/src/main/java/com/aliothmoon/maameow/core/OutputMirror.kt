@@ -1,0 +1,85 @@
+package com.aliothmoon.maameow.core
+
+import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.data.log.DebugReconcile
+import com.aliothmoon.maameow.data.log.LogMirror
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import timber.log.Timber
+import java.io.File
+
+/**
+ * worker 输出到外置的同步：
+ * - 日志：worker 在跑时每 3 秒合并镜像一次
+ * - 调试产物：RemoteService 提示有变化时按清单对账拉取
+ * 任务出错取证、导出前调 [flush] 两样都立即刷
+ */
+class OutputMirror(
+    private val pathConfig: MaaPathConfig,
+    private val coreWorker: CoreWorkerManager,
+) {
+
+    private val logMutex = Mutex()
+    private val debugMutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val logs by lazy {
+        LogMirror(pathConfig.outDir, File(pathConfig.debugDir), File(pathConfig.rootDir))
+    }
+
+    fun start() {
+        scope.launch {
+            coreWorker.service.collectLatest { core ->
+                flush()
+                while (core != null) {
+                    delay(INTERVAL_MS)
+                    mirrorLogs()
+                }
+            }
+        }
+        scope.launch {
+            coreWorker.debugChanged.conflate().collect { syncDebug() }
+        }
+    }
+
+    suspend fun flush() {
+        mirrorLogs()
+        syncDebug()
+    }
+
+    private suspend fun mirrorLogs() = withContext(Dispatchers.IO) {
+        logMutex.withLock {
+            runCatching { logs.run() }.onFailure { Timber.w(it, "log mirror failed") }
+        }
+    }
+
+    private suspend fun syncDebug() = withContext(Dispatchers.IO) {
+        debugMutex.withLock {
+            runCatching {
+                val remote = coreWorker.listDebug() ?: return@runCatching
+                val root = File(pathConfig.debugDir)
+                val plan = DebugReconcile.plan(remote, root)
+                plan.delete.forEach { File(root, it).delete() }
+                var failed = 0
+                plan.pull.forEach { if (coreWorker.pullDebug(it, File(root, it.path)) == false) failed++ }
+                if (plan.pull.isNotEmpty() || plan.delete.isNotEmpty()) {
+                    Timber.d("debug sync: pulled %d, deleted %d, failed %d", plan.pull.size - failed, plan.delete.size, failed)
+                }
+            }.onFailure { Timber.w(it, "debug sync failed") }
+        }
+    }
+
+    private companion object {
+        const val INTERVAL_MS = 3_000L
+    }
+}

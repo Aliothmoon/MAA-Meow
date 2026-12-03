@@ -3,6 +3,7 @@
 
 #include "bridge_capture.h"
 #include "bridge_internal.h"
+#include "debug_watcher.h"
 #include "worker_host.h"
 
 #include <cstring>
@@ -21,6 +22,7 @@ jmethodID g_on_touch = nullptr;
 jmethodID g_on_key = nullptr;
 jmethodID g_on_start_app = nullptr;
 jmethodID g_on_exit = nullptr;
+jmethodID g_on_debug = nullptr;
 
 whost::WorkerHost g_host;
 
@@ -153,6 +155,19 @@ void NativeKill(JNIEnv *, jclass) { g_host.Kill(); }
 
 jint NativePid(JNIEnv *, jclass) { return g_host.Pid(); }
 
+void NativeStartDebugWatch(JNIEnv *env, jclass, jstring jroot) {
+    const char *root = jroot ? env->GetStringUTFChars(jroot, nullptr) : nullptr;
+    if (!root) return;
+    std::string path(root);
+    env->ReleaseStringUTFChars(jroot, root);
+    whost::StartDebugWatcher(path, [] {
+        JNIEnv *e = Env();
+        if (!e) return;
+        e->CallStaticVoidMethod(g_cls, g_on_debug);
+        CheckJNIException(e, "WorkerHostLib.onDebugChanged");
+    });
+}
+
 const JNINativeMethod kMethods[] = {
         {"start",    "()I",                   reinterpret_cast<void *>(NativeStart)},
         {"call",     "(I[B[II)[B",            reinterpret_cast<void *>(NativeCall)},
@@ -160,6 +175,7 @@ const JNINativeMethod kMethods[] = {
         {"shutdown", "(I)V",                  reinterpret_cast<void *>(NativeShutdown)},
         {"kill",     "()V",                   reinterpret_cast<void *>(NativeKill)},
         {"pid",      "()I",                   reinterpret_cast<void *>(NativePid)},
+        {"startDebugWatch", "(Ljava/lang/String;)V", reinterpret_cast<void *>(NativeStartDebugWatch)},
 };
 
 } // namespace
@@ -178,8 +194,9 @@ bool RegisterWorkerHostNatives(JavaVM *vm, JNIEnv *env) {
     g_on_key = env->GetStaticMethodID(g_cls, "onKey", "(III)Z");
     g_on_start_app = env->GetStaticMethodID(g_cls, "onStartApp", "(Ljava/lang/String;IZ)Z");
     g_on_exit = env->GetStaticMethodID(g_cls, "onWorkerExit", "(IZII)V");
+    g_on_debug = env->GetStaticMethodID(g_cls, "onDebugChanged", "()V");
     if (CheckJNIException(env, "GetStaticMethodID(WorkerHostLib)") || !g_on_event || !g_on_touch ||
-        !g_on_key || !g_on_start_app || !g_on_exit) {
+        !g_on_key || !g_on_start_app || !g_on_exit || !g_on_debug) {
         return false;
     }
     return env->RegisterNatives(g_cls, kMethods, sizeof(kMethods) / sizeof(kMethods[0])) == 0;

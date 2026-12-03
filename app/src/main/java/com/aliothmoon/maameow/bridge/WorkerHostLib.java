@@ -20,6 +20,8 @@ public final class WorkerHostLib {
         boolean onStartApp(String packageName, int displayId, boolean forceStop);
 
         void onWorkerExit(int pid, boolean signaled, int value, int reason);
+
+        void onDebugChanged();
     }
 
     private static volatile Listener listener;
@@ -44,6 +46,9 @@ public final class WorkerHostLib {
     public static native void kill();
 
     public static native int pid();
+
+    /** 递归监听 worker 本地 debug 目录，变化合并后经 onDebugChanged 上行；只启动一次 */
+    public static native void startDebugWatch(String root);
 
     @SuppressWarnings("unused")
     private static void onEvent(int msg, byte[] jsonUtf8) {
@@ -86,6 +91,17 @@ public final class WorkerHostLib {
         } catch (Throwable t) {
             Ln.w("WorkerHostLib.onStartApp failed: " + t.getMessage());
             return false;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void onDebugChanged() {
+        Listener l = listener;
+        if (l == null) return;
+        try {
+            l.onDebugChanged();
+        } catch (Throwable t) {
+            Ln.w("WorkerHostLib.onDebugChanged failed: " + t.getMessage());
         }
     }
 
