@@ -453,6 +453,11 @@ class MaaCompositionService(
     private suspend fun rejectStart(
         message: String, sessionStatus: String, result: StartResult, cause: Throwable? = null,
     ): StartResult {
+        // 启动中进程死了抛出来的 DeadObjectException 也落到这，死亡处理已置 ERROR 并上报
+        if (startEndedByDeath.get()) {
+            Timber.w("Start rejected after the run was ended by process death: %s", sessionStatus)
+            return result
+        }
         telemetry.onStartFailed(sessionStatus, cause ?: (result as? StartResult.ResourceError)?.exception)
         setRunState(MaaExecutionState.IDLE)
         sessionLogger.appendAndWait(message, LogLevel.WARNING)
@@ -1059,12 +1064,13 @@ class MaaCompositionService(
         }
 
         return withContext(Dispatchers.IO) {
+            // 上一轮的标记不能吞掉这一轮的失败上报
+            startEndedByDeath.set(false)
             checkPreconditions(mode, clientType)?.let { return@withContext it }
 
             var enteredStarting = false
             try {
                 grantSelfBatteryExemption()
-                startEndedByDeath.set(false)
                 setRunState(MaaExecutionState.STARTING)
                 enteredStarting = true
                 useRemoteService { service ->
