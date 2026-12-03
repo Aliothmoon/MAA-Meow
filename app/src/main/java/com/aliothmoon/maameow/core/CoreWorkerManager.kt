@@ -8,6 +8,7 @@ import com.aliothmoon.maameow.ICoreHost
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
+import com.aliothmoon.maameow.domain.models.WorkerExit
 import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.CoreEvent
@@ -198,24 +199,8 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         _service.value = null
         Timber.w("MaaCore worker exited: %s (expected=%s)", json, stopping)
         if (!stopping) {
-            _unexpectedDeath.tryEmit(CoreSession.UnexpectedDeath(pid, System.currentTimeMillis(), describeExit(info)))
-        }
-    }
-
-    /** worker 退出方式，取值见 worker_host.h 的 ExitReason 与 worker_proto.h 的退出码 */
-    private fun describeExit(info: JSONObject): String {
-        val signaled = info.optBoolean("signaled")
-        val value = info.optInt("value")
-        return when (info.optInt("reason")) {
-            REASON_CRASH_HANG -> "killed: stuck in crash handler"
-            REASON_HANG -> "killed: heartbeat timeout"
-            else -> when {
-                signaled -> "terminated by signal $value"
-                value == EXIT_UNCAUGHT -> "exit code 1 (uncaught exception)"
-                value == EXIT_LAUNCH_FAILED -> "exit code 90 (launch failed)"
-                value == EXIT_EXEC_FAILED -> "exit code 127 (exec failed)"
-                else -> "exit code $value"
-            }
+            val exit = WorkerExit(info.optBoolean("signaled"), info.optInt("value"), info.optInt("reason"))
+            _unexpectedDeath.tryEmit(CoreSession.UnexpectedDeath(pid, System.currentTimeMillis(), exit))
         }
     }
 
@@ -227,10 +212,5 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
 
     private companion object {
         const val CATCH_UP_INTERVAL_MS = 10_000L
-        const val REASON_CRASH_HANG = 2
-        const val REASON_HANG = 3
-        const val EXIT_UNCAUGHT = 1
-        const val EXIT_LAUNCH_FAILED = 90
-        const val EXIT_EXEC_FAILED = 127
     }
 }

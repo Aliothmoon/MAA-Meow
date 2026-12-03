@@ -297,7 +297,7 @@ class MaaCompositionService(
                         // worker 是提权进程的子进程，不受厂商后台管控，不给保活提示
                         death.exit?.let {
                             sessionLogger.appendAndWait(
-                                context.getString(R.string.runlog_core_exit_worker, it),
+                                context.getString(R.string.runlog_core_exit_worker, it.describe()),
                                 LogLevel.WARNING,
                             )
                         }

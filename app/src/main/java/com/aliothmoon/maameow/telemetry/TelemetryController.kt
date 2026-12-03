@@ -284,6 +284,7 @@ class TelemetryController(
                 tags = tracer.tags,
                 servicePid = servicePid,
                 diedAtMs = info.diedAtMs,
+                coreExit = info.exit,
             )
         }
     }
@@ -390,7 +391,7 @@ class TelemetryController(
         if (incident is ServiceDeath) {
             when {
                 incident.serviceState == ServiceDeathInfo.Cause.CORE_DIED.wireValue ->
-                    TelemetryCoreExit.enrich(event, context, incident.servicePid, incident.diedAtMs)
+                    incident.coreExit?.let { TelemetryCoreExit.applyTo(event, it) }
                 incident.backend == SHIZUKU_BACKEND ->
                     TelemetryShizuku.enrich(event, context)
             }

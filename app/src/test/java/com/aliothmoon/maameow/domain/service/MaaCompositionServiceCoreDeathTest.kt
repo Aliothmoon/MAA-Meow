@@ -6,6 +6,7 @@ import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
+import com.aliothmoon.maameow.domain.models.WorkerExit
 import com.aliothmoon.maameow.domain.notification.LiveSessionCoordinator
 import com.aliothmoon.maameow.maa.callback.SetParamsErrorSignal
 import com.aliothmoon.maameow.maa.callback.SubTaskHandler
@@ -33,11 +34,11 @@ class MaaCompositionServiceCoreDeathTest {
         }
         createService(context, sessionLogger, deaths)
 
-        deaths.emit(ServiceDeathInfo(ServiceDeathInfo.Cause.CORE_DIED, pid = 42, exit = "terminated by signal 11"))
+        deaths.emit(ServiceDeathInfo(ServiceDeathInfo.Cause.CORE_DIED, pid = 42, exit = WorkerExit(signaled = true, value = 11, reason = 0)))
 
         coVerify(timeout = 3_000) { sessionLogger.completeSessionAndWait("SERVICE_DIED") }
         coVerify { sessionLogger.appendAndWait("TERMINATED", LogLevel.ERROR) }
-        coVerify { sessionLogger.appendAndWait("EXIT:terminated by signal 11", LogLevel.WARNING) }
+        coVerify { sessionLogger.appendAndWait("EXIT:terminated by signal 11 (SIGSEGV)", LogLevel.WARNING) }
         coVerify(exactly = 1) { sessionLogger.appendAndWait(any(), LogLevel.WARNING) }
     }
 

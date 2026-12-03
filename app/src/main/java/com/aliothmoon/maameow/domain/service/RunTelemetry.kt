@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.domain.service
 
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
+import com.aliothmoon.maameow.domain.models.WorkerExit
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.maa.AsstMsg
 import com.aliothmoon.maameow.maa.task.MaaTaskParams
@@ -98,8 +99,8 @@ data class ServiceDeathInfo(
     val cause: Cause,
     val pid: Int? = null,
     val diedAtMs: Long = System.currentTimeMillis(),
-    /** worker 的退出方式（信号、退出码、看门狗），只写本地运行日志 */
-    val exit: String? = null,
+    /** worker 的退出方式，只在 [Cause.CORE_DIED] 时有 */
+    val exit: WorkerExit? = null,
 ) {
     enum class Cause(val wireValue: String) {
         REMOTE_DIED("died"),

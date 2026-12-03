@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.domain.service
 
 import com.aliothmoon.maameow.MaaCoreService
+import com.aliothmoon.maameow.domain.models.WorkerExit
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -14,8 +15,7 @@ interface CoreSession {
         fun onCallback(msg: Int, json: String)
     }
 
-    /** [exit] 为退出方式说明（信号、退出码或被宿主杀掉的原因） */
-    data class UnexpectedDeath(val pid: Int, val diedAtMs: Long, val exit: String)
+    data class UnexpectedDeath(val pid: Int, val diedAtMs: Long, val exit: WorkerExit)
 
     val service: StateFlow<MaaCoreService?>
     val unexpectedDeath: SharedFlow<UnexpectedDeath>

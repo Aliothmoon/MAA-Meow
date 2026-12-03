@@ -90,9 +90,10 @@ class UnifiedStateDispatcher(
 
         scope.launch {
             coreSession.unexpectedDeath.collect { death ->
-                Timber.w("MaaCore worker died unexpectedly (pid=%d, %s)", death.pid, death.exit)
+                val exit = death.exit.describe()
+                Timber.w("MaaCore worker died unexpectedly (pid=%d, %s)", death.pid, exit)
                 if (death.pid > 0) {
-                    crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs, death.exit)
+                    crashRecovery.recordUnexpectedCoreDeath(death.pid, death.diedAtMs, exit)
                 }
                 resourceLoader.onCoreProcessDied()
                 if (!compositionService.state.value.isIdle) {

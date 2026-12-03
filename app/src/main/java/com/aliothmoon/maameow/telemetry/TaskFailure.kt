@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.telemetry
 
+import com.aliothmoon.maameow.domain.models.WorkerExit
 import io.sentry.ISpan
 import io.sentry.SentryEvent
 import io.sentry.SentryLevel
@@ -209,6 +210,8 @@ internal data class ServiceDeath(
     override val tags: Map<String, String>,
     val servicePid: Int? = null,
     val diedAtMs: Long = 0L,
+    /** worker 意外退出时的退出方式 */
+    val coreExit: WorkerExit? = null,
 ) : Incident {
 
     override val reason: String get() = "service_died"
