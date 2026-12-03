@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import com.aliothmoon.maameow.data.log.OutputMirror
 import timber.log.Timber
 import java.io.BufferedOutputStream
 import java.io.File
@@ -61,6 +62,7 @@ class LogExportService(
     private val achievementRepository: AchievementRepository,
     private val scheduleAlarmManager: ScheduleAlarmManager,
     private val applicationLogWriter: ApplicationLogWriter? = null,
+    private val outputMirror: OutputMirror? = null,
 ) {
     private val remoteExtraScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -80,6 +82,7 @@ class LogExportService(
     suspend fun exportZip(): File? = withContext(Dispatchers.IO) {
         try {
             applicationLogWriter?.flush()
+            outputMirror?.flush()
             val dir = File(pathConfig.debugDir)
             val logFiles = LogExportCollector.collect(dir)
             if (logFiles.isEmpty()) {

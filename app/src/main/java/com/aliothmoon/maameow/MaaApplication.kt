@@ -43,6 +43,7 @@ import com.aliothmoon.maameow.utils.CrashHandler
 import com.aliothmoon.maameow.utils.NightModeBootstrap
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap
 import com.aliothmoon.maameow.core.CoreWorkerManager
+import com.aliothmoon.maameow.data.log.OutputMirror
 import com.aliothmoon.maameow.data.log.ApplicationLogWriter
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
@@ -54,6 +55,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -124,6 +126,7 @@ class MaaApplication : Application() {
 
     private fun postCreateApplication() {
         observeDebugModeLogging()
+        get<OutputMirror>().start(get<CoreWorkerManager>().service.map { it != null })
         telemetry.setup()
         applicationScope.launch { get<ProcessExitRecorder>().recordSelf() }
         RemoteServiceManager.initialize(this, appSettingsManager, pathConfig)

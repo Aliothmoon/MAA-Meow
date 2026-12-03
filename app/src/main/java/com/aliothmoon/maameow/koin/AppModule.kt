@@ -20,6 +20,7 @@ import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
+import com.aliothmoon.maameow.data.log.OutputMirror
 import com.aliothmoon.maameow.data.datasource.AppDownloader
 import com.aliothmoon.maameow.data.datasource.ResourceDownloader
 import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
@@ -311,6 +312,7 @@ val appModule = module {
     singleOf(::MaaCoreProcessManager)
     singleOf(::CoreMountPlanner)
     singleOf(::CoreWorkerManager)
+    singleOf(::OutputMirror)
     singleOf(::LegacyStorageCleanup)
     singleOf(::ResourceDownloader)
     singleOf(::AppDownloader)
@@ -414,7 +416,7 @@ val appModule = module {
             closeGameOnEnd = { settings.closeAppOnTaskEnd.value },
         )
     }
-    single { LogExportService(get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { LogExportService(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     singleOf(::ToolboxExportService)
 
 

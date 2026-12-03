@@ -8,6 +8,7 @@ import androidx.core.graphics.scale
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.data.log.OutputMirror
 import com.aliothmoon.maameow.data.notification.NotificationSettingsManager
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
@@ -77,6 +78,7 @@ class TelemetryController(
     private val taskChainState: TaskChainState,
     private val screenPower: ScreenPowerController,
     private val yituliuTokens: YituliuTokenRepository,
+    private val outputMirror: OutputMirror,
 ) : RunTelemetry {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -116,6 +118,7 @@ class TelemetryController(
                 refreshRunTags()
             }
         },
+        flushLogs = { outputMirror.flush() },
         send = ::send,
     )
 

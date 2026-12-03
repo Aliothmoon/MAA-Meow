@@ -38,6 +38,8 @@ internal class IncidentReporter(
     private val attachmentSampleRate: Double,
     /** 发事件前在后台补刷状态（如未走开跑流程的运行环境 tag），超时或异常不挡事件 */
     private val beforeSend: suspend (Incident) -> Unit = {},
+    /** worker 的日志先镜像到外置再取证 */
+    private val flushLogs: suspend () -> Unit = {},
     private val send: suspend (Incident, Evidence) -> Unit,
 ) {
 
@@ -155,6 +157,7 @@ internal class IncidentReporter(
         val snapshot = start?.await() ?: return Evidence(null, AttachmentOutcome.NotSelected)
         // 遥测先于各处理器收到回调，等它们把那条出错日志落盘
         delay(LOG_SETTLE_MS)
+        flushLogs()
         val evidenceStore = store()
         val resolved = withLatestRemoteLog(evidenceStore, snapshot)
         val logs = TaskEvidence.collectLogs(evidenceStore, resolved)
