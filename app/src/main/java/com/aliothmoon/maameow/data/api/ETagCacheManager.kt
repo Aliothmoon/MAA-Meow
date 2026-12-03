@@ -10,6 +10,8 @@ class ETagCacheManager(
 ) {
     companion object {
         private const val PREFS_NAME = "ETagCache"
+        private const val SCHEMA_KEY = "schema"
+        private const val SCHEMA = 1
         private val ETAG_KEY_MAKER: (String) -> String = {
             "ETag_$it"
         }
@@ -24,7 +26,10 @@ class ETagCacheManager(
     }
 
     private val prefs: SharedPreferences by lazy {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).also {
+            // 0.29.0 删了 beta.1 的内部热更正文但留下 ETag，304 会命中外置旧文件
+            if (it.getInt(SCHEMA_KEY, 0) < SCHEMA) it.edit { clear(); putInt(SCHEMA_KEY, SCHEMA) }
+        }
     }
 
 
@@ -59,7 +64,7 @@ class ETagCacheManager(
      * 清除所有缓存
      */
     fun invalidate() {
-        prefs.edit { clear() }
+        prefs.edit { clear(); putInt(SCHEMA_KEY, SCHEMA) }
     }
 
     /**
