@@ -23,22 +23,34 @@ class CoreMountPlanner(
     /** [mounts] 里的 fd 归调用方，交出后关闭 */
     class Plan(val mounts: List<CoreMount>, val layers: List<String>)
 
-    fun build(clientType: String, gamePackages: Map<String, String>, overridesEnabled: Boolean): Plan {
+    /** [hotUpdateOnly] 为 true 时只给热更节点，用于进程内重载：先清掉 hot_update 再挂新的 */
+    fun build(
+        clientType: String,
+        gamePackages: Map<String, String>,
+        overridesEnabled: Boolean,
+        hotUpdateOnly: Boolean = false,
+    ): Plan {
         val mounts = ArrayList<CoreMount>()
         try {
-            mounts += packMounts()
-            mounts += outputMounts()
-            mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
+            if (!hotUpdateOnly) {
+                mounts += packMounts()
+                mounts += outputMounts()
+                mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
+            }
 
             val gamePackage = stageGamePackage(gamePackages)
-            gamePackage?.let { mounts += fileMount("${MaaVfsPaths.GAME_PACKAGE_ROOT}/resource/config.json", it) }
+            if (!hotUpdateOnly) {
+                gamePackage?.let { mounts += fileMount("${MaaVfsPaths.GAME_PACKAGE_ROOT}/resource/config.json", it) }
+            }
 
             val hotFiles = CoreLayout.listFiles(pathConfig.syncResourceDir)
             hotFiles.forEach { mounts += fileMount("${MaaVfsPaths.HOT_UPDATE_ROOT}/resource/$it", File(pathConfig.syncResourceDir, it)) }
 
             val overrideFiles = if (overridesEnabled) stageOverrides() else emptyList()
             val overridesRoot = File(pathConfig.stageDir, OVERRIDES)
-            overrideFiles.forEach { mounts += fileMount("${MaaVfsPaths.OVERRIDES_ROOT}/$it", File(overridesRoot, it)) }
+            if (!hotUpdateOnly) {
+                overrideFiles.forEach { mounts += fileMount("${MaaVfsPaths.OVERRIDES_ROOT}/$it", File(overridesRoot, it)) }
+            }
 
             val globalClient = clientType.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
             val layers = CoreLayout.layers(

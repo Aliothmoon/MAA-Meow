@@ -35,7 +35,10 @@ class MaaResourceLoader(
     private val coreWorker: CoreWorkerManager,
     private val mountPlanner: CoreMountPlanner,
 ) {
-    /** 决定 worker 内存资源态的唯一签名；任一字段变化即重启 worker 从干净进程重装 */
+    /**
+     * worker 内存资源态的签名：热更以外任一字段变化即重启 worker 从干净进程重装
+     * （同一路径下 MaaCore 不会重载 OCR / ONNX 模型，全球服资源也卸不掉）；只有热更变了走进程内重载
+     */
     private data class CoreSignature(
         val profile: String,
         val resourceRev: Int,
@@ -43,7 +46,9 @@ class MaaResourceLoader(
         val gamePackages: Map<String, String>,
         val overridesEnabled: Boolean,
         val invalidateSeq: Int,
-    )
+    ) {
+        fun sameExceptHotUpdate(other: CoreSignature?) = other != null && copy(hotUpdateRev = other.hotUpdateRev) == other
+    }
 
     private val restartingCore = AtomicBoolean(false)
     private val invalidateCounter = AtomicInteger(0)
@@ -111,6 +116,11 @@ class MaaResourceLoader(
             Timber.i("MaaCore worker already loaded for %s, reusing", clientType)
             return existing to null
         }
+        if (existing != null && loadedCoreBinder === existing.asBinder() && sig.sameExceptHotUpdate(loadedSignature)) {
+            val err = reloadHotUpdateLocked(existing, clientType, sig)
+            if (err == null) return existing to null
+            Timber.w("in-process hot update reload failed (%s), restarting worker", err)
+        }
 
         if (loadedCoreBinder != null) {
             restartCoreProcessLocked()
@@ -156,6 +166,25 @@ class MaaResourceLoader(
                 restartCoreProcessLocked()
             }
         }
+        return null
+    }
+
+    /**
+     * 热更进程内重载：替换 hot_update 节点后从第 1 层重跑，只重载变化层会让热更盖过覆盖层，被旧热更改过的任务也复原不了
+     * 任务运行中 worker 会拒绝挂载，由调用方退回重启
+     */
+    private fun reloadHotUpdateLocked(maa: MaaCoreService, clientType: String, sig: CoreSignature): String? {
+        val plan = mountPlanner.build(clientType, sig.gamePackages, sig.overridesEnabled, hotUpdateOnly = true)
+        val mounted = try {
+            maa.mountLayers(arrayOf(MaaVfsPaths.HOT_UPDATE_ROOT), plan.mounts.toTypedArray())
+        } finally {
+            plan.mounts.forEach { runCatching { it.fd?.close() } }
+        }
+        if (!mounted) return "mount hot update failed"
+        loadedSignature = null
+        loadCoreLayersLocked(maa, plan.layers)?.let { return it }
+        loadedSignature = sig
+        Timber.i("Hot update reloaded in-process for %s", clientType)
         return null
     }
 

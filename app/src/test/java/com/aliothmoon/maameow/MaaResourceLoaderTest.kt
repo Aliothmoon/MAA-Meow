@@ -59,9 +59,38 @@ class MaaResourceLoaderTest {
 
             env.hotUpdateRevision.value++
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
-            assertTrue(env.loadedDirs.isNotEmpty())
-            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
+            // 只换热更节点，从第 1 层重跑，不重启 worker
+            assertEquals(MaaVfsPaths.BASE_ROOT, env.loadedDirs.first())
+            assertTrue(env.loadedDirs.contains(MaaVfsPaths.HOT_UPDATE_ROOT))
+            coVerify(exactly = 0) { env.coreWorker.restartProcess() }
+            val core = env.coreWorker.getOrNull()!!
+            verify(exactly = 1) { core.mountLayers(match { it.contentEquals(arrayOf(MaaVfsPaths.HOT_UPDATE_ROOT)) }, any()) }
             verify(exactly = 0) { RemoteServiceManager.unbind() }
+        }
+    }
+
+    @Test
+    fun hotUpdateReload_fallsBackToRestart_whenWorkerRefusesMount() = runBlocking {
+        withEnv { env ->
+            assertTrue(env.loader.load("Official").isSuccess)
+            val core = env.coreWorker.getOrNull()!!
+            // 任务运行中 worker 拒绝挂载
+            every { core.mountLayers(match { it.isNotEmpty() }, any()) } returns false
+
+            env.hotUpdateRevision.value++
+            assertTrue(env.loader.ensureLoaded("Official").isSuccess)
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
+            assertTrue(env.loader.state.value is MaaResourceLoader.State.Ready)
+        }
+    }
+
+    @Test
+    fun profileChangeWithHotUpdate_stillRestarts() = runBlocking {
+        withEnv { env ->
+            assertTrue(env.loader.load("Official").isSuccess)
+            env.hotUpdateRevision.value++
+            assertTrue(env.loader.load("YoStarJP").isSuccess)
+            coVerify(exactly = 1) { env.coreWorker.restartProcess() }
         }
     }
 
@@ -574,7 +603,7 @@ class MaaResourceLoaderTest {
             }
 
             val mountPlanner = mockk<CoreMountPlanner> {
-                every { build(any(), any(), any()) } answers {
+                every { build(any(), any(), any(), any()) } answers {
                     val client = firstArg<String>()
                     val packages = secondArg<Map<String, String>>()
                     val global = client.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
