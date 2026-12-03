@@ -2,7 +2,6 @@ package com.aliothmoon.maameow.data.core
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
-import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.resource.PackFormat
@@ -10,7 +9,7 @@ import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
-import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import java.io.File
 
 /**
@@ -103,21 +102,21 @@ class CoreMountPlanner(
             ParcelFileDescriptor.MODE_APPEND
         val rw = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
         // worker 自身日志环：旧→新排好，最后一个续写；不能 O_TRUNC，重启 worker 不抹掉崩前日志
-        val coreSlots = RemoteLogRingSlots.orderOldestToNewest(coreLogSlots(out)).mapIndexed { order, file ->
+        val coreSlots = LogCatalog.CORE.openAppend(out).mapIndexed { order, fd ->
             CoreMount(
                 CoreMount.KIND_FIXED,
                 "${MaaVfsPaths.USER_DIR}/.core_log/$order",
-                fd = ParcelFileDescriptor.open(file, append),
+                fd = fd,
                 role = CoreMount.ROLE_CORE_LOG_SLOT,
                 offset = order.toLong(),
-                length = LogConfig.CORE_LOG_SEGMENT_BYTES,
+                length = LogCatalog.CORE.segmentBytes,
             )
         }
         return listOf(
-            fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, ASST_SLOT0), append),
-            fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, ASST_SLOT1), append),
-            fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, ASST_CTL), rw),
-            fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(out, CRASH_LOG), append),
+            fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, LogCatalog.ASST_SLOT0), append),
+            fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append),
+            fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw),
+            fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(out, LogCatalog.CRASH_LOG), append),
         ) + coreSlots
     }
 
@@ -148,13 +147,6 @@ class CoreMountPlanner(
     }
 
     companion object {
-        fun coreLogSlots(outDir: File): List<File> =
-            (0 until LogConfig.CORE_LOG_MAX_FILES).map { File(outDir, "core.$it.log") }
-
-        const val ASST_SLOT0 = "asst.0.log"
-        const val ASST_SLOT1 = "asst.1.log"
-        const val ASST_CTL = "asst.ctl"
-        const val CRASH_LOG = "crash.log"
         private const val GAME_PACKAGE = "game_package"
         private const val OVERRIDES = "overrides"
     }

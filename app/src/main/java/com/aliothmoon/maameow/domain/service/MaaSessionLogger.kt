@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.data.log.LogFileInfo
 import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.utils.JsonUtils
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -143,7 +144,7 @@ class MaaSessionLogger(private val pathConfig: MaaPathConfig) {
     val sessionStartTimeMillis: Long get() = _sessionStartTimeMillis.get()
 
     private val logDir: File
-        get() = File(pathConfig.debugDir, "gui").apply {
+        get() = File(pathConfig.debugDir, LogCatalog.SESSION_DIR).apply {
             if (!exists()) mkdirs()
         }
 

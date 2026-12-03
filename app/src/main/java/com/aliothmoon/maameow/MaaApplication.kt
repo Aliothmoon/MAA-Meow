@@ -46,6 +46,7 @@ import com.aliothmoon.maameow.core.CoreWorkerManager
 import com.aliothmoon.maameow.core.OutputMirror
 import com.aliothmoon.maameow.data.log.ApplicationLogWriter
 import com.aliothmoon.maameow.data.log.ProcessExitRecorder
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
 import com.aliothmoon.maameow.utils.log.NativeLogLib
 import java.io.File
@@ -144,7 +145,7 @@ class MaaApplication : Application() {
             get<UpgradeMigrations>().runAppMigrations()
             get<ResourcePackRepacker>().deleteStaleStaging(pathConfig.overlayPackFile)
             // 关掉调试模式后不再抓 logcat，旧文件只能在这里收
-            runCatching { LogcatRetention.prune(File(pathConfig.debugDir, "logcat")) }
+            runCatching { LogcatRetention.prune(File(pathConfig.debugDir, LogCatalog.LOGCAT_DIR)) }
                 .onFailure { Timber.w(it, "prune logcat captures failed") }
             crashHandler.cleanOldCrashLogs()
             get<MaaSessionLogger>().cleanupOldLogs()

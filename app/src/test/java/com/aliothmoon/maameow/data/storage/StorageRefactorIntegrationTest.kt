@@ -38,6 +38,7 @@ import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.telemetry.EvidenceFile
 import com.aliothmoon.maameow.telemetry.LocalEvidenceStore
 import com.aliothmoon.maameow.utils.JsonUtils
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import io.mockk.coEvery
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -330,12 +331,12 @@ class StorageRefactorIntegrationTest {
         }
         ServiceBootLogger.syncFromRemote(remoteSrv)
         File(pathConfig.debugDir, "gui/meow.log").apply { parentFile!!.mkdirs(); writeText("gui line\n") }
-        File(pathConfig.rootDir, MaaFiles.MAACORE_CRASH_LOG).writeText("=== FATAL ERROR ===\n")
+        File(pathConfig.rootDir, LogCatalog.CRASH_LOG).writeText("=== FATAL ERROR ===\n")
 
         val evidenceStore = LocalEvidenceStore(File(pathConfig.debugDir))
         val launchEvidence = EvidenceFile("shizuku_launch_debug.log", "text/plain", core = true)
         assertEquals("spawn ok pid=9999\n", String(evidenceStore.read(launchEvidence, 0, 64), Charsets.UTF_8))
-        val crashEvidence = EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, "maacore", core = true)
+        val crashEvidence = EvidenceFile(LogCatalog.CRASH_LOG, "maacore", core = true)
         assertEquals("=== FATAL ERROR ===\n", String(evidenceStore.read(crashEvidence, 0, 64), Charsets.UTF_8))
 
         val achievementRepo = mockk<AchievementRepository>(relaxed = true)

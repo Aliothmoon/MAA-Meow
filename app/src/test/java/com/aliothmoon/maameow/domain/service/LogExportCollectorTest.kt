@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.domain.service
 
 import com.aliothmoon.maameow.constant.LogConfig
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -212,7 +213,7 @@ class LogExportCollectorTest {
     @Test
     fun collect_skipsExportDirAndWalksTree() {
         val asst = fileAt("asst.log", sizeBytes = 50)
-        fileAt("${LogExportCollector.EXPORT_DIR_NAME}/maa_logs_old.zip", sizeBytes = 200)
+        fileAt("${LogCatalog.EXPORT_DIR}/maa_logs_old.zip", sizeBytes = 200)
         val gui = fileAt("gui/meow_log_1.log", sizeBytes = 30)
 
         val collected = LogExportCollector.collect(debugDir)

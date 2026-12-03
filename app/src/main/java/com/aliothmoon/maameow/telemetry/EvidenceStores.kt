@@ -1,6 +1,6 @@
 package com.aliothmoon.maameow.telemetry
 
-import com.aliothmoon.maameow.constant.MaaFiles
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -11,7 +11,7 @@ internal class LocalEvidenceStore(
 
     // MaaCore 的 crash.log 在 debug/ 的上一级
     private fun resolve(file: EvidenceFile): File =
-        if (file.path == MaaFiles.MAACORE_CRASH_LOG) File(debugDir.parentFile, file.path) else File(debugDir, file.path)
+        if (file.path == LogCatalog.CRASH_LOG) File(debugDir.parentFile, file.path) else File(debugDir, file.path)
 
     override fun length(file: EvidenceFile): Long? =
         resolve(file).takeIf { it.isFile && it.canRead() }?.length()

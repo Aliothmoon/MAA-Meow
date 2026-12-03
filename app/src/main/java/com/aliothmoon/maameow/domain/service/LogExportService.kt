@@ -29,6 +29,7 @@ import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.manager.ShizukuManager
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.telemetry.TelemetryUserId
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -92,7 +93,7 @@ class LogExportService(
             val remoteExtras = collectRemoteExtras()
             val zipFileName = "maa_logs_${ZonedDateTime.now().format(DATE_FORMAT)}.zip"
 
-            val primaryExportDir = File(dir, LogExportCollector.EXPORT_DIR_NAME)
+            val primaryExportDir = File(dir, LogCatalog.EXPORT_DIR)
             val fallbackExportDir = pathConfig.exportCacheDir
             cleanupOldExports(primaryExportDir)
             cleanupOldExports(fallbackExportDir)
@@ -307,7 +308,7 @@ class LogExportService(
 
     /** MaaCore 的 crash.log 在 UserDir 根，不在 debug/ 里；改名入包，免得和 debug 版写的 debug/crash.log 重名 */
     private fun appendCoreCrashLog(zos: ZipOutputStream) {
-        val file = File(pathConfig.rootDir, MaaFiles.MAACORE_CRASH_LOG)
+        val file = File(pathConfig.rootDir, LogCatalog.CRASH_LOG)
         if (!file.isFile) return
         runCatching { FileInputStream(file).use { zos.addEntry(CORE_CRASH_ENTRY, it, file.lastModified()) } }
             .onFailure { Timber.w(it, "Failed to append MaaCore crash.log") }

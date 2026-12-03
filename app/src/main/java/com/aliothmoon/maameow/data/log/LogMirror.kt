@@ -1,8 +1,7 @@
 package com.aliothmoon.maameow.data.log
 
-import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.utils.JsonUtils
-import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.FileOutputStream
@@ -40,16 +39,17 @@ internal class LogMirror(
     @Serializable
     data class Slot(val bytes: Long = 0, val head: String = "")
 
-    private val slots = listOf(File(outDir, CoreMountPlanner.ASST_SLOT0), File(outDir, CoreMountPlanner.ASST_SLOT1))
-    private val asstLog get() = File(externalDebugDir, ASST_LOG)
-    private val asstBak get() = File(externalDebugDir, ASST_BAK_LOG)
+    private val slots = listOf(File(outDir, LogCatalog.ASST_SLOT0), File(outDir, LogCatalog.ASST_SLOT1))
+    private val asstLog get() = File(externalDebugDir, LogCatalog.ASST_LOG)
+    private val asstBak get() = File(externalDebugDir, LogCatalog.ASST_BAK_LOG)
 
     fun run() {
         val prev = load()
         var next = mirrorAsst(prev)
         next = mirrorCrash(next)
-        next = mirrorRing(next, CoreMountPlanner.coreLogSlots(outDir), File(externalDebugDir, CORE_LOG_DIR))
-        next = mirrorRing(next, RemoteLogRingSlots.allSlotFiles(outDir), File(externalDebugDir, REMOTE_LOG_DIR))
+        for (ring in listOf(LogCatalog.CORE, LogCatalog.REMOTE)) {
+            next = mirrorRing(next, ring.slotFiles(outDir), File(externalDebugDir, ring.mirrorDir))
+        }
         if (next != prev) save(next)
     }
 
@@ -101,12 +101,12 @@ internal class LogMirror(
     }
 
     private fun mirrorCrash(prev: State): State {
-        val src = File(outDir, CoreMountPlanner.CRASH_LOG)
+        val src = File(outDir, LogCatalog.CRASH_LOG)
         val size = src.length()
         if (size == prev.crashBytes) return prev
         val from = if (size < prev.crashBytes) 0L else prev.crashBytes
         externalRootDir.mkdirs()
-        return prev.copy(crashBytes = appendFrom(src, File(externalRootDir, CRASH_LOG), from))
+        return prev.copy(crashBytes = appendFrom(src, File(externalRootDir, LogCatalog.CRASH_LOG), from))
     }
 
     /** 环形槽写满会被清空换下一个，内容变短或槽头变了就从 0 重抄 */
@@ -135,7 +135,7 @@ internal class LogMirror(
     }
 
     private fun readCtl(): Pair<Long, Int>? {
-        val f = File(outDir, CoreMountPlanner.ASST_CTL)
+        val f = File(outDir, LogCatalog.ASST_CTL)
         // worker 还没写过初始帧
         if (f.length() < CTL_SIZE) return 0L to 0
         val raw = ByteArray(CTL_SIZE)
@@ -206,11 +206,6 @@ internal class LogMirror(
     }
 
     companion object {
-        const val ASST_LOG = "asst.log"
-        const val ASST_BAK_LOG = "asst.bak.log"
-        const val CRASH_LOG = "crash.log"
-        const val CORE_LOG_DIR = "logcat/core"
-        const val REMOTE_LOG_DIR = "logcat/remote"
         private const val CTL_SIZE = 32
         private const val CTL_MAGIC = 0x4C544341 // 'ACTL'
         private const val HEAD_BYTES = 256L

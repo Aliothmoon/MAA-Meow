@@ -1,28 +1,21 @@
 package com.aliothmoon.maameow.domain.service
 
 import com.aliothmoon.maameow.constant.LogConfig
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import java.io.File
 
 /** 日志导出筛选：不删源、不写盘。 */
 object LogExportCollector {
 
-    const val EXPORT_DIR_NAME = "export"
-
     private const val MS_PER_DAY = 24L * 60 * 60 * 1000
 
-    private val ROLLING_DIR_MARKERS = listOf(
-        "/gui/",
-        "/schedule/",
-        "/error_logs/",
-        "/crash_logs/",
-        "/logcat/",
-    )
+    private val ROLLING_DIR_MARKERS = LogCatalog.ROLLING_DIRS.map { "/$it/" }
 
     private val SCREENSHOT_EXTENSIONS = setOf("png", "jpg", "jpeg")
 
     fun collect(debugDir: File): List<File> {
         if (!debugDir.isDirectory) return emptyList()
-        val exportPrefix = File(debugDir, EXPORT_DIR_NAME).invariantSeparatorsPath
+        val exportPrefix = File(debugDir, LogCatalog.EXPORT_DIR).invariantSeparatorsPath
         return select(
             debugDir.walkTopDown()
                 .filter { file ->
@@ -77,11 +70,12 @@ object LogExportCollector {
     /** 拆出优先必留段与按时间倒序的历史滚动段 */
     fun partitionLogsForExport(files: List<File>, baseDir: File): Pair<List<File>, List<File>> {
         val relOf = files.associateWith { it.relativeTo(baseDir).invariantSeparatorsPath }
-        fun newestOf(regex: Regex) = files
-            .filter { regex.matches(relOf.getValue(it)) }
-            .maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
-        val newestRemote = newestOf(REMOTE_SLOT_REGEX)
-        val newestCore = newestOf(CORE_SLOT_REGEX)
+        val rings = listOf(LogCatalog.CORE, LogCatalog.REMOTE)
+        // 槽号不代表新旧，每个环只把最新一槽当必留
+        val newestSlots = rings.mapNotNull { ring ->
+            files.filter { ring.isMirror(relOf.getValue(it)) }
+                .maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
+        }.toSet()
 
         val priority = ArrayList<File>(files.size)
         val older = ArrayList<File>()
@@ -89,8 +83,7 @@ object LogExportCollector {
             val rel = relOf.getValue(file)
             val isOlderRolling = OLDER_NUMBERED_REGEX.matches(rel) ||
                 LEGACY_LOGCAT_REGEX.matches(rel) ||
-                (REMOTE_SLOT_REGEX.matches(rel) && file != newestRemote) ||
-                (CORE_SLOT_REGEX.matches(rel) && file != newestCore)
+                (file !in newestSlots && rings.any { it.isMirror(rel) })
             if (isOlderRolling) {
                 older += file
             } else {
@@ -102,9 +95,6 @@ object LogExportCollector {
     }
 
     private val OLDER_NUMBERED_REGEX = Regex("""^error_logs/error\.[1-9][0-9]*\.log$""")
-    /** worker 日志环的镜像，槽号不代表新旧 */
-    private val CORE_SLOT_REGEX = Regex("""^logcat/core/core\.[0-9]+\.log$""")
-    private val REMOTE_SLOT_REGEX = Regex("""^logcat/remote/remote\.[0-9]+\.log$""")
     private val LEGACY_LOGCAT_REGEX = Regex("""^logcat/.+/logcat_.*\.log$""")
 
     private fun isUnderRollingDir(path: String): Boolean {

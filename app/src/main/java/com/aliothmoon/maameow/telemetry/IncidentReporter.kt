@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.telemetry
 
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,7 +16,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.nio.ByteBuffer
-import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -176,19 +176,14 @@ internal class IncidentReporter(
     )
 
     private fun latestSessionLog(store: EvidenceStore): EvidenceFile? =
-        store.list(SESSION_LOG_DIR).orEmpty()
+        store.list(LogCatalog.SESSION_DIR).orEmpty()
             .filter { it.startsWith(SESSION_LOG_PREFIX) }
             // 文件名里是 yyyyMMdd_HHmmss，字典序即时间序
             .maxOrNull()
-            ?.let { EvidenceFile("$SESSION_LOG_DIR/$it", kind = "session", core = false) }
+            ?.let { EvidenceFile("${LogCatalog.SESSION_DIR}/$it", kind = "session", core = false) }
 
     internal companion object {
-        private const val SESSION_LOG_DIR = "gui"
         private const val SESSION_LOG_PREFIX = "meow_log_"
-        private const val REMOTE_LOG_DIR = "logcat/remote"
-        private val REMOTE_SLOT_REGEX = Regex("""^remote\.\d+\.log$""")
-        private const val CORE_LOG_DIR = "logcat/core"
-        private val CORE_SLOT_REGEX = Regex("""^core\.\d+\.log$""")
 
         /** 进程 logcat 限额，防挤占 asst.log */
         private const val PROCESS_LOG_MAX_BYTES = 128L * 1024
@@ -203,27 +198,27 @@ internal class IncidentReporter(
             "duplicate", "the same failure already carried a screenshot in this run"
         )
 
-        val CORE_LOG = EvidenceFile("asst.log", kind = "maacore", core = true)
-        val APP_LOG = EvidenceFile("error_logs/error.log", kind = "app", core = false)
+        val CORE_LOG = EvidenceFile(LogCatalog.ASST_LOG, kind = "maacore", core = true)
+        val APP_LOG = EvidenceFile(LogCatalog.APP_ERROR_LOG, kind = "app", core = false)
         val CORE_PROCESS_LOG = EvidenceFile(
-            "logcat/core/core.log",
+            LogCatalog.CORE_RECOVERED_LOG,
             kind = "core_logcat",
             core = false,
             maxBytes = PROCESS_LOG_MAX_BYTES,
         )
-        private val CRASH_LOG = EvidenceFile(MaaFiles.MAACORE_CRASH_LOG, kind = "maacore", core = true)
+        private val CRASH_LOG = EvidenceFile(LogCatalog.CRASH_LOG, kind = "maacore", core = true)
 
         fun latestRemoteLog(store: EvidenceStore): EvidenceFile? =
-            latestSlot(store, REMOTE_LOG_DIR, REMOTE_SLOT_REGEX, "remote_logcat")
+            latestSlot(store, LogCatalog.REMOTE, "remote_logcat")
 
         /** worker 日志环里最新的一槽（logcat/core/core.log 只留给崩溃补写） */
         fun latestCoreSlot(store: EvidenceStore): EvidenceFile? =
-            latestSlot(store, CORE_LOG_DIR, CORE_SLOT_REGEX, "core_logcat")
+            latestSlot(store, LogCatalog.CORE, "core_logcat")
 
-        private fun latestSlot(store: EvidenceStore, dir: String, regex: Regex, kind: String): EvidenceFile? =
-            store.list(dir).orEmpty()
-                .filter { regex.matches(it) }
-                .map { EvidenceFile("$dir/$it", kind = kind, core = false, maxBytes = PROCESS_LOG_MAX_BYTES) }
+        private fun latestSlot(store: EvidenceStore, ring: LogCatalog.Ring, kind: String): EvidenceFile? =
+            store.list(ring.mirrorDir).orEmpty()
+                .filter { ring.isSlot(it) }
+                .map { EvidenceFile("${ring.mirrorDir}/$it", kind = kind, core = false, maxBytes = PROCESS_LOG_MAX_BYTES) }
                 .filter { (store.length(it) ?: 0L) > 0L }
                 .maxWithOrNull(compareBy<EvidenceFile> { store.lastModified(it) ?: 0L }.thenBy { it.path })
 

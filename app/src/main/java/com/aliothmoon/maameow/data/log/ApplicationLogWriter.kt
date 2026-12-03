@@ -6,6 +6,7 @@ import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import com.aliothmoon.maameow.utils.log.NativeLogLib
 import java.io.File
 import java.time.ZonedDateTime
@@ -18,14 +19,13 @@ class ApplicationLogWriter(
 ) {
 
     companion object {
-        private const val LOG_DIR_NAME = "error_logs"
         private const val BASE_NAME = "error"
         private const val EXT = "log"
         private const val RETRY_INTERVAL_MS = 3_000L
     }
 
     private val logDir: File by lazy {
-        File(pathConfig.debugDir, LOG_DIR_NAME)
+        File(pathConfig.debugDir, LogCatalog.APP_ERROR_DIR)
     }
 
     private val initLock = Any()

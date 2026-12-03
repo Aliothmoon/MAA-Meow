@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.data.log
 
 import com.aliothmoon.maameow.remote.DebugEntry
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import java.io.File
 import kotlin.math.abs
 
@@ -10,15 +11,13 @@ import kotlin.math.abs
  */
 internal object DebugReconcile {
 
-    val APP_OWNED = setOf("gui", "logcat", "screenshots", "export", "crash_logs", "error_logs", "remote")
-
     /** 外置存储的修改时间可能只精确到秒 */
     private const val MTIME_TOLERANCE_MS = 2_000L
 
     class Plan(val pull: List<DebugEntry>, val delete: List<String>)
 
     fun plan(remote: List<DebugEntry>, localRoot: File): Plan {
-        val managed = remote.mapNotNull { topDir(it.path) }.toSet() - APP_OWNED
+        val managed = remote.mapNotNull { topDir(it.path) }.toSet() - LogCatalog.APP_OWNED_DIRS
         val wanted = remote.filter { topDir(it.path) in managed }.associateBy { it.path }
         val pull = wanted.values.filter { entry ->
             val f = File(localRoot, entry.path)

@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Process
 import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -18,7 +19,6 @@ import kotlin.system.exitProcess
 class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExceptionHandler {
 
     companion object {
-        const val CRASH_LOG_DIR = "crash_logs"
         private val HEADER_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss (Z)")
         private val FILE_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
 
@@ -68,7 +68,7 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
         try {
             Timber.e(throwable, "Uncaught exception occurred")
             writeCrashReport(
-                crashDir = File(pathConfig.debugDir, CRASH_LOG_DIR),
+                crashDir = File(pathConfig.debugDir, LogCatalog.APP_CRASH_DIR),
                 filePrefix = "crash",
                 throwable = throwable,
                 appVersion = getAppVersion(),
@@ -82,7 +82,7 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
 
     suspend fun cleanOldCrashLogs(): Unit = withContext(Dispatchers.IO) {
         try {
-            val crashDir = File(pathConfig.debugDir, CRASH_LOG_DIR)
+            val crashDir = File(pathConfig.debugDir, LogCatalog.APP_CRASH_DIR)
             if (crashDir.exists() && crashDir.isDirectory) {
                 val files = crashDir.listFiles()?.sortedByDescending { it.lastModified() }
                 files?.let {

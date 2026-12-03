@@ -15,9 +15,6 @@ object MaaFiles {
     const val VERSION_FILE = "version.json"
     const val APP_VERSION_FILE = ".version"
 
-    /** release 版 MaaCore 写在 UserDir 根，不在 debug/ 下 */
-    const val MAACORE_CRASH_LOG = "crash.log"
-
     /** Android 特化覆盖目录名 */
     const val OVERRIDES = "overrides"
 

@@ -5,8 +5,8 @@ import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.domain.service.CrashRecoveryRecorder
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import com.aliothmoon.maameow.utils.log.NativeLogLib
-import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -156,13 +156,13 @@ class CrashLogRecovery(
                 if (NativeLogLib.isInitialized()) {
                     NativeLogLib.writeRaw(content)
                 } else {
-                    appendFile(File(pathConfig.debugDir, "error_logs/error.log"), content)
+                    appendFile(File(pathConfig.debugDir, LogCatalog.APP_ERROR_LOG), content)
                 }
             }
 
-            Target.CORE -> appendFile(File(pathConfig.debugDir, "logcat/core/core.log"), content)
+            Target.CORE -> appendFile(File(pathConfig.debugDir, LogCatalog.CORE_RECOVERED_LOG), content)
             // 写内部槽，外置那份由镜像带过去
-            Target.REMOTE -> appendFile(RemoteLogRingSlots.newestSlotFile(pathConfig.outDir), content)
+            Target.REMOTE -> appendFile(LogCatalog.REMOTE.newestSlot(pathConfig.outDir), content)
         }
     }
 

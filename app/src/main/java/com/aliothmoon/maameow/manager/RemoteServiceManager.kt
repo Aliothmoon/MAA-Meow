@@ -6,12 +6,11 @@ import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import android.util.Log
-import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.root.RootServiceBootstrapRegistry
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import com.aliothmoon.maameow.utils.log.NativeLogLib
-import com.aliothmoon.maameow.utils.log.RemoteLogRingSlots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -215,10 +214,10 @@ object RemoteServiceManager {
         val remoteLogDir = pathConfig.outDir
         RootServiceBootstrapRegistry.setRemoteLogProvider {
             runCatching {
-                val fds = RemoteLogRingSlots.openForHandshake(remoteLogDir, LogConfig.REMOTE_LOG_RING_SLOTS)
+                val fds = LogCatalog.REMOTE.openAppend(remoteLogDir)
                 RootServiceBootstrapRegistry.RemoteLogHandshake(
                     fds = fds,
-                    maxSegmentBytes = LogConfig.REMOTE_LOG_SEGMENT_BYTES,
+                    maxSegmentBytes = LogCatalog.REMOTE.segmentBytes,
                     minPriority = if (appSettings.debugMode.value) Log.VERBOSE else Log.WARN,
                     tzOffsetSec = NativeLogLib.currentTzOffsetSeconds(),
                 )

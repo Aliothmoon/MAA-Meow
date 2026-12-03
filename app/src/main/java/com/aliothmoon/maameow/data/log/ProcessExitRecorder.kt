@@ -13,7 +13,7 @@ import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.ProcessExitJournal
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.ProcessExitRecord
-import com.aliothmoon.maameow.utils.CrashHandler
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,7 +88,7 @@ class ProcessExitRecorder(
                 out.copyOf(total)
             }
             if (bytes.isEmpty()) return
-            val crashDir = File(pathConfig.debugDir, CrashHandler.CRASH_LOG_DIR).apply { mkdirs() }
+            val crashDir = File(pathConfig.debugDir, LogCatalog.APP_CRASH_DIR).apply { mkdirs() }
             val ts = Instant.ofEpochMilli(info.timestamp)
                 .atZone(ZoneId.systemDefault())
                 .format(ANR_FILE_FMT)
