@@ -51,7 +51,10 @@ class SubTaskHandlerInfrastMallTest {
     )
 
     @Before
-    fun setUp() = MaaStringRes.clearCacheForTest()
+    fun setUp() {
+        clearMocks(ServerTimezone)
+        MaaStringRes.clearCacheForTest()
+    }
 
     @After
     fun tearDown() {

@@ -460,6 +460,23 @@ class MaaResourceLoaderTest {
     }
 
     @Test
+    fun load_keepsOutputMode_whenFallbackMountFails() = runBlocking {
+        withEnv { env ->
+            env.elevatedAlive.set(true)
+            val core = env.coreSession.getOrNull()!!
+            var calls = 0
+            every { core.mountLayers(any(), any()) } answers {
+                if (calls++ == 0) throw DeadObjectException()
+                false
+            }
+
+            env.loader.load("Official")
+
+            verify(exactly = 0) { env.coreSession.localOutputs = true }
+        }
+    }
+
+    @Test
     fun load_propagatesNonDeadObjectException_withoutRetryingRestart() = runBlocking {
         withEnv { env ->
             val core = env.coreSession.getOrNull()!!

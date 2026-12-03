@@ -13,6 +13,7 @@ fun coVerifyEventually(
     settleMs: Long = 200,
     block: suspend MockKVerificationScope.() -> Unit,
 ) {
+    require(exactly >= 1) { "exactly = 0 第一步直接通过，只剩 settleMs 的窗口，验证不调用请自己控制等待" }
     coVerify(timeout = timeoutMs, atLeast = exactly, verifyBlock = block)
     Thread.sleep(settleMs)
     coVerify(exactly = exactly, verifyBlock = block)

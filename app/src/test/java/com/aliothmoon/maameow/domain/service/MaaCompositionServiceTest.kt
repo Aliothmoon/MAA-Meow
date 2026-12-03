@@ -1,7 +1,9 @@
 package com.aliothmoon.maameow.domain.service
 
 import android.content.Context
+import android.os.DeadObjectException
 import android.os.IBinder
+import android.os.SystemClock
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
@@ -24,10 +26,13 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.AfterClass
@@ -68,6 +73,7 @@ class MaaCompositionServiceTest {
         sessionLogger: MaaSessionLogger = mockk(relaxed = true),
         taskChainState: TaskChainState = mockk(relaxed = true),
         hotUpdate: HotUpdateGate = mockk(relaxed = true),
+        telemetry: RunTelemetry = mockk(relaxed = true),
     ) = MaaCompositionService(
         context = context,
         resourceLoader = resourceLoader,
@@ -92,7 +98,7 @@ class MaaCompositionServiceTest {
         toolboxResultCollector = mockk(relaxed = true),
         coreSession = mockk(relaxed = true),
         mountPlanner = mockk(relaxed = true),
-        telemetry = mockk(relaxed = true),
+        telemetry = telemetry,
         screenGate = mockk(relaxed = true),
         processExitJournal = mockk(relaxed = true),
         hotUpdate = hotUpdate,
@@ -326,6 +332,37 @@ class MaaCompositionServiceTest {
         coVerify(exactly = 1) { sessionLogger.appendAndWait(any(), LogLevel.WARNING) }
     }
 
+    @Test
+    fun deathDuringStart_failureAfterwardKeepsErrorAndIsNotReportedAgain() = runBlocking {
+        val deaths = MutableSharedFlow<ServiceDeathInfo>()
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+        val service = createService(
+            appSettings = mockk(relaxed = true) {
+                every { runMode } returns MutableStateFlow(RunMode.BACKGROUND)
+                every { runDurationLimitEnabled } returns MutableStateFlow(false)
+                every { runDurationLimitMinutes } returns MutableStateFlow(0)
+                every { virtualDisplayBackend } returns MutableStateFlow(VirtualDisplayBackend.LEGACY)
+            },
+            resourceLoader = mockk(relaxed = true) {
+                coEvery { ensureLoaded(any()) } returns Result.success(Unit)
+            },
+            taskChainState = mockk(relaxed = true) { every { profileId } returns MutableStateFlow("") },
+            serviceDiedEvent = deaths,
+            telemetry = telemetry,
+        )
+        // 启动中进程死了：死亡处理先置 ERROR，随后调用方拿到 DeadObjectException
+        coEvery { RemoteServiceManager.useRemoteService<MaaCompositionService.StartResult>(any(), any()) } coAnswers {
+            deaths.emit(ServiceDeathInfo(ServiceDeathInfo.Cause.CORE_DIED, pid = 42))
+            withTimeout(3_000) { service.state.first { it == MaaExecutionState.ERROR } }
+            throw DeadObjectException()
+        }
+
+        service.start(emptyList(), CLIENT, null)
+
+        assertEquals(MaaExecutionState.ERROR, service.state.value)
+        coVerify(exactly = 0) { telemetry.onStartFailed(any(), any()) }
+    }
+
     // ==================== 预加载资源 ====================
 
     private var currentClient = CLIENT
@@ -420,11 +457,16 @@ class MaaCompositionServiceTest {
             mockkObject(ShizukuManager, RootManager)
             stubBackends()
             mockkObject(RemoteAccessCoordinator)
+            // 进 STARTING 会拿运行唤醒锁
+            mockkStatic(SystemClock::class)
+            every { SystemClock.elapsedRealtime() } returns 0L
         }
 
         @JvmStatic
         @AfterClass
         fun unmockObjects() =
-            unmockkObject(RemoteAccessCoordinator, ShizukuManager, RootManager, RemoteServiceManager)
+            unmockkObject(RemoteAccessCoordinator, ShizukuManager, RootManager, RemoteServiceManager).also {
+                unmockkStatic(SystemClock::class)
+            }
     }
 }
