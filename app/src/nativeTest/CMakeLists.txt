@@ -25,3 +25,11 @@ add_executable(worker_vfs_test
 target_include_directories(worker_vfs_test PRIVATE
         ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/proxy ${NATIVE_SRC}/pak .)
 target_link_libraries(worker_vfs_test z log)
+
+# 冒烟测试：要装好的 App 与参数，只由 native_tests.py --smoke 运行
+add_executable(worker_smoke
+        worker_smoke.cpp
+        ${NATIVE_SRC}/worker/worker_wire.cpp
+        ${NATIVE_SRC}/worker/host/worker_spawn.cpp)
+target_include_directories(worker_smoke PRIVATE ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/host)
+target_link_libraries(worker_smoke dl log)

@@ -45,8 +45,23 @@ target_link_libraries(maavfs
         android
         log)
 
-# ── libmaaworker.so：worker 进程内的 proxy（文件 hook + 挂载表 + 崩溃接管）──
+# ── libmaacore_worker.so：worker 可执行文件，薄 main，纯 C 不依赖 libc++_shared ──
+add_executable(maacore_worker worker/main.c)
+set_target_properties(maacore_worker PROPERTIES
+        OUTPUT_NAME "libmaacore_worker"
+        SUFFIX ".so"
+        LINKER_LANGUAGE C)
+target_link_libraries(maacore_worker log dl)
+
+# ── libmaaworker.so：worker 主体（ctrl 服务、MaaCore API、帧与输入导出、文件 hook、挂载表、崩溃接管）──
+# 由 worker main 以 RTLD_LOCAL 加载，ControlUnit 按 library_path 取同一实例
 add_library(maaworker SHARED
+        worker/maaworker/core_api.h
+        worker/maaworker/core_api.cpp
+        worker/maaworker/frame_bridge.h
+        worker/maaworker/frame_bridge.cpp
+        worker/maaworker/wlog.h
+        worker/maaworker/worker_entry.cpp
         worker/worker_proto.h
         worker/worker_wire.h
         worker/worker_wire.cpp
@@ -63,12 +78,16 @@ add_library(maaworker SHARED
         worker/proxy/vfs_table.h
         worker/proxy/vfs_table.cpp)
 target_include_directories(maaworker PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_CURRENT_SOURCE_DIR}/meowlog
         ${CMAKE_CURRENT_SOURCE_DIR}/worker
         ${CMAKE_CURRENT_SOURCE_DIR}/worker/proxy)
 target_compile_options(maaworker PRIVATE -O2)
 target_link_libraries(maaworker
         pak_core
+        meowlog
         bytehook::bytehook
+        android
         z
         log)
 
