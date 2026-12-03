@@ -42,7 +42,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
         fun onCallback(msg: Int, json: String)
     }
 
-    data class UnexpectedCoreDeath(val pid: Int, val diedAtMs: Long)
+    data class UnexpectedCoreDeath(val pid: Int, val diedAtMs: Long, val exit: String)
 
     private val mutex = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -203,7 +203,24 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
         _service.value = null
         Timber.w("MaaCore worker exited: %s (expected=%s)", json, stopping)
         if (!stopping) {
-            _unexpectedDeath.tryEmit(UnexpectedCoreDeath(pid, System.currentTimeMillis()))
+            _unexpectedDeath.tryEmit(UnexpectedCoreDeath(pid, System.currentTimeMillis(), describeExit(info)))
+        }
+    }
+
+    /** worker 退出方式，取值见 worker_host.h 的 ExitReason 与 worker_proto.h 的退出码 */
+    private fun describeExit(info: JSONObject): String {
+        val signaled = info.optBoolean("signaled")
+        val value = info.optInt("value")
+        return when (info.optInt("reason")) {
+            REASON_CRASH_HANG -> "killed: stuck in crash handler"
+            REASON_HANG -> "killed: heartbeat timeout"
+            else -> when {
+                signaled -> "terminated by signal $value"
+                value == EXIT_UNCAUGHT -> "exit code 1 (uncaught exception)"
+                value == EXIT_LAUNCH_FAILED -> "exit code 90 (launch failed)"
+                value == EXIT_EXEC_FAILED -> "exit code 127 (exec failed)"
+                else -> "exit code $value"
+            }
         }
     }
 
@@ -215,5 +232,10 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) {
 
     private companion object {
         const val CATCH_UP_INTERVAL_MS = 10_000L
+        const val REASON_CRASH_HANG = 2
+        const val REASON_HANG = 3
+        const val EXIT_UNCAUGHT = 1
+        const val EXIT_LAUNCH_FAILED = 90
+        const val EXIT_EXEC_FAILED = 127
     }
 }

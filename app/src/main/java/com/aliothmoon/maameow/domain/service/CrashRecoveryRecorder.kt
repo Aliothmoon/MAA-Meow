@@ -4,7 +4,8 @@ import com.aliothmoon.maameow.RemoteService
 
 interface CrashRecoveryRecorder {
 
-    fun recordUnexpectedCoreDeath(deadPid: Int, diedAtMs: Long)
+    /** [exit] 为 worker 的退出方式说明（信号、退出码或被宿主杀掉的原因） */
+    fun recordUnexpectedCoreDeath(deadPid: Int, diedAtMs: Long, exit: String)
 
     fun recordUnexpectedRemoteDeath(deadPid: Int, diedAtMs: Long)
 

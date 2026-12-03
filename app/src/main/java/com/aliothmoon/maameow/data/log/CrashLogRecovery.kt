@@ -30,6 +30,7 @@ class CrashLogRecovery(
         val deadPid: Int,
         val processName: String,
         val diedAtMs: Long,
+        val exit: String = "",
     )
 
     private val appContext = context.applicationContext
@@ -39,13 +40,14 @@ class CrashLogRecovery(
     private val prefs by lazy { appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val inFlightKeys = HashSet<String>()
 
-    override fun recordUnexpectedCoreDeath(deadPid: Int, diedAtMs: Long) {
+    override fun recordUnexpectedCoreDeath(deadPid: Int, diedAtMs: Long, exit: String) {
         if (deadPid <= 0) return
         val item = PendingCrash(
             target = Target.CORE,
             deadPid = deadPid,
-            processName = "${appContext.packageName}:maacore",
+            processName = WORKER_PROCESS,
             diedAtMs = diedAtMs,
+            exit = exit,
         )
         val srv = RemoteServiceManager.getInstanceOrNull()
         if (srv != null) {
@@ -69,8 +71,7 @@ class CrashLogRecovery(
 
     override fun recordSelfNativeCrash(deadPid: Int, processName: String, diedAtMs: Long) {
         if (deadPid <= 0) return
-        val target = if (processName.endsWith(":maacore")) Target.CORE else Target.APP
-        val item = PendingCrash(target, deadPid, processName, diedAtMs)
+        val item = PendingCrash(Target.APP, deadPid, processName, diedAtMs)
         val srv = RemoteServiceManager.getInstanceOrNull()
         if (srv != null) {
             scope.launch { recoverOne(srv, item) }
@@ -123,7 +124,7 @@ class CrashLogRecovery(
             }.getOrNull() ?: return false
         }
 
-        if (dump.isBlank()) {
+        if (dump.isBlank() && item.exit.isEmpty()) {
             // 未捞到不写持久水位，避免 crash_dump 尚未写完时永久跳过后续补捞
             releaseClaim(dedupKey)
             return true
@@ -137,8 +138,10 @@ class CrashLogRecovery(
             append(" pid=").append(item.deadPid)
             append(" proc=").append(item.processName)
             append(") ==========\n")
+            // worker 被宿主杀掉（卡死）或正常退出码时没有 tombstone，退出方式本身就是线索
+            if (item.exit.isNotEmpty()) append("exit: ").append(item.exit).append('\n')
             append(dump)
-            if (!dump.endsWith('\n')) append('\n')
+            if (dump.isNotEmpty() && !dump.endsWith('\n')) append('\n')
             append("========== End Recovered Native Crash ==========\n")
         }
 
@@ -209,5 +212,6 @@ class CrashLogRecovery(
         const val MAX_PERSISTED_KEYS = 24
         const val LOOKBACK_MS = 10_000L
         const val TOMBSTONE_RETRY_DELAY_MS = 600L
+        const val WORKER_PROCESS = "libmaacore_worker.so"
     }
 }
