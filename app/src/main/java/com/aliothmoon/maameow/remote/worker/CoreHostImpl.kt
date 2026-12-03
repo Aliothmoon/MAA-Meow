@@ -1,9 +1,11 @@
 package com.aliothmoon.maameow.remote.worker
 
 import android.os.DeadObjectException
+import android.os.ParcelFileDescriptor
 import com.aliothmoon.maameow.ICoreEventCallback
 import com.aliothmoon.maameow.ICoreHost
 import com.aliothmoon.maameow.MaaCoreService
+import com.aliothmoon.maameow.bridge.NativeBridgeLib
 import com.aliothmoon.maameow.bridge.WorkerHostLib
 import com.aliothmoon.maameow.maa.InputControlUtils
 import com.aliothmoon.maameow.remote.CoreEvent
@@ -35,7 +37,11 @@ internal class CoreHostImpl(
 
     override fun startWorker(): Int = synchronized(startLock) {
         WorkerHostLib.pid().takeIf { it > 0 }?.let { return it }
-        WorkerHostLib.start(nativeLibDir).also { Ln.i("$TAG: worker started pid=$it") }
+        val pid = WorkerHostLib.start(nativeLibDir)
+        Ln.i("$TAG: worker started pid=$pid")
+        // 虚拟屏先于 worker 存在时补推一次，经 onShmChanged 走到 attachShm
+        if (pid > 0 && NativeBridgeLib.LOADED) NativeBridgeLib.pushCurrentShm()
+        pid
     }
 
     override fun stopWorker() = WorkerHostLib.shutdown(SHUTDOWN_GRACE_MS)
@@ -53,6 +59,20 @@ internal class CoreHostImpl(
     override fun eventsSince(seq: Long): List<CoreEvent> = log.since(seq)
 
     fun setStaleGuard(active: Boolean) = staleGuard(active)
+
+    /** 帧共享内存交给 worker；worker 映射后自己持有，这里的 fd 由调用方关闭 */
+    fun attachShm(pixels: ParcelFileDescriptor, ctrl: ParcelFileDescriptor) {
+        if (WorkerHostLib.pid() <= 0) return
+        val r = CoreWire.Reply(
+            WorkerHostLib.call(CoreWire.ATTACH_SHM, ByteArray(0), intArrayOf(pixels.fd, ctrl.fd), SHM_CALL_TIMEOUT_MS),
+        )
+        if (!r.isOk) Ln.w("$TAG: attachShm -> ${r.status}")
+    }
+
+    fun detachShm(epoch: Int) {
+        if (WorkerHostLib.pid() <= 0) return
+        WorkerHostLib.call(CoreWire.DETACH_SHM, CoreWire.Writer().i32(epoch).bytes(), null, SHM_CALL_TIMEOUT_MS)
+    }
 
     override fun onEvent(msg: Int, jsonUtf8: ByteArray) {
         // 终态先关残影守卫，避免与下一轮 Start 竞态
@@ -78,6 +98,8 @@ internal class CoreHostImpl(
 
     override fun onWorkerExit(pid: Int, signaled: Boolean, value: Int, reason: Int) {
         staleGuard(false)
+        // 死掉的 worker 可能还占着槽位，写端会一直绕开它
+        if (NativeBridgeLib.LOADED) NativeBridgeLib.clearRemotePinnedSlot()
         val json = JSONObject()
             .put("pid", pid)
             .put("signaled", signaled)
@@ -100,5 +122,6 @@ internal class CoreHostImpl(
     private companion object {
         const val TAG = "CoreHost"
         const val SHUTDOWN_GRACE_MS = 3_000
+        const val SHM_CALL_TIMEOUT_MS = 3_000
     }
 }

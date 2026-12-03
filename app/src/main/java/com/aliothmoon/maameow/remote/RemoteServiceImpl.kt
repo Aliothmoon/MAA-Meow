@@ -124,6 +124,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
             pixelsFd: ParcelFileDescriptor,
             ctrlFd: ParcelFileDescriptor,
         ) {
+            if (coreHostDelegate.isInitialized()) coreHost.attachShm(pixelsFd, ctrlFd)
             val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return
             runCatching {
                 cb.onShmAttached(pixelsFd, ctrlFd)
@@ -131,6 +132,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
         }
 
         override fun onShmDetached(epoch: Int) {
+            if (coreHostDelegate.isInitialized()) coreHost.detachShm(epoch)
             val cb = synchronized(bridgeLock) { bridgeShmCallback } ?: return
             runCatching { cb.onShmDetached(epoch) }
                 .onFailure { Ln.w("$TAG: push onShmDetached failed: ${it.message}") }
@@ -138,13 +140,14 @@ class RemoteServiceImpl : RemoteService.Stub() {
     }
 
     // MaaCore worker：首次取用时才挂上 WorkerHostLib 监听
-    private val coreHost by lazy {
+    private val coreHostDelegate = lazy {
         CoreHostImpl(
             nativeLibDir = RootUserService.nativeLibraryDir(),
             startApp = ::startGameOnDisplay,
             staleGuard = ::setStaleFrameGuardActive,
         )
     }
+    private val coreHost by coreHostDelegate
 
     // 主屏真实触摸会占满全局 userActivity 节流，预览或任务期间单独给 VD 续命
     private val keepAliveLock = Any()
