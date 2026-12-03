@@ -1,6 +1,10 @@
 package com.aliothmoon.maameow.maa.callback
 
+import com.alibaba.fastjson2.JSONObject
+import com.aliothmoon.maameow.data.model.toolbox.DepotItem
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
+import com.aliothmoon.maameow.data.repository.DepotRepository
+import com.aliothmoon.maameow.data.repository.DepotSnapshot
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
 import com.aliothmoon.maameow.data.resource.CharacterInfo
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
@@ -10,10 +14,10 @@ import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** 对齐上游 #17414：升变形态保留原 ID，未拥有按名字判 */
-class ToolboxResultCollectorOperBoxTest {
+class ToolboxResultCollectorTest {
 
     private val amiya = CharacterInfo(id = "char_002_amiya", name = "阿米娅", profession = "CASTER", rarity = 5)
     private val amiyaGuard = CharacterInfo(id = "char_1001_amiya2", name = "阿米娅", profession = "WARRIOR", rarity = 5)
@@ -25,16 +29,53 @@ class ToolboxResultCollectorOperBoxTest {
     /** 花名册不含升变形态，同 ResourceDataManager.operators */
     private val roster = listOf(amiya, kroos).associateBy { it.id }
 
+    private val depotRepository = mockk<DepotRepository>()
     private val operBoxRepository = mockk<OperBoxRepository>(relaxed = true)
     private val collector = ToolboxResultCollector(
-        resourceDataManager = mockk(relaxed = true) {
+        resourceDataManager = mockk<ResourceDataManager>(relaxed = true) {
             every { operators } returns MutableStateFlow(roster)
             every { getCharacterById(any()) } answers { all[firstArg<String>()] }
         },
         achievementRepository = mockk(relaxed = true),
-        depotRepository = mockk(relaxed = true),
+        depotRepository = depotRepository,
         operBoxRepository = operBoxRepository,
     )
+
+    // ==================== 仓库识别 ====================
+    // 仓库识别结果落库：只收最终且非空的结果
+
+    private fun result(done: Boolean, data: String) = JSONObject.of("done", done, "data", data)
+
+    @Test
+    fun finalResult_returnsStoredSnapshot() {
+        val stored = DepotSnapshot(items = mapOf("30011" to 5), syncTimeMillis = 1L)
+        every { depotRepository.set(any()) } returns stored
+
+        assertEquals(stored, collector.onDepotResult(result(true, """{"30011":5,"30012":0}""")))
+        verify { depotRepository.set(listOf(DepotItem("30011", 5))) }
+    }
+
+    @Test
+    fun partialResult_isIgnored() {
+        assertNull(collector.onDepotResult(result(false, """{"30011":5}""")))
+        verify(exactly = 0) { depotRepository.set(any()) }
+    }
+
+    @Test
+    fun emptyResult_keepsPreviousDepot() {
+        assertNull(collector.onDepotResult(result(true, """{"30011":0}""")))
+        verify(exactly = 0) { depotRepository.set(any()) }
+    }
+
+    @Test
+    fun notWritten_returnsNull() {
+        every { depotRepository.set(any()) } returns null
+
+        assertNull(collector.onDepotResult(result(true, """{"30011":5}""")))
+    }
+
+    // ==================== 干员识别 ====================
+    // 对齐上游 #17414：升变形态保留原 ID，未拥有按名字判
 
     private fun owned(info: CharacterInfo, elite: Int = 2) = OperBoxOperator(
         id = info.id,

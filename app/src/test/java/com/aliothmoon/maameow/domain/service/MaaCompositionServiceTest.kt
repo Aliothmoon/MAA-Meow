@@ -1,0 +1,430 @@
+package com.aliothmoon.maameow.domain.service
+
+import android.content.Context
+import android.os.IBinder
+import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.RemoteService
+import com.aliothmoon.maameow.constant.DefaultDisplayConfig
+import com.aliothmoon.maameow.data.model.LogLevel
+import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.TaskChainState
+import com.aliothmoon.maameow.domain.models.RemoteBackend
+import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
+import com.aliothmoon.maameow.domain.models.WorkerExit
+import com.aliothmoon.maameow.domain.state.MaaExecutionState
+import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
+import com.aliothmoon.maameow.manager.RemoteAccessState
+import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.manager.RootManager
+import com.aliothmoon.maameow.manager.ShizukuManager
+import io.mockk.clearMocks
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.AfterClass
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.BeforeClass
+import org.junit.Test
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+class MaaCompositionServiceTest {
+
+    private val calls = mutableListOf<String>()
+
+    @Before
+    fun setUp() {
+        clearMocks(RemoteServiceManager, ShizukuManager, RootManager, RemoteAccessCoordinator)
+        stubBackends()
+        every { RemoteAccessCoordinator.refresh() } returns RemoteAccessState(
+            shizukuAvailable = true,
+            shizukuGranted = true,
+            configuredBackend = RemoteBackend.SHIZUKU,
+        )
+    }
+
+    /** 未指定的依赖一律 relaxed */
+    private fun createService(
+        context: Context = mockk(relaxed = true) {
+            every { applicationContext } returns mockk(relaxed = true)
+        },
+        resourceLoader: MaaResourceLoader = mockk(relaxed = true),
+        appSettings: AppSettingsManager = mockk(relaxed = true),
+        gameMuteCoordinator: GameMuteCoordinator = mockk(relaxed = true),
+        serviceDiedEvent: MutableSharedFlow<ServiceDeathInfo> = MutableSharedFlow(),
+        sessionLogger: MaaSessionLogger = mockk(relaxed = true),
+        taskChainState: TaskChainState = mockk(relaxed = true),
+        hotUpdate: HotUpdateGate = mockk(relaxed = true),
+    ) = MaaCompositionService(
+        context = context,
+        resourceLoader = resourceLoader,
+        appSettings = appSettings,
+        gameMuteCoordinator = gameMuteCoordinator,
+        unifiedStateDispatcher = mockk<UnifiedStateDispatcher>(relaxed = true) {
+            every { this@mockk.serviceDiedEvent } returns serviceDiedEvent
+        },
+        sessionLogger = sessionLogger,
+        appWatchdog = mockk<AppWatchdog>(relaxed = true) {
+            every { appDiedEvent } returns MutableSharedFlow()
+            every { displayDriftEvent } returns MutableSharedFlow()
+        },
+        gameFpsWatcher = mockk(relaxed = true),
+        taskChainState = taskChainState,
+        subTaskHandler = mockk(relaxed = true),
+        taskChainStatusTracker = mockk(relaxed = true),
+        notificationCenter = mockk(relaxed = true),
+        liveCoordinator = mockk(relaxed = true),
+        dropsRefresher = mockk(relaxed = true),
+        setParamsErrors = mockk(relaxed = true),
+        toolboxResultCollector = mockk(relaxed = true),
+        coreSession = mockk(relaxed = true),
+        mountPlanner = mockk(relaxed = true),
+        telemetry = mockk(relaxed = true),
+        screenGate = mockk(relaxed = true),
+        processExitJournal = mockk(relaxed = true),
+        hotUpdate = hotUpdate,
+    )
+
+    // ==================== 关游戏与启动游戏 ====================
+
+    private data class Env(
+        val service: MaaCompositionService,
+        val appSettings: AppSettingsManager,
+    )
+
+    private fun createEnv(
+        initiallyConnected: Boolean = true,
+        forceStopError: Throwable? = null,
+        muted: Boolean = false,
+    ): Env {
+        val remote = mockk<RemoteService> {
+            every { asBinder() } returns mockk<IBinder>()
+            every { stopVirtualDisplay() } answers {
+                calls += "stopVirtualDisplay"
+            }
+            every { forceStopGame(any()) } answers {
+                calls += "forceStopGame:${firstArg<String>()}"
+                forceStopError?.let { throw it }
+            }
+        }
+
+        val serviceState = MutableStateFlow<RemoteServiceManager.ServiceState>(
+            if (initiallyConnected) RemoteServiceManager.ServiceState.Connected(remote)
+            else RemoteServiceManager.ServiceState.Disconnected
+        )
+
+        every { RemoteServiceManager.state } returns serviceState
+        every { RemoteServiceManager.getInstanceOrNull() } answers {
+            (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
+        }
+        coEvery { RemoteServiceManager.useRemoteService<Any?>(any(), any()) } coAnswers {
+            serviceState.value = RemoteServiceManager.ServiceState.Connected(remote)
+            secondArg<suspend (RemoteService) -> Any?>().invoke(remote)
+        }
+        coEvery {
+            RemoteServiceManager.callOrRestart<Any?>(any(), any(), any(), any(), any())
+        } coAnswers {
+            val svc = firstArg<RemoteService>()
+            val block = arg<(RemoteService) -> Any?>(4)
+            block(svc)
+        }
+
+        val gameMuteCoordinator = mockk<GameMuteCoordinator>(relaxed = true) {
+            every { isMuted } returns MutableStateFlow(muted)
+            coEvery { unmute() } coAnswers {
+                calls += "unmute"
+                true
+            }
+            coEvery { mute(any()) } coAnswers {
+                calls += "mute:${firstArg<String?>()}"
+                true
+            }
+        }
+
+        val appSettings = mockk<AppSettingsManager>(relaxed = true)
+        val service = createService(appSettings = appSettings, gameMuteCoordinator = gameMuteCoordinator)
+        return Env(service, appSettings)
+    }
+
+    private fun stubBackgroundLaunch(env: Env, backendResults: List<Boolean>) {
+        val remote = RemoteServiceManager.getInstanceOrNull()!!
+        every { env.appSettings.runMode } returns MutableStateFlow(RunMode.BACKGROUND)
+        every { env.appSettings.virtualDisplayBackend } returns MutableStateFlow(VirtualDisplayBackend.LEGACY)
+        every { env.appSettings.backgroundResolution } returns MutableStateFlow(DefaultDisplayConfig.ResolutionPreference.P720)
+        val results = ArrayDeque(backendResults)
+        every { remote.setVirtualDisplayBackend(any()) } answers {
+            calls += "setVirtualDisplayBackend"
+            results.removeFirst()
+        }
+        every { remote.setVirtualDisplayMode(any()) } answers {
+            calls += "setVirtualDisplayMode"
+            true
+        }
+        every { remote.setVirtualDisplayResolution(any(), any(), any()) } answers {
+            calls += "setVirtualDisplayResolution"
+        }
+        every { remote.startVirtualDisplay() } answers {
+            calls += "startVirtualDisplay"
+            201
+        }
+        every { remote.launchGame(any()) } answers {
+            calls += "launchGame:${firstArg<String>()}"
+            true
+        }
+    }
+
+    @Test
+    fun closeGame_stopsVirtualDisplayBeforeForceStop() = runBlocking {
+        val env = createEnv()
+
+        val closed = env.service.closeGame(GAME_PKG)
+
+        assertTrue(closed)
+        assertEquals(
+            listOf("stopVirtualDisplay", "unmute", "forceStopGame:$GAME_PKG"),
+            calls,
+        )
+    }
+
+    @Test
+    fun closeGame_forceStopFailureStillStopsVirtualDisplayFirst() = runBlocking {
+        val env = createEnv(forceStopError = IllegalStateException("force stop failed"))
+
+        val closed = env.service.closeGame(GAME_PKG)
+
+        assertFalse(closed)
+        assertEquals(
+            listOf("stopVirtualDisplay", "unmute", "forceStopGame:$GAME_PKG"),
+            calls,
+        )
+    }
+
+    @Test
+    fun closeGame_disconnectedAtStopStillConnectsToForceStop() = runBlocking {
+        val env = createEnv(initiallyConnected = false)
+
+        val closed = env.service.closeGame(GAME_PKG)
+
+        assertTrue(closed)
+        assertEquals(
+            listOf("unmute", "forceStopGame:$GAME_PKG"),
+            calls,
+        )
+    }
+
+    @Test
+    fun closeGame_rethrowsCancellationException() = runBlocking {
+        val env = createEnv(forceStopError = CancellationException("cancelled"))
+
+        try {
+            env.service.closeGame(GAME_PKG)
+            fail("Expected CancellationException")
+        } catch (_: CancellationException) {
+            // expected
+        }
+        assertEquals(
+            listOf("stopVirtualDisplay", "unmute", "forceStopGame:$GAME_PKG"),
+            calls,
+        )
+    }
+
+    @Test
+    fun launchGame_closesLeftoverDisplayAndRetries_whenBackendSwitchRefused() = runBlocking {
+        val env = createEnv()
+        stubBackgroundLaunch(env, backendResults = listOf(false, true))
+
+        val launched = env.service.launchGame("Official")
+
+        assertTrue(launched)
+        assertEquals(201, env.service.backgroundDisplayId.value)
+        assertEquals(
+            listOf(
+                "setVirtualDisplayBackend",
+                "stopVirtualDisplay",
+                "unmute",
+                "setVirtualDisplayBackend",
+                "setVirtualDisplayMode",
+                "setVirtualDisplayResolution",
+                "startVirtualDisplay",
+                "launchGame:$GAME_PKG",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    fun launchGame_remutesAfterClosingLeftoverDisplay_whenMutedBeforeStart() = runBlocking {
+        val env = createEnv(muted = true)
+        stubBackgroundLaunch(env, backendResults = listOf(false, true))
+
+        val launched = env.service.launchGame("Official")
+
+        assertTrue(launched)
+        assertEquals(
+            listOf(
+                "setVirtualDisplayBackend",
+                "stopVirtualDisplay",
+                "unmute",
+                "setVirtualDisplayBackend",
+                "mute:Official",
+                "setVirtualDisplayMode",
+                "setVirtualDisplayResolution",
+                "startVirtualDisplay",
+                "launchGame:$GAME_PKG",
+            ),
+            calls,
+        )
+    }
+
+    @Test
+    fun launchGame_failsAfterSingleRetry_whenBackendSwitchStillRefused() = runBlocking {
+        val env = createEnv(muted = true)
+        stubBackgroundLaunch(env, backendResults = listOf(false, false))
+
+        val launched = env.service.launchGame("Official")
+
+        assertFalse(launched)
+        assertEquals(
+            listOf("setVirtualDisplayBackend", "stopVirtualDisplay", "unmute", "setVirtualDisplayBackend"),
+            calls,
+        )
+    }
+
+    // ==================== Core 死亡 ====================
+
+    @Test
+    fun workerDeath_logsExitAndNoKeepAliveHint() = runBlocking {
+        val deaths = MutableSharedFlow<ServiceDeathInfo>(replay = 1)
+        val sessionLogger = mockk<MaaSessionLogger>(relaxed = true)
+        val context = mockk<Context>(relaxed = true) {
+            every { applicationContext } returns mockk(relaxed = true)
+            every { getString(R.string.runlog_core_terminated) } returns "TERMINATED"
+            every { getString(R.string.runlog_core_exit_worker, *anyVararg()) } answers {
+                "EXIT:${(args[1] as Array<*>)[0]}"
+            }
+        }
+        createService(context = context, serviceDiedEvent = deaths, sessionLogger = sessionLogger)
+
+        deaths.emit(ServiceDeathInfo(ServiceDeathInfo.Cause.CORE_DIED, pid = 42, exit = WorkerExit(signaled = true, value = 11, reason = 0)))
+
+        coVerify(timeout = 3_000) { sessionLogger.completeSessionAndWait("SERVICE_DIED") }
+        coVerify { sessionLogger.appendAndWait("TERMINATED", LogLevel.ERROR) }
+        coVerify { sessionLogger.appendAndWait("EXIT:terminated by signal 11 (SIGSEGV)", LogLevel.WARNING) }
+        coVerify(exactly = 1) { sessionLogger.appendAndWait(any(), LogLevel.WARNING) }
+    }
+
+    // ==================== 预加载资源 ====================
+
+    private var currentClient = CLIENT
+
+    /** 热更落盘与 prepareResources 共用 startMutex，awaitFresh 里模拟一次落盘 */
+    private inner class CommittingGate : HotUpdateGate {
+        lateinit var service: MaaCompositionService
+        var afterCommit: () -> Unit = {}
+        override val coreRevision = MutableStateFlow(0)
+
+        override suspend fun awaitFresh(clientType: String, budget: Duration) {
+            calls += "awaitFresh:$clientType"
+            // 锁内调用会互等到超时
+            withTimeout(1.seconds) { service.whenIdle { calls += "commit" } }
+            afterCommit()
+        }
+    }
+
+    private val gate = CommittingGate()
+
+    private fun preparingService(): MaaCompositionService {
+        val resourceLoader = mockk<MaaResourceLoader>(relaxed = true) {
+            coEvery { ensureLoaded(any()) } coAnswers {
+                calls += "ensureLoaded:${firstArg<String>()}"
+                Result.success(Unit)
+            }
+        }
+        val taskChainState = mockk<TaskChainState>(relaxed = true) {
+            every { clientType } answers { currentClient }
+        }
+        return createService(resourceLoader = resourceLoader, taskChainState = taskChainState, hotUpdate = gate)
+            .also { gate.service = it }
+    }
+
+    private fun setState(service: MaaCompositionService, state: MaaExecutionState) {
+        val field = MaaCompositionService::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST")
+        (field.get(service) as MutableStateFlow<MaaExecutionState>).value = state
+    }
+
+    @Test
+    fun awaitsHotUpdateOutsideLock_beforeLoading() = runBlocking {
+        preparingService().prepareResources(CLIENT)
+
+        assertEquals(listOf("awaitFresh:$CLIENT", "commit", "ensureLoaded:$CLIENT"), calls)
+    }
+
+    @Test
+    fun busy_skipsHotUpdateWaitAndLoad() = runBlocking {
+        val service = preparingService()
+        setState(service, MaaExecutionState.RUNNING)
+
+        service.prepareResources(CLIENT)
+
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun clientSwitchedDuringWait_skipsStaleLoad() = runBlocking {
+        val service = preparingService()
+        gate.afterCommit = { currentClient = "YoStarJP" }
+
+        service.prepareResources(CLIENT)
+
+        assertEquals(listOf("awaitFresh:$CLIENT", "commit"), calls)
+    }
+
+    @Test
+    fun alreadyAwaited_skipsHotUpdateWait() = runBlocking {
+        preparingService().prepareResources(CLIENT, awaitHotUpdate = false)
+
+        assertEquals(listOf("ensureLoaded:$CLIENT"), calls)
+    }
+
+    companion object {
+        private const val GAME_PKG = "com.hypergryph.arknights"
+        private const val CLIENT = "YoStarEN"
+
+        private fun stubBackends() {
+            every { ShizukuManager.isAvailable() } returns true
+            every { ShizukuManager.isGranted() } returns true
+            every { RootManager.isAvailable() } returns false
+            every { RootManager.isGranted() } returns false
+        }
+
+        // 整类只挂一次，setUp 里清桩
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() {
+            mockkObject(RemoteServiceManager)
+            // RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
+            mockkObject(ShizukuManager, RootManager)
+            stubBackends()
+            mockkObject(RemoteAccessCoordinator)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() =
+            unmockkObject(RemoteAccessCoordinator, ShizukuManager, RootManager, RemoteServiceManager)
+    }
+}
