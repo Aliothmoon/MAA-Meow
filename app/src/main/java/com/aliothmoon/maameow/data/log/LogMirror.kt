@@ -35,10 +35,14 @@ internal class LogMirror(
     private val asstLog get() = File(externalDebugDir, LogCatalog.ASST_LOG)
     private val asstBak get() = File(externalDebugDir, LogCatalog.ASST_BAK_LOG)
 
+    // 只有本进程写状态文件，读一次后放内存，空闲轮询不再反复解析
+    private var state: State? = null
+
     fun run() {
-        val prev = load()
+        val prev = state ?: load()
         val next = mirrorAsst(prev)
         if (next != prev) save(next)
+        state = next
     }
 
     private fun mirrorAsst(prev: State): State {
@@ -74,10 +78,13 @@ internal class LogMirror(
 
         val src = slots[s.current]
         val size = src.length()
+        val mirrored = if (asstLog.isFile) asstLog.length() else -1L
+        // 空闲快路径：槽没换、两边长度都没动，不读文件、不算哈希
+        if (s.asstBytes > 0 && size == s.asstBytes && mirrored == s.asstBytes) return s
         val stale = size < s.asstBytes ||
             (s.asstBytes > 0 && headHash(src, s.asstBytes) != s.asstHead) ||
-            (asstLog.isFile && asstLog.length() != s.asstBytes) ||
-            (!asstLog.isFile && s.asstBytes > 0)
+            (mirrored >= 0 && mirrored != s.asstBytes) ||
+            (mirrored < 0 && s.asstBytes > 0)
         val from = if (stale) {
             asstLog.delete()
             0L
@@ -85,7 +92,13 @@ internal class LogMirror(
             s.asstBytes
         }
         val copied = appendFrom(src, asstLog, from)
-        return s.copy(asstBytes = copied, asstHead = if (copied > 0) headHash(src, copied) else "")
+        // 槽头已经校验过且不短于哈希窗口，追加不改变它
+        val head = when {
+            copied <= 0 -> ""
+            !stale && s.asstBytes >= HEAD_BYTES -> s.asstHead
+            else -> headHash(src, copied)
+        }
+        return s.copy(asstBytes = copied, asstHead = head)
     }
 
     private fun readCtl(): Pair<Long, Int>? {
