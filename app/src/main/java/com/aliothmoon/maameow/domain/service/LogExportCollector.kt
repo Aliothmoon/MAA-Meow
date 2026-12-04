@@ -19,7 +19,8 @@ object LogExportCollector {
         return select(
             debugDir.walkTopDown()
                 .filter { file ->
-                    file.isFile && !file.invariantSeparatorsPath.startsWith(exportPrefix)
+                    // .part 是拉到一半的调试产物
+                    file.isFile && !file.invariantSeparatorsPath.startsWith(exportPrefix) && !file.name.endsWith(".part")
                 }
                 .toList(),
         )

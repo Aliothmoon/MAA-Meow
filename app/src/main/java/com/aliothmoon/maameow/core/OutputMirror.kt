@@ -39,6 +39,7 @@ class OutputMirror(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var local: LocalOutputMirror? = null
+    private var localStarts = 0
 
     private val logs by lazy {
         LogMirror(pathConfig.outDir, File(pathConfig.debugDir))
@@ -86,11 +87,20 @@ class OutputMirror(
         }
     }
 
-    /** 每次切到本地输出都从头建，进度不跨 worker 沿用 */
+    /** 切到本地输出时从头建 */
     private fun mirrorLocalOutputs() {
+        val starts = coreWorker.workerStarts
         val m = local ?: LocalOutputMirror(File(pathConfig.debugDir), File(pathConfig.rootDir)) { name, offset, dest ->
             coreWorker.pullOutput(name, offset, dest)
-        }.also { local = it }
+        }.also {
+            local = it
+            localStarts = starts
+        }
+        // 新 worker 的 crash.log 可能不比旧进度短，靠长度认不出重建
+        if (starts != localStarts) {
+            localStarts = starts
+            m.onWorkerRestarted()
+        }
         m.run()
     }
 

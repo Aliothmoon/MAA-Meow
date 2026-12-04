@@ -73,6 +73,15 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     @Volatile
     override var localOutputs = false
 
+    /** startWorker 调用次数：每次提权侧都会清掉本地 crash.log，本地输出镜像据此重置进度 */
+    @Volatile
+    var workerStarts = 0
+        private set
+
+    override fun attachLocalCoreLog() {
+        runCatching { host?.attachLocalCoreLog() }.onFailure { Timber.w(it, "attach local core log failed") }
+    }
+
     /** worker 的回调统一走 ICoreHost 事件流 */
     override fun setCallback(cb: CoreSession.Callback?) {
         callback = cb
@@ -88,7 +97,11 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             mountPlanner.clearTaskStage()
             // pid 会复用，只认这次启动之后的退出记录
             synchronized(deliverLock) { exitedPids.clear() }
-            val pid = h.startWorker()
+            val pid = try {
+                h.startWorker()
+            } finally {
+                workerStarts++
+            }
             check(pid > 0) { "start MaaCore worker failed" }
             val core = WorkerCore(h.core(), pid)
             // 退出记录可能先于这里到达，那时 _service 还是空的会被忽略

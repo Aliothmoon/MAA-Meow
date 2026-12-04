@@ -9,6 +9,7 @@ import com.aliothmoon.maameow.bridge.NativeBridgeLib
 import com.aliothmoon.maameow.bridge.WorkerHostLib
 import com.aliothmoon.maameow.maa.InputControlUtils
 import com.aliothmoon.maameow.remote.CoreEvent
+import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.remote.DebugEntry
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.third.Ln
@@ -114,6 +115,12 @@ internal class CoreHostImpl(
             }.onFailure { Ln.w("$TAG: pull $path failed: ${it.message}") }
         }
         return 0
+    }
+
+    override fun attachLocalCoreLog() {
+        runCatching {
+            core.mountLayers(emptyArray(), CoreMount.coreLogSlots(File(RemoteRuntimePaths.RUNTIME_DIR)).toTypedArray())
+        }.onFailure { Ln.w("$TAG: attach local core log failed: ${it.message}") }
     }
 
     override fun pullOutput(name: String?, offset: Long, sink: ParcelFileDescriptor?): Long {

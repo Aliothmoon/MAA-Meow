@@ -26,11 +26,10 @@ internal object DebugReconcile {
             val f = local[entry.path]
             f == null || f.size != entry.size || abs(f.mtime - entry.mtime) > MTIME_TOLERANCE_MS
         }
-        val delete = local.keys.filter { it !in wanted && !it.endsWith(PART_SUFFIX) }
+        // 对账与拉取在同一把锁里串行，这时的 .part 只会是拉到一半被杀的残留
+        val delete = local.keys.filter { it !in wanted }
         return Plan(pull.sortedBy { it.path }, delete.sorted())
     }
 
     private fun topDir(path: String): String? = path.substringBefore('/', "").takeIf { it.isNotEmpty() }
-
-    const val PART_SUFFIX = ".part"
 }

@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.utils.log.LogCatalog
+import timber.log.Timber
 import java.io.File
 import java.io.FileNotFoundException
 
@@ -123,17 +124,10 @@ class CoreMountPlanner(
         mounts += fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append)
         mounts += fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw)
         mounts += fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(pathConfig.rootDir, LogCatalog.CRASH_LOG), append)
-        // worker 自身日志环：旧→新排好，最后一个续写；不能 O_TRUNC，重启 worker 不抹掉崩前日志
-        LogCatalog.CORE.openAppend(File(pathConfig.debugDir, LogCatalog.CORE.dir)).forEachIndexed { order, fd ->
-            mounts += CoreMount(
-                CoreMount.KIND_FIXED,
-                "${MaaVfsPaths.USER_DIR}/.core_log/$order",
-                fd = fd,
-                role = CoreMount.ROLE_CORE_LOG_SLOT,
-                offset = order.toLong(),
-                length = LogCatalog.CORE.segmentBytes,
-            )
-        }
+        // 日志环只用于诊断，打不开不能拦住 worker 启动
+        mounts += runCatching { CoreMount.coreLogSlots(File(pathConfig.debugDir, LogCatalog.CORE.dir)) }
+            .onFailure { Timber.w(it, "open core log ring failed") }
+            .getOrDefault(emptyList())
     }
 
     private fun fixed(vpath: String, role: Int, file: File, mode: Int) =

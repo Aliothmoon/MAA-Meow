@@ -188,7 +188,11 @@ class MaaResourceLoader(
             if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
             Timber.w(e, "output fds rejected, worker writes outputs locally")
             maa.mountLayers(emptyArray(), mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
-                .also { if (it) coreSession.localOutputs = true }
+                .also {
+                    if (!it) return@also
+                    coreSession.localOutputs = true
+                    coreSession.attachLocalCoreLog()
+                }
         }
     }
 

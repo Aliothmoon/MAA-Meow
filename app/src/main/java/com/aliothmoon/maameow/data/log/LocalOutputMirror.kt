@@ -5,7 +5,7 @@ import java.io.File
 
 /**
  * 输出 fd 被拒收（SELinux）时 worker 把 asst.log、crash.log 写在本地，按偏移从提权进程增量拉到外置
- * 进度只在内存：本进程第一次拉时外置 asst.log 挪成 asst.bak.log 后从头拉
+ * 进度只在内存：本进程第一次拉时本地 asst.bak.log 整份拉成外置 bak（本地没有就把外置 asst.log 挪过去），asst.log 从头拉
  * 本地 crash.log 在每次起 worker 时被提权侧清掉，只含上一个死掉的 worker 的崩溃记录，从头拉
  *
  * [pull] 把源文件从 offset 起的内容追加到 dest（dest 为 null 只取长度），返回源文件长度，取不到为 null
@@ -22,6 +22,11 @@ internal class LocalOutputMirror(
         syncCrash()
     }
 
+    /** 提权侧起 worker 前清掉了本地 crash.log */
+    fun onWorkerRestarted() {
+        pulled.remove(CRASH)
+    }
+
     /** 轮转只看长度认不出（新文件可能不比旧进度短），以 asst.bak.log 长度变化为准 */
     private fun syncAsst() {
         val dst = File(externalDebugDir, LogCatalog.ASST_LOG)
@@ -29,10 +34,22 @@ internal class LocalOutputMirror(
         val bakLen = pull(ASST_BAK, Long.MAX_VALUE, null) ?: return
         val from = pulled[ASST]
         if (from == null) {
-            rotate(dst, bak)
+            // 外置 asst.log 多半是上个 App 进程镜像的本地 asst.log 前缀，本地 bak 才是真正的上一份
+            if (bakLen > 0) {
+                val part = File(externalDebugDir, "${LogCatalog.ASST_BAK_LOG}.part")
+                part.delete()
+                if (pull(ASST_BAK, 0, part) == null) {
+                    part.delete()
+                    return
+                }
+                rotate(part, bak)
+                dst.delete()
+            } else {
+                rotate(dst, bak)
+            }
         } else if (bakLen != pulled[ASST_BAK]) {
-            // MaaCore 已把 asst.log 改名为 asst.bak.log：先补完旧文件的尾巴再从新文件开头拉
-            pull(ASST_BAK, from, dst)
+            // MaaCore 已把 asst.log 改名为 asst.bak.log：先补完旧文件的尾巴再从新文件开头拉，补不上下一轮再来
+            pull(ASST_BAK, from, dst) ?: return
             rotate(dst, bak)
         } else {
             val len = pull(ASST, from, dst) ?: return
@@ -60,7 +77,10 @@ internal class LocalOutputMirror(
     private fun rotate(dst: File, bak: File) {
         if (!dst.isFile) return
         bak.delete()
-        if (!dst.renameTo(bak)) dst.delete()
+        if (!dst.renameTo(bak)) {
+            runCatching { dst.copyTo(bak, overwrite = true) }
+            dst.delete()
+        }
     }
 
     private companion object {

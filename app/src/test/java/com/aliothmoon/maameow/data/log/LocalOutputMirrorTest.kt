@@ -147,6 +147,51 @@ class LocalOutputMirrorTest {
     }
 
     @Test
+    fun `crash of a restarted worker is copied in full even when longer than the old progress`() {
+        localCrash.writeText("one\n")
+        mirror.run()
+        localCrash.delete()
+        localCrash.writeText("second crash\n")
+        mirror.onWorkerRestarted()
+        mirror.run()
+        assertEquals("one\nsecond crash\n", extCrash.readText())
+    }
+
+    @Test
+    fun `first pull takes the local bak instead of moving the mirrored prefix into bak`() {
+        localBak.writeText("prev\n")
+        localAsst.writeText("a\nb\n")
+        extAsst.writeText("a\n")
+        extBak.writeText("stale\n")
+        mirror.run()
+        assertEquals("prev\n", extBak.readText())
+        assertEquals("a\nb\n", extAsst.readText())
+    }
+
+    @Test
+    fun `failed tail pull on rotation is retried instead of rotating a truncated log`() {
+        var failTail = false
+        val flaky = LocalOutputMirror(debug, root) { name, offset, dest ->
+            if (failTail && name == LogCatalog.LOCAL_ASST_BAK_LOG && dest != null) {
+                failTail = false
+                null
+            } else {
+                pull(name, offset, dest)
+            }
+        }
+        localAsst.writeText("a\n")
+        flaky.run()
+        localAsst.appendText("tail\n")
+        localAsst.renameTo(localBak)
+        localAsst.writeText("n\n")
+        failTail = true
+        flaky.run()
+        flaky.run()
+        assertEquals("a\ntail\n", extBak.readText())
+        assertEquals("n\n", extAsst.readText())
+    }
+
+    @Test
     fun `missing local files are a no-op`() {
         mirror.run()
         mirror.run()

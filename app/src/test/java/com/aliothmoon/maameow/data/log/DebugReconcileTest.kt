@@ -43,7 +43,6 @@ class DebugReconcileTest {
         local(root, "gui/meow_log.log", 10, 1)
         local(root, "screenshots/s.png", 10, 1)
         local(root, "asst.log", 10, 1)
-        local(root, "interface/x.png.part", 10, 1)
         val remote = listOf(
             DebugEntry("gui/meow_log.log", 99, 9),
             DebugEntry("interface/x.png", 4, 9),
@@ -53,6 +52,17 @@ class DebugReconcileTest {
         val plan = DebugReconcile.plan(remote, root)
         assertEquals(listOf("interface/x.png"), plan.pull.map { it.path })
         assertEquals(emptyList<String>(), plan.delete)
+    }
+
+    @Test
+    fun `leftover part file from a killed pull is deleted`() {
+        val root = tmp.newFolder("debug")
+        local(root, "interface/x.png.part", 10, 1)
+        val remote = listOf(DebugEntry("interface/x.png", 4, 9))
+
+        val plan = DebugReconcile.plan(remote, root)
+        assertEquals(listOf("interface/x.png"), plan.pull.map { it.path })
+        assertEquals(listOf("interface/x.png.part"), plan.delete)
     }
 
     @Test

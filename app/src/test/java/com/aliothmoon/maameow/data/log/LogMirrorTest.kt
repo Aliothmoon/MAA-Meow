@@ -53,6 +53,32 @@ class LogMirrorTest {
     }
 
     @Test
+    fun `missing ctl leaves the external log alone`() {
+        debug.mkdirs()
+        extLog.writeText("kept\n")
+        mirror()
+        assertEquals("kept\n", extLog.readText())
+        assertFalse(extBak.exists())
+    }
+
+    @Test
+    fun `rotation interrupted before saving progress does not merge new content into bak`() {
+        ctl(0, 0)
+        slot0.writeText("a\n")
+        mirror()
+        val before = File(out, ".mirror.json").readText()
+        slot0.appendText("tail\n")
+        rotate(1, 1)
+        slot1.writeText("new\n")
+        mirror()
+        // 改名、镜像新槽之后进程被杀，进度没存下来
+        File(out, ".mirror.json").writeText(before)
+        mirror()
+        assertEquals("a\ntail\n", extBak.readText())
+        assertEquals("new\n", extLog.readText())
+    }
+
+    @Test
     fun `first takeover keeps the old external log as bak and mirrors the current slot`() {
         debug.mkdirs()
         extLog.writeText("legacy\n")

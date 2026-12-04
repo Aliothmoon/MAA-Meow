@@ -33,4 +33,7 @@ interface ICoreHost {
     // 输出 fd 被拒收时 worker 写本地的日志（debug/asst.log、debug/asst.bak.log、crash.log）
     // 从 offset 起灌到打开时的末尾；返回打开时的长度，-1 名字非法，-2 不存在
     long pullOutput(String name, long offset, in ParcelFileDescriptor sink);
+
+    // 输出 fd 被拒收时 worker 自身日志环改写提权侧运行目录，导出经 readRuntimeLogTail 读
+    void attachLocalCoreLog();
 }

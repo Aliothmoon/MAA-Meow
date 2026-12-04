@@ -62,7 +62,8 @@ internal class LogMirror(
                 s = State(gen = gen, current = current)
             }
 
-            gen == prev.gen + 1 -> {
+            // asst.log 长度对不上说明上一轮轮转到一半（改名后没来得及存进度），按全量处理才不会把新内容并进 bak
+            gen == prev.gen + 1 && (if (asstLog.isFile) asstLog.length() else 0L) == prev.asstBytes -> {
                 // 旧当前槽此时已是 bak，MaaCore 改名前已关文件，内容完整
                 appendFrom(slots[prev.current], asstLog, prev.asstBytes)
                 replace(asstLog, asstBak)
@@ -103,8 +104,8 @@ internal class LogMirror(
 
     private fun readCtl(): Pair<Long, Int>? {
         val f = File(outDir, LogCatalog.ASST_CTL)
-        // worker 还没写过初始帧
-        if (f.length() < CTL_SIZE) return 0L to 0
+        // worker 还没写过初始帧（输出 fd 被拒收的设备上一直如此），不动外置文件
+        if (f.length() < CTL_SIZE) return null
         val raw = ByteArray(CTL_SIZE)
         RandomAccessFile(f, "r").use { it.readFully(raw) }
         val buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
@@ -169,7 +170,10 @@ internal class LogMirror(
     private fun save(state: State) {
         val tmp = File(stateFile.parentFile, "${stateFile.name}.tmp")
         tmp.writeText(JsonUtils.common.encodeToString(State.serializer(), state))
-        tmp.renameTo(stateFile)
+        if (!tmp.renameTo(stateFile)) {
+            stateFile.delete()
+            tmp.renameTo(stateFile)
+        }
     }
 
     companion object {

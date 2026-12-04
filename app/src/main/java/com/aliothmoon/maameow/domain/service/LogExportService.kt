@@ -319,7 +319,7 @@ class LogExportService(
         val runtimeDeferred = remoteExtraScope.async {
             val runtimeLogs = LinkedHashMap<String, String>()
             if (srv != null) {
-                for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES + LogCatalog.REMOTE.slotNames()) {
+                for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES + LogCatalog.REMOTE.slotNames() + LogCatalog.CORE.slotNames()) {
                     val tail = runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
                     if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
                 }

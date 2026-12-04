@@ -470,8 +470,26 @@ class MaaResourceLoaderTest {
 
             assertTrue(env.loader.load("Official").isSuccess)
             assertTrue(env.localOutputs())
+            verify(exactly = 1) { env.coreSession.attachLocalCoreLog() }
             coVerify(exactly = 0) { env.coreSession.restartProcess() }
             assertTrue(env.loader.loadedCoreOrNull() === core)
+        }
+    }
+
+    @Test
+    fun load_keepsLocalOutputs_whenMainMountReturnsFalse() = runBlocking {
+        withEnv { env ->
+            env.coreSession.localOutputs = true
+            clearMocks(env.coreSession, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
+            val core = env.coreSession.getOrNull()!!
+            every { core.mountLayers(any(), any()) } returns false
+            // 重启重试拿到的还是同一个挂不上的 worker
+            coEvery { env.coreSession.restartProcess() } just Runs
+
+            env.loader.load("Official")
+
+            verify(exactly = 0) { env.coreSession.localOutputs = false }
+            assertTrue(env.localOutputs())
         }
     }
 
@@ -489,6 +507,7 @@ class MaaResourceLoaderTest {
             env.loader.load("Official")
 
             verify(exactly = 0) { env.coreSession.localOutputs = true }
+            verify(exactly = 0) { env.coreSession.attachLocalCoreLog() }
         }
     }
 
@@ -643,6 +662,7 @@ class MaaResourceLoaderTest {
                 every { getOrNull() } answers { activeCore }
                 every { this@mockk.localOutputs } answers { localOutputs }
                 every { this@mockk.localOutputs = any() } answers { localOutputs = firstArg() }
+                justRun { attachLocalCoreLog() }
                 coEvery { ensureConnected() } answers {
                     if (coreConnectFails.get()) error("worker connect failed")
                     activeCore ?: newCore().also { activeCore = it }
