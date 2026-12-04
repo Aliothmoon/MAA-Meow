@@ -161,8 +161,8 @@ fun ExpandedControlPanel(
                                 onToggleAddingTask = viewModel::onToggleAddingTask,
                                 onToggleProfileMode = viewModel::onToggleProfileMode,
                                 onConfigChange = { config ->
-                                    selectedNode?.id?.let {
-                                        viewModel.onNodeConfigChange(it, config)
+                                    selectedNode?.let { node ->
+                                        viewModel.onNodeConfigChange(node.id, config, node.config)
                                     }
                                 },
                                 onFightStageOrderCommit = viewModel::onFightStageOrderCommit,
