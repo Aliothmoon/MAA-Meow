@@ -17,6 +17,8 @@ namespace maameow::crash {
 namespace {
 
 constexpr int kMaxSig = 32;
+// 宿主在崩溃处理开始 3 秒后判卡死；交给 debuggerd 后再多给这么久
+constexpr int64_t kDebuggerdGraceMs = 7000;
 
 struct sigaction g_orig[kMaxSig];
 std::atomic<bool> g_saved[kMaxSig];
@@ -76,6 +78,12 @@ int CollectHookLib(dl_phdr_info *info, size_t, void *) {
     return 0;
 }
 
+int64_t MonoMs() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 void CallOrig(int sig, siginfo_t *info, void *uctx) {
     const struct sigaction &o = g_orig[sig];
     if (o.sa_flags & SA_SIGINFO) {
@@ -88,6 +96,10 @@ void CallOrig(int sig, siginfo_t *info, void *uctx) {
 [[noreturn]] void Rethrow(int sig, siginfo_t *info, void *uctx) {
     if (sig > 0 && sig < kMaxSig && g_saved[sig].load(std::memory_order_acquire)) {
         sigaction(sig, &g_orig[sig], nullptr);
+        // debuggerd 要 ptrace 全部线程逐个回溯再写 tombstone，线程多又被抢 CPU 时宿主的卡死时限不够用，把起点后移
+        if (auto *p = g_page.load(std::memory_order_acquire)) {
+            __atomic_store_n(&p->crash_time_ms, MonoMs() + kDebuggerdGraceMs, __ATOMIC_RELEASE);
+        }
         // 以原始 siginfo / ucontext 链式调用 debuggerd，tombstone 保留真实故障现场
         CallOrig(sig, info, uctx);
     }
@@ -116,9 +128,7 @@ void Wrapper(int sig, siginfo_t *info, void *uctx) {
     g_uctx = uctx;
     g_crash_tid.store(gettid(), std::memory_order_release);
     if (auto *p = g_page.load(std::memory_order_acquire)) {
-        timespec ts{};
-        clock_gettime(CLOCK_MONOTONIC, &ts);
-        __atomic_store_n(&p->crash_time_ms, ts.tv_sec * 1000 + ts.tv_nsec / 1000000, __ATOMIC_RELAXED);
+        __atomic_store_n(&p->crash_time_ms, MonoMs(), __ATOMIC_RELAXED);
         __atomic_store_n(&p->crash_signal, sig, __ATOMIC_RELEASE);
     }
     const sighandler_t h = g_maacore[sig].load(std::memory_order_acquire);

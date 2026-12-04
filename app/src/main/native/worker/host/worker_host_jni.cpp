@@ -52,6 +52,11 @@ struct JniListener : whost::Listener {
         if (!env) return;
         // json 按字节交给 Java 解码：NewStringUTF 要的是 modified UTF-8
         jbyteArray arr = ToBytes(env, json.data(), json.size());
+        if (!arr) {
+            // 分配失败留着待处理异常再调 Java 违反 JNI 规范，CheckJNI 下会 abort
+            env->ExceptionClear();
+            return;
+        }
         env->CallStaticVoidMethod(g_cls, g_on_event, msg, arr);
         CheckJNIException(env, "WorkerHostLib.onEvent");
         env->DeleteLocalRef(arr);

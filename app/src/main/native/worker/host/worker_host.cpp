@@ -242,7 +242,8 @@ public:
             if (page && __atomic_load_n(&page->crash_signal, __ATOMIC_ACQUIRE) != 0) {
                 // 崩溃处理里加锁、分配内存，可能死锁在那里
                 if (now - __atomic_load_n(&page->crash_time_ms, __ATOMIC_ACQUIRE) > opts.crash_hang_ms) {
-                    HLOGW("worker %d stuck in crash handler, killing", w.pid);
+                    HLOGW("worker %d stuck in crash handler (signal %d), killing", w.pid,
+                          __atomic_load_n(&page->crash_signal, __ATOMIC_RELAXED));
                     KillWith(ExitReason::kCrashHang);
                 }
                 continue;
