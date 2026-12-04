@@ -83,6 +83,10 @@ class ScheduleWaker(
                 dismissCb = summary.dismissCb,
             )
             if (keyguardLocked()) {
+                // 提权服务断连导致未实际执行解锁，归因为服务通信失败而非设备锁屏跳过
+                if (wake.result == WakeUnlockEngine.WakeResult.IPC_FAILED) {
+                    return WakeStep.IpcFailed(failed)
+                }
                 val message = if (deviceLocked() && !credential.isReady) {
                     uiTextOf(R.string.notification_schedule_pin_required)
                 } else {
