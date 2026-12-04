@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.presentation.view.panel
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -27,6 +29,7 @@ import com.aliothmoon.maameow.data.model.stageOrder
 import com.aliothmoon.maameow.presentation.ProvideInputFocusManager
 import com.aliothmoon.maameow.presentation.components.LocalPageVisible
 import com.aliothmoon.maameow.presentation.view.panel.fight.FightConfigPanel
+import com.aliothmoon.maameow.presentation.view.panel.fight.FightStageReorderList
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +48,29 @@ class FightStageReorderTest {
     private var profileId by mutableStateOf("first-profile")
     private val pageVisible = mutableStateOf(true)
     private val commits = mutableListOf<FightStageOrderChange>()
+
+    @Test
+    fun narrowSortingKeepsBothButtonPairsTogether() {
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(120.dp)) {
+                    FightStageReorderList(
+                        order = listOf("TEST-PRIMARY", ""),
+                        originalPrimary = "TEST-PRIMARY",
+                        stageGroups = emptyList(),
+                        resolveStage = { it },
+                        submitting = false,
+                        onMove = { _, _ -> },
+                        onCancel = {},
+                        onDone = {},
+                    )
+                }
+            }
+        }
+        assertSameRow(resource(R.string.common_cancel), resource(R.string.common_done))
+        assertSameRow(moveEmpty(R.string.panel_fight_stage_reorder_move_up), moveEmpty(R.string.panel_fight_stage_reorder_move_down))
+        resource(R.string.panel_fight_stage_reset_current).assertExists()
+    }
 
     @Test
     fun emptySlotChangesOnlyDraftUntilDoneAndCannotSubmitTwice() {
@@ -142,13 +168,24 @@ class FightStageReorderTest {
     }
 
     private fun moveEmptyToPrimary() {
+        moveEmpty(R.string.panel_fight_stage_reorder_move_up).performClick()
+    }
+
+    private fun moveEmpty(action: Int): SemanticsNodeInteraction {
         val context = composeRule.activity
         val description = context.getString(
-            R.string.panel_fight_stage_reorder_move_up,
+            action,
             context.getString(R.string.panel_fight_alternate_stage_label, 1),
-            context.getString(R.string.panel_fight_stage_reorder_empty_alternate),
+            context.getString(R.string.panel_fight_stage_reset_current),
         )
-        composeRule.onNodeWithContentDescription(description).performClick()
+        return composeRule.onNodeWithContentDescription(description)
+    }
+
+    private fun assertSameRow(first: SemanticsNodeInteraction, second: SemanticsNodeInteraction) {
+        val firstBounds = first.fetchSemanticsNode().boundsInRoot
+        val secondBounds = second.fetchSemanticsNode().boundsInRoot
+        assertEquals(firstBounds.center.y, secondBounds.center.y, 1f)
+        assertTrue(firstBounds.right <= secondBounds.left)
     }
 
     private fun resource(id: Int) = composeRule.onNodeWithText(composeRule.activity.getString(id))
