@@ -783,9 +783,9 @@ fun BackgroundTaskView(
                                                     onToggleAddingTask = viewModel::onToggleAddingTask,
                                                     onToggleProfileMode = viewModel::onToggleProfileMode,
                                                     onConfigChange = { config ->
-                                                        val nodeId = selectedNode?.id
+                                                        val node = selectedNode
                                                             ?: return@TaskListDetailLayout
-                                                        viewModel.onNodeConfigChange(nodeId, config)
+                                                        viewModel.onNodeConfigChange(node.id, config, node.config)
                                                     },
                                                     onFightStageOrderCommit = viewModel::onFightStageOrderCommit,
                                                     onAddNode = viewModel::onAddNode,

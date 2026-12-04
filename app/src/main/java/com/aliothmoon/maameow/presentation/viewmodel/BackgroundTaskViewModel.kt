@@ -611,9 +611,9 @@ class BackgroundTaskViewModel(
         }
     }
 
-    fun onNodeConfigChange(nodeId: String, config: TaskParamProvider) {
+    fun onNodeConfigChange(nodeId: String, config: TaskParamProvider, originalConfig: TaskParamProvider) {
         viewModelScope.launch {
-            chainState.updateNodeConfig(nodeId, config)
+            chainState.updateNodeConfig(nodeId, config, originalConfig)
         }
     }
 

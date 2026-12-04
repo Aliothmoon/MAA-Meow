@@ -346,11 +346,15 @@ class TaskChainState(
         }
     }
 
-    suspend fun updateNodeConfig(nodeId: String, config: TaskParamProvider) {
+    suspend fun updateNodeConfig(
+        nodeId: String,
+        config: TaskParamProvider,
+        originalConfig: TaskParamProvider? = null,
+    ) {
         mutate { current ->
             val idx = current.indexOfFirst { it.id == nodeId }
             if (idx >= 0) {
-                current[idx] = current[idx].copy(config = config)
+                current[idx] = current[idx].withConfigEdit(config, originalConfig)
             } else {
                 Timber.w("updateNodeConfig: node %s not found", nodeId)
             }

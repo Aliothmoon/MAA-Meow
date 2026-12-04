@@ -89,6 +89,21 @@ class FightStageOrderTest {
         assertEquals(expected, JsonUtils.common.decodeFromString<FightConfig>(JsonUtils.common.encodeToString(result)))
     }
 
+    @Test
+    fun lateSettingsEditPreservesReorderedStagesAndStillAllowsSelectingStages() {
+        val original = FightConfig(stage1 = "1-7", alternateStages = listOf("DS-8"), useAlternateStage = true)
+        val node = TaskChainNode(id = "fight", name = "Fight", config = original)
+        val reorder = FightStageOrderChange("profile", node.id, original.stageOrder(), listOf("DS-8", "1-7"))
+        val reordered = requireNotNull(reorder.applyTo("profile", node))
+
+        val updated = reordered.withConfigEdit(original.copy(medicineNumber = 3), original)
+        val expected = original.copy(stage1 = "DS-8", alternateStages = listOf("1-7"), medicineNumber = 3)
+        assertEquals(expected, updated.config)
+
+        val selected = expected.copy(stage1 = "CE-6", alternateStages = listOf("DS-8"))
+        assertEquals(selected, updated.withConfigEdit(selected, expected).config)
+    }
+
     private fun FightConfig.reorderTo(order: List<String>): FightConfig? =
         FightStageOrderChange("profile", "node", stageOrder(), order).applyTo(this)
 }
