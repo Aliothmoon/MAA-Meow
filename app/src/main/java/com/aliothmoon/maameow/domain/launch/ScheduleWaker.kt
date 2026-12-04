@@ -64,9 +64,15 @@ class ScheduleWaker(
         if (wake.result.isSuccess) {
             log.append(uiTextOf(R.string.schedule_log_wake_ok))
         } else {
-            log.append(uiTextOf(R.string.schedule_log_wake_failed, wake.result.message))
-            val trace = appendDiagnostics(log, type, credential, before)
+            val trace = fetchTrace()
             val summary = parseWakeTraceSummary(trace)
+            log.append(
+                uiTextOf(
+                    R.string.schedule_log_wake_failed,
+                    wakeFailureMessage(wake.result, type, summary),
+                ),
+            )
+            appendDiagnostics(log, type, credential, before, trace)
             failed = UnlockAttempt(
                 type = type,
                 ready = credential.isReady,
@@ -77,6 +83,10 @@ class ScheduleWaker(
                 dismissCb = summary.dismissCb,
             )
             if (keyguardLocked()) {
+                // 提权服务断连导致未实际执行解锁，归因为服务通信失败而非设备锁屏跳过
+                if (wake.result == WakeUnlockEngine.WakeResult.IPC_FAILED) {
+                    return WakeStep.IpcFailed(failed)
+                }
                 val message = if (deviceLocked() && !credential.isReady) {
                     uiTextOf(R.string.notification_schedule_pin_required)
                 } else {
@@ -115,7 +125,8 @@ class ScheduleWaker(
         type: String,
         credential: UnlockCredential,
         before: WakeSnapshot,
-    ): String? {
+        trace: String?,
+    ) {
         forensics("wake config") {
             log.append(
                 wakeConfigText(
@@ -128,16 +139,17 @@ class ScheduleWaker(
                 ),
             )
         }
-        return appendTrace(log)
+        trace?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
     }
 
-    private suspend fun appendTrace(log: ScheduleTriggerLogger.Session): String? {
+    private suspend fun fetchTrace(): String? {
         var trace: String? = null
-        forensics("wake trace") {
-            trace = engine.lastTrace()
-            trace?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
-        }
+        forensics("wake trace") { trace = engine.lastTrace() }
         return trace
+    }
+
+    private suspend fun appendTrace(log: ScheduleTriggerLogger.Session) {
+        fetchTrace()?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
     }
 
     /** 只是取证，出错也不能改掉这一轮的结局 */

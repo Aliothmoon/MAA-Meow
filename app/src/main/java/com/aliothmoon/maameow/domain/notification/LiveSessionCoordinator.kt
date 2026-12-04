@@ -16,6 +16,7 @@ class LiveSessionCoordinator(
     private val handler = Handler(Looper.getMainLooper())
     private val resultTimeouts = mutableMapOf<String, Runnable>()
     private val lock = Any()
+    private var progressCancelledToken = 0L
 
     val capability: LiveCapability
         get() = publisher.capability
@@ -28,6 +29,7 @@ class LiveSessionCoordinator(
 
     fun beginRun(): Long = synchronized(lock) {
         cancelAllResultTimeoutsLocked()
+        progressCancelledToken = 0L
         slot.endProgress()
         slot.clearResult()
         publisher.cancel(LiveNotifyIds.PROGRESS_SESSION)
@@ -47,10 +49,12 @@ class LiveSessionCoordinator(
 
     fun fallbackBuild(session: LiveSession): Notification = publisher.build(session)
 
+    fun fallbackPlainBuild(session: LiveSession): Notification = publisher.buildPlain(session)
+
     /** FGS 路径：单次构建，先 notify 再随 startForeground 复用同一实例 */
     fun postProgressForeground(runToken: Long, session: LiveSession): Notification? {
         synchronized(lock) {
-            if (!gate.isCurrent(runToken)) return null
+            if (!gate.isCurrent(runToken) || progressCancelledToken == runToken) return null
             val next = if (slot.progressActive) {
                 slot.updateProgress(session.copy(firstFloat = false))
                     ?: slot.currentProgress()
@@ -64,7 +68,7 @@ class LiveSessionCoordinator(
 
     fun publishProgress(runToken: Long, session: LiveSession) {
         synchronized(lock) {
-            if (!gate.isCurrent(runToken)) return
+            if (!gate.isCurrent(runToken) || progressCancelledToken == runToken) return
             if (!slot.progressActive) {
                 publisher.publish(slot.beginProgress(session))
                 return
@@ -77,7 +81,7 @@ class LiveSessionCoordinator(
     /** 渲染配置变了，原样重发当前进度；内容没变，故绕过指纹去重 */
     fun republishProgress(runToken: Long) {
         synchronized(lock) {
-            if (!gate.isCurrent(runToken)) return
+            if (!gate.isCurrent(runToken) || progressCancelledToken == runToken) return
             slot.currentProgress()?.let(publisher::publish)
         }
     }
@@ -86,12 +90,17 @@ class LiveSessionCoordinator(
         val pending: LiveSession?
         synchronized(lock) {
             if (!gate.isCurrent(runToken)) return
+            progressCancelledToken = runToken
             publisher.cancel(LiveNotifyIds.PROGRESS_SESSION)
             pending = slot.endProgress()
         }
         if (pending != null) {
             publishResultNow(runToken, pending)
         }
+    }
+
+    fun flushProgress(onFlushed: () -> Unit) {
+        publisher.flushProgress(onFlushed)
     }
 
     fun publishResult(runToken: Long, session: LiveSession) {

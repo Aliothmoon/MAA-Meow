@@ -38,8 +38,6 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsPaused
 import androidx.compose.material.icons.filled.PlayArrow
@@ -90,6 +88,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -194,6 +193,7 @@ fun BackgroundTaskView(
     val coroutineScope = rememberCoroutineScope()
     // 不记忆，每次进来都展开
     val previewCollapse = remember { PreviewCollapseState(coroutineScope) }
+    var fullscreenControlsDock by remember { mutableStateOf(FloatingDock()) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val maaState by compositionService.state.collectAsStateWithLifecycle()
     val gameOnDisplay by viewModel.gameOnDisplay.collectAsStateWithLifecycle()
@@ -922,13 +922,17 @@ fun BackgroundTaskView(
                 else viewModel.onToggleFullscreenMonitor()
             }
 
+            var fullscreenContainerSize by remember { mutableStateOf(IntSize.Zero) }
+            val cutoutInsets = currentCutoutSafeInsetsPx()
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black),
+                    .background(Color.Black)
+                    .onSizeChanged { fullscreenContainerSize = it },
                 contentAlignment = Alignment.Center,
             ) {
-                // 触控转发仅绑在画面层，避免右上角按钮和输入栏点击穿透到虚拟屏
+                // 触控转发仅绑在画面层，避免悬浮控制条和输入栏点击穿透到虚拟屏
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -985,40 +989,25 @@ fun BackgroundTaskView(
                     previewContent()
                 }
 
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 8.dp, end = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    IconButton(onClick = { viewModel.onToggleFullscreenMonitor() }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.task_close_preview_cd),
-                            tint = Color.White.copy(alpha = 0.7f),
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                    if (state.canInjectInput) {
-                        IconButton(onClick = { viewModel.onToggleInputBar() }) {
-                            Icon(
-                                imageVector = Icons.Default.Keyboard,
-                                contentDescription = stringResource(R.string.preview_input_toggle_cd),
-                                tint = if (state.isInputBarVisible) MaterialTheme.colorScheme.primary
-                                else Color.White.copy(alpha = 0.7f),
-                                modifier = Modifier.size(26.dp),
-                            )
-                        }
-                    }
-                }
+                FullscreenPreviewControls(
+                    containerSize = fullscreenContainerSize,
+                    cutout = cutoutInsets,
+                    canInjectInput = state.canInjectInput,
+                    isInputBarVisible = state.isInputBarVisible,
+                    dock = fullscreenControlsDock,
+                    onDockChange = { fullscreenControlsDock = it },
+                    onExitFullscreen = { viewModel.onToggleFullscreenMonitor() },
+                    onToggleInputBar = { viewModel.onToggleInputBar() },
+                )
 
                 if (state.isInputBarVisible) {
                     VirtualDisplayInputBar(
                         onSendText = viewModel::onSendVirtualText,
                         onSendKey = viewModel::onSendVirtualKey,
+                        onDismiss = viewModel::onDismissInputBar,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 10.dp, start = 64.dp, end = 64.dp),
+                            .padding(virtualDisplayInputBarPadding(cutoutInsets)),
                     )
                 }
             }

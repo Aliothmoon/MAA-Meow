@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.domain.launch
 
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.domain.models.UnlockCredential
+import com.aliothmoon.maameow.domain.service.WakeUnlockEngine
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import java.time.Instant
@@ -135,5 +136,19 @@ private fun classifyPostScreen(display: String?, screenOn: String?): String? = w
         "true" -> "on"
         "false" -> "off"
         else -> null
+    }
+}
+
+internal fun wakeFailureMessage(
+    result: WakeUnlockEngine.WakeResult,
+    unlockType: String,
+    summary: WakeTraceSummary,
+): UiText {
+    if (result != WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED) return result.message
+    return when {
+        summary.focusKind == "proximity_guide" -> uiTextOf(R.string.wake_result_proximity_blocked)
+        summary.postScreen == "off" || summary.postScreen == "doze" -> uiTextOf(R.string.wake_result_screen_slept)
+        unlockType == UnlockCredential.TYPE_GESTURE -> uiTextOf(R.string.wake_result_gesture_rejected)
+        else -> result.message
     }
 }

@@ -19,6 +19,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import okio.BufferedSource
 import okio.Source
@@ -112,6 +113,7 @@ class UpdateApiThreadingTest {
     }
 
     private fun cancelledRequest(): HttpClientHelper = mockk {
+        coEvery { head(any()) } throws CancellationException("request cancelled")
         coEvery { get(any(), any(), any()) } throws CancellationException("request cancelled")
     }
 
@@ -148,13 +150,15 @@ class UpdateApiThreadingTest {
         code: Int = 200,
         block: (HttpClientHelper) -> T,
     ): T {
+        // GitHub 直链探测一律 404，让解析走到要测的 API 读取路径
         val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val head = chain.request().method == "HEAD"
             Response.Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)
-                .code(code)
+                .code(if (head) 404 else code)
                 .message("test response")
-                .body(body)
+                .body(if (head) "".toResponseBody() else body)
                 .build()
         }.build()
         return try {

@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,16 +37,32 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import com.aliothmoon.maameow.R
+
+@Composable
+internal fun virtualDisplayInputBarPadding(cutout: SafeInsetsPx): PaddingValues {
+    val density = LocalDensity.current
+    val cutoutLeft = with(density) { cutout.left.toDp() }
+    val cutoutTop = with(density) { cutout.top.toDp() }
+    val cutoutRight = with(density) { cutout.right.toDp() }
+    return PaddingValues.Absolute(
+        left = max(16.dp, cutoutLeft + 16.dp),
+        top = max(10.dp, cutoutTop),
+        right = max(16.dp, cutoutRight + 16.dp),
+    )
+}
 
 @Composable
 internal fun VirtualDisplayInputBar(
     onSendText: (text: String, onResult: (Boolean) -> Unit) -> Unit,
     onSendKey: (Int) -> Unit,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var text by remember { mutableStateOf("") }
@@ -144,6 +162,18 @@ internal fun VirtualDisplayInputBar(
                     tint = if (text.isNotEmpty()) MaterialTheme.colorScheme.primary
                     else Color.White.copy(alpha = 0.35f),
                     modifier = Modifier.size(24.dp),
+                )
+            }
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(44.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.preview_input_close_cd),
+                    tint = Color.White.copy(alpha = 0.75f),
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }

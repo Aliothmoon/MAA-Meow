@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.domain.launch
 
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.domain.models.UnlockCredential
+import com.aliothmoon.maameow.domain.service.WakeUnlockEngine.WakeResult
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import org.junit.Assert.assertEquals
@@ -160,6 +161,58 @@ class WakeDiagnosisTest {
 
         assertEquals(WakeTraceSummary(), parseWakeTraceSummary(null))
         assertEquals(WakeTraceSummary(), parseWakeTraceSummary("   "))
+    }
+
+    @Test
+    fun wakeFailureMessage_distinguishesProximityScreenSleepAndGesture() {
+        assertEquals(
+            uiTextOf(R.string.wake_result_proximity_blocked),
+            wakeFailureMessage(
+                WakeResult.CREDENTIAL_REJECTED,
+                UnlockCredential.TYPE_PIN,
+                WakeTraceSummary(focusKind = "proximity_guide", postScreen = "on"),
+            ),
+        )
+        assertEquals(
+            uiTextOf(R.string.wake_result_screen_slept),
+            wakeFailureMessage(
+                WakeResult.CREDENTIAL_REJECTED,
+                UnlockCredential.TYPE_GESTURE,
+                WakeTraceSummary(focusKind = "keyguard", postScreen = "off"),
+            ),
+        )
+        assertEquals(
+            uiTextOf(R.string.wake_result_screen_slept),
+            wakeFailureMessage(
+                WakeResult.CREDENTIAL_REJECTED,
+                UnlockCredential.TYPE_GESTURE,
+                WakeTraceSummary(focusKind = "keyguard", postScreen = "doze"),
+            ),
+        )
+        assertEquals(
+            uiTextOf(R.string.wake_result_gesture_rejected),
+            wakeFailureMessage(
+                WakeResult.CREDENTIAL_REJECTED,
+                UnlockCredential.TYPE_GESTURE,
+                WakeTraceSummary(focusKind = "keyguard", postScreen = "on"),
+            ),
+        )
+        assertEquals(
+            WakeResult.CREDENTIAL_REJECTED.message,
+            wakeFailureMessage(
+                WakeResult.CREDENTIAL_REJECTED,
+                UnlockCredential.TYPE_PIN,
+                WakeTraceSummary(focusKind = "keyguard", postScreen = "on"),
+            ),
+        )
+        assertEquals(
+            WakeResult.WAKE_FAILED.message,
+            wakeFailureMessage(
+                WakeResult.WAKE_FAILED,
+                UnlockCredential.TYPE_GESTURE,
+                WakeTraceSummary(focusKind = "proximity_guide", postScreen = "off"),
+            ),
+        )
     }
 
     private fun firstArg(text: UiText) = (text as UiText.Resource).args.first()

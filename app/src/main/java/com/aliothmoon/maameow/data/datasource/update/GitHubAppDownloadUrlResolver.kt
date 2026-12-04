@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.IOException
 
 class GitHubAppDownloadUrlResolver(
     private val httpClient: HttpClientHelper
@@ -24,23 +25,35 @@ class GitHubAppDownloadUrlResolver(
         withContext(Dispatchers.IO) {
             runCatching {
                 val tag = if (version.startsWith("v", ignoreCase = true)) version else "v$version"
-                httpClient.get(MaaApi.appGitHubReleaseByTag(tag)).use { response ->
-                    if (!response.isSuccessful) {
-                        throw LocalizedException(
-                            uiTextOf(R.string.update_error_github_api_failed, response.code)
-                        )
-                    }
-
-                    val release = json.decodeFromString<GitHubRelease>(response.body.string())
-
-                    val apkAsset = release.assets.firstOrNull { it.name.endsWith("universal.apk") }
-                        ?: throw LocalizedException(uiTextOf(R.string.update_error_github_no_apk))
-
-                    apkAsset.browserDownloadUrl
-                }
+                val direct = MaaApi.appGitHubReleaseAsset(tag)
+                if (assetExists(direct)) direct else resolveViaApi(tag)
             }.onFailure { e ->
                 if (e is CancellationException) throw e
                 Timber.e(e, "GitHub 获取 Release 失败: $version")
             }
+        }
+
+    // 直链不走 api.github.com，不占匿名每小时 60 次的额度；资产改名时回退 API
+    private suspend fun assetExists(url: String): Boolean = try {
+        httpClient.head(url).use { it.isSuccessful }
+    } catch (e: IOException) {
+        Timber.w(e, "GitHub Release 直链探测失败，回退 API")
+        false
+    }
+
+    private suspend fun resolveViaApi(tag: String): String =
+        httpClient.get(MaaApi.appGitHubReleaseByTag(tag)).use { response ->
+            if (!response.isSuccessful) {
+                val res = if (response.code == 403 || response.code == 429) {
+                    R.string.update_error_github_rate_limited
+                } else {
+                    R.string.update_error_github_api_failed
+                }
+                throw LocalizedException(uiTextOf(res, response.code))
+            }
+            json.decodeFromString<GitHubRelease>(response.body.string())
+                .assets.firstOrNull { it.name.endsWith("universal.apk") }
+                ?.browserDownloadUrl
+                ?: throw LocalizedException(uiTextOf(R.string.update_error_github_no_apk))
         }
 }

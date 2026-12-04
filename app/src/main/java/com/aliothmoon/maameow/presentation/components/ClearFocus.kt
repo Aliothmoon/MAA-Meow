@@ -186,7 +186,12 @@ private class InputFocusGroupsNode(var groups: InputFocusGroups) : Modifier.Node
     }
 }
 
-/** 吞掉全部指针事件挡住下层；子节点先收到，自身按钮照常可点 */
+/**
+ * 吞掉全部指针事件挡住下层。
+ *
+ * 仅用于无交互子节点的独立遮罩层：挂在父容器上会在 Main 阶段把子节点的 MOVE 消费掉，
+ * 导致 Compose `ClickableNode` 在 Final 阶段将带轻微抖动的点击判定为已取消。
+ */
 fun Modifier.consumeAllPointerEvents(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {

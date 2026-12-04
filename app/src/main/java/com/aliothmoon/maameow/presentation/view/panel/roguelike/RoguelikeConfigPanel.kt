@@ -253,55 +253,59 @@ private fun BasicRoguelikeSettings(
             )
         }
 
-        // 分队选择 - 使用按钮组
-        RoguelikeSquadButtonGroup(
-            label = stringResource(R.string.panel_roguelike_squad),
-            selectedValue = config.squad,
-            theme = config.theme,
-            mode = config.mode,
-            onValueChange = { onConfigChange(config.copy(squad = it)) },
-            enabled = !flightLocked
-        )
+        MaaAnimatedVisibility(visible = config.usesStartingSetup) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 分队选择 - 使用按钮组
+                RoguelikeSquadButtonGroup(
+                    label = stringResource(R.string.panel_roguelike_squad),
+                    selectedValue = config.squad,
+                    theme = config.theme,
+                    mode = config.mode,
+                    onValueChange = { onConfigChange(config.copy(squad = it)) },
+                    enabled = !flightLocked
+                )
 
-        // 职业阵容 - 使用按钮组（根据主题动态变化）
-        RoguelikeButtonGroup(
-            label = stringResource(R.string.panel_roguelike_roles),
-            selectedValue = config.roles,
-            options = localizedRoguelikeRoleOptionsForTheme(config.theme),
-            onValueChange = { onConfigChange(config.copy(roles = it)) },
-            enabled = !flightLocked
-        )
+                // 职业阵容 - 使用按钮组（根据主题动态变化）
+                RoguelikeButtonGroup(
+                    label = stringResource(R.string.panel_roguelike_roles),
+                    selectedValue = config.roles,
+                    options = localizedRoguelikeRoleOptionsForTheme(config.theme),
+                    onValueChange = { onConfigChange(config.copy(roles = it)) },
+                    enabled = !flightLocked
+                )
 
-        // 核心干员选择 - 带校验和自动补全
-        CoreCharSelector(
-            value = config.startingOperName(0),
-            onValueChange = { name ->
-                onConfigChange(config.withStartingOper(0) { it.copy(name = name) })
-            },
-            theme = config.theme,
-            resourceDataManager = resourceDataManager,
-            modifier = Modifier.fillMaxWidth(),
-            themeTip = if (flightLocked) null else localizedRoguelikeThemeTip(config.theme),
-            enabled = !flightLocked
-        )
+                // 核心干员选择 - 带校验和自动补全
+                CoreCharSelector(
+                    value = config.startingOperName(0),
+                    onValueChange = { name ->
+                        onConfigChange(config.withStartingOper(0) { it.copy(name = name) })
+                    },
+                    theme = config.theme,
+                    resourceDataManager = resourceDataManager,
+                    modifier = Modifier.fillMaxWidth(),
+                    themeTip = if (flightLocked) null else localizedRoguelikeThemeTip(config.theme),
+                    enabled = !flightLocked
+                )
 
-        // 第 2、3 顺位，开关在高级设置里
-        MaaAnimatedVisibility(visible = config.useAdditionalStartingOpers) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (index in 1 until RoguelikeConfig.MAX_STARTING_OPERS) {
-                    CoreCharSelector(
-                        value = config.startingOperName(index),
-                        onValueChange = { name ->
-                            onConfigChange(config.withStartingOper(index) { it.copy(name = name) })
-                        },
-                        theme = config.theme,
-                        resourceDataManager = resourceDataManager,
-                        modifier = Modifier.fillMaxWidth(),
-                        title = stringResource(
-                            R.string.panel_roguelike_starting_core_char, index + 1
-                        ),
-                        enabled = config.isStartingOperEditable(index) && !flightLocked
-                    )
+                // 第 2、3 顺位，开关在高级设置里
+                MaaAnimatedVisibility(visible = config.useAdditionalStartingOpers) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (index in 1 until RoguelikeConfig.MAX_STARTING_OPERS) {
+                            CoreCharSelector(
+                                value = config.startingOperName(index),
+                                onValueChange = { name ->
+                                    onConfigChange(config.withStartingOper(index) { it.copy(name = name) })
+                                },
+                                theme = config.theme,
+                                resourceDataManager = resourceDataManager,
+                                modifier = Modifier.fillMaxWidth(),
+                                title = stringResource(
+                                    R.string.panel_roguelike_starting_core_char, index + 1
+                                ),
+                                enabled = config.isStartingOperEditable(index) && !flightLocked
+                            )
+                        }
+                    }
                 }
             }
         }

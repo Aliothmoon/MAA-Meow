@@ -51,6 +51,8 @@ class LivePublisherRouter(
 
     override fun build(session: LiveSession): Notification = current().build(session)
 
+    override fun buildPlain(session: LiveSession): Notification = plain.build(session)
+
     override fun publish(session: LiveSession) = current().publish(session)
 
     override fun publishPlain(session: LiveSession) = plain.publish(session)
@@ -65,6 +67,8 @@ class LivePublisherRouter(
         aosp.cancel(sessionId)
         plain.cancel(sessionId)
     }
+
+    override fun flushProgress(onFlushed: () -> Unit) = hyper.flushProgress(onFlushed)
 
     override fun refreshCapability(): LiveCapability {
         hyperDetector.invalidate()

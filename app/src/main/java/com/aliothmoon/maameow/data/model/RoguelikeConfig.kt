@@ -149,8 +149,13 @@ data class RoguelikeConfig(
     val effectiveStartingOpers: List<RoguelikeStartingOper>
         get() = startingOpers.take(filledStartingOperCount)
 
+    /** 月度小队由 core 固定指挥分队开局，分队、职业组、开局干员、助战都不生效，对齐 WPF */
+    val usesStartingSetup: Boolean
+        get() = mode != RoguelikeMode.Squad
+
     fun normalizedStartingOperNames(resourceDataManager: ResourceDataManager): List<String> =
-        effectiveStartingOpers.map { resourceDataManager.normalizeCharacterName(it.name) }
+        if (!usesStartingSetup) emptyList()
+        else effectiveStartingOpers.map { resourceDataManager.normalizeCharacterName(it.name) }
 
     private val isBlackFlow: Boolean
         get() = theme == RoguelikeUi.THEME_BLACK_FLOW

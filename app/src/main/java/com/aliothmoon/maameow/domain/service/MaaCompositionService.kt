@@ -661,8 +661,8 @@ class MaaCompositionService(
         class Ready(val width: Int, val height: Int, val displayId: Int) : DisplayStart
     }
 
-    private fun effectiveRemoteMode(backend: VirtualDisplayBackend): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) backend.remoteMode
+    private fun effectiveRemoteMode(backend: VirtualDisplayBackend, clientType: String): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) backendForClient(backend, clientType).remoteMode
         else VirtualDisplayBackend.LEGACY.remoteMode
 
     private suspend fun startDisplay(
@@ -671,7 +671,7 @@ class MaaCompositionService(
         clientType: String,
         displayBackend: VirtualDisplayBackend,
     ): DisplayStart {
-        val remoteMode = effectiveRemoteMode(displayBackend)
+        val remoteMode = effectiveRemoteMode(displayBackend, clientType)
         val setBackend = suspend { service.bounded("setVirtualDisplayBackend") { it.setVirtualDisplayBackend(remoteMode) } }
         if (!setBackend()) {
             // 上一轮的屏还在，换后端前连同上面的游戏一起关掉
@@ -1034,9 +1034,9 @@ class MaaCompositionService(
         val colorOsMonitor = ColorOsPermissionMonitorProbe.detect()
         if (colorOsMonitor.source != ColorOsPermissionMonitor.Source.NON_COLOROS) {
             sessionLogger.appendToFileOnly(
-                "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
+                "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} remind=${colorOsMonitor.shouldRemind} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
             )
-            if (colorOsMonitor.isRestricted) {
+            if (colorOsMonitor.shouldRemind) {
                 sessionLogger.appendAndWait(
                     context.getString(R.string.task_start_coloros_permission_monitor_warning_log),
                     LogLevel.WARNING
@@ -1097,6 +1097,7 @@ class MaaCompositionService(
                 throw e
             } catch (e: RemoteCallStuckException) {
                 Timber.e(e, "Elevated service stuck during start")
+                // STARTING 前卡死时没开新一轮，先 beginRun 刷新 token，否则启动失败通知会被吞
                 if (!enteredStarting) liveCoordinator.beginRun()
                 failStart(
                     context.getString(R.string.runlog_remote_call_stuck), "REMOTE_CALL_STUCK",
@@ -1290,7 +1291,14 @@ class MaaCompositionService(
     )
 }
 
-// 常规调用毫秒级，省电授权首轮含 shell 命令；15s 没回视为卡死
+// 海外服的游戏在 VDM 屏上一启动就崩（#387），AUTO 暂不升级
+private val OVERSEAS_CLIENTS = setOf("YoStarEN", "YoStarJP", "YoStarKR", "txwy")
+
+internal fun backendForClient(backend: VirtualDisplayBackend, clientType: String): VirtualDisplayBackend =
+    if (backend == VirtualDisplayBackend.AUTO && clientType in OVERSEAS_CLIENTS) VirtualDisplayBackend.LEGACY
+    else backend
+
+// 常规调用毫秒级，授权含 shell 命令；15s 没回视为卡死
 private const val DISPLAY_CALL_TIMEOUT_MS = 15_000L
 
 // VDM 关联最长 17s，另加逐档回退

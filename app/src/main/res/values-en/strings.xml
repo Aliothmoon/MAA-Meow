@@ -477,7 +477,10 @@
     <string name="task_btn_stop">Stop Task</string>
     <string name="task_btn_quick_options">Options</string>
     <string name="task_close_preview_cd">Close preview</string>
+    <string name="preview_controls_expand_cd">Expand preview controls</string>
+    <string name="preview_controls_collapse_cd">Collapse preview controls</string>
     <string name="preview_input_toggle_cd">Text input</string>
+    <string name="preview_input_close_cd">Close input bar</string>
     <string name="preview_input_placeholder">Type text to send</string>
     <string name="preview_input_backspace_cd">Backspace</string>
     <string name="preview_input_enter_cd">Enter</string>
@@ -1635,7 +1638,7 @@ Put the operators you want most first.</string>
     <string name="panel_roguelike_monthly_squad_comms">Monthly Squad Communication</string>
     <string name="panel_roguelike_monthly_squad_comms_tip">When checked, MAA verifies that every communication of the current squad is unlocked before moving on to the next monthly squad
 Uncheck it to cut down on repeated runs if you only want the rewards
-MAA will not end an in-progress exploration early because this option is unchecked</string>
+If the reward is claimed but not all communications are unlocked, MAA will not end the exploration early for the squad task</string>
     <string name="panel_roguelike_exploration_settings">Deep Investigation Mode Settings</string>
     <string name="panel_roguelike_exploration_auto_iterate">Deep Investigation Auto-Switch</string>
     <string name="panel_roguelike_collapse_settings">Collapse Paradigm Mode Settings</string>
@@ -1679,7 +1682,7 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="panel_roguelike_mode_desc_exp">Gain Experience Points, clear as many nodes as possible</string>
     <string name="panel_roguelike_mode_desc_investment">Invests ingots, exits automatically after investment completes</string>
     <string name="panel_roguelike_mode_desc_collectible">Grind to obtain Hot Water Kettle or an Elite 2 starting operator</string>
-    <string name="panel_roguelike_mode_desc_squad">Grind Monthly Squad, clear as far as possible</string>
+    <string name="panel_roguelike_mode_desc_squad">Grind Monthly Squad, end runs early per squad task</string>
     <string name="panel_roguelike_mode_desc_exploration">Grind Deep Investigation, clear as far as possible</string>
     <string name="panel_roguelike_mode_desc_clp_pds">Farm collapse paradigms, restart immediately after encountering a non-rare collapse paradigm</string>
     <string name="panel_roguelike_mode_desc_find_playtime">Farm Playtime nodes, enter the cave on the first floor, restart if target node not found</string>
@@ -2348,6 +2351,7 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="update_error_empty_data">Empty data</string>
     <string name="update_error_http_status">Server returned an error (HTTP %1$d)</string>
     <string name="update_error_github_api_failed">GitHub API request failed (HTTP %1$d)</string>
+    <string name="update_error_github_rate_limited">GitHub API rate limited (HTTP %1$d). Try again later, switch the download source, or download manually</string>
     <string name="update_error_github_no_apk">No APK found in the release</string>
     <string name="update_error_empty_download_url">Download link is empty</string>
 
@@ -2820,6 +2824,9 @@ MAA will not end an in-progress exploration early because this option is uncheck
     <string name="wake_result_wake_failed">Screen would not turn on</string>
     <string name="wake_result_credential_required">A PIN is required for this lock screen</string>
     <string name="wake_result_credential_rejected">Unlock failed; stopped retrying to avoid a lockout. Check that the PIN is correct; when fingerprint unlock is enabled the system may intercept PIN entry and prevent automatic unlocking</string>
+    <string name="wake_result_proximity_blocked">Unlock was blocked by the system anti-mistouch overlay. Make sure the proximity sensor is unobstructed or disable pocket mode</string>
+    <string name="wake_result_screen_slept">The screen turned back off during unlock. Increase the lock screen timeout or record a shorter unlock gesture</string>
+    <string name="wake_result_gesture_rejected">Recorded gesture did not unlock the device; stopped retrying to avoid a lockout. The trajectory may be stale or blocked by the lock screen; record again or switch to a PIN</string>
     <string name="wake_result_no_keyguard">No lock screen set; unlocking is not needed</string>
     <string name="wake_result_unsupported">Not supported on this system</string>
     <string name="wake_result_lock_failed">Could not enter lock screen</string>

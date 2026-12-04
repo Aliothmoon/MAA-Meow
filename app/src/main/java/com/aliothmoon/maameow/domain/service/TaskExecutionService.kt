@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.SystemClock
+import android.service.notification.StatusBarNotification
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.core.MaaCoreProcessManager
 import com.aliothmoon.maameow.domain.notification.LiveCategory
@@ -30,11 +31,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicBoolean
 
 class TaskExecutionService : Service() {
 
     companion object {
         private const val MIN_UPDATE_INTERVAL_MS = 1000L
+        private const val TERMINAL_SETTLE_DELAY_MS = 150L
+        private const val FLUSH_TIMEOUT_MS = 2_000L
+        private const val ACTION_RECLAIM_ORPHAN_FGS = "com.aliothmoon.maameow.action.RECLAIM_ORPHAN_FGS"
 
         private val VISIBLE_TASK_TITLE_RES = mapOf(
             "Fight" to R.string.maa_fight,
@@ -68,6 +73,36 @@ class TaskExecutionService : Service() {
         /** 本进程没开过任务：进程被杀后系统按未投递完的 start 重建的（#302） */
         internal fun isSystemRestart(runToken: Long): Boolean = runToken == 0L
 
+        internal fun isAllTasksFinished(tasks: List<TaskRunInfo>): Boolean =
+            tasks.isNotEmpty() && tasks.all {
+                it.status == TaskRunStatus.COMPLETED || it.status == TaskRunStatus.ERROR
+            }
+
+        internal fun hasOrphanForegroundNotification(
+            notifications: Array<StatusBarNotification>?,
+        ): Boolean = notifications.orEmpty().any { sbn ->
+            sbn.id == LiveNotifyIds.PROGRESS &&
+                (sbn.notification.flags and Notification.FLAG_FOREGROUND_SERVICE) != 0
+        }
+
+        /** App 撤不掉带 FGS 标记的残留 9003，只能 startForeground 认领后再撤 */
+        fun reclaimOrphanForegroundIfNeeded(context: Context, state: MaaExecutionState) {
+            if (state != MaaExecutionState.IDLE && state != MaaExecutionState.ERROR) return
+            if (serviceActive || SpecialUseFgsGate.isDenied(context)) return
+            val manager = context.getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val hasOrphan = runCatching {
+                hasOrphanForegroundNotification(manager.activeNotifications)
+            }.getOrDefault(false)
+            if (!hasOrphan) return
+            Timber.w("TaskExecutionService: orphan FGS progress notification detected, reclaiming")
+            startRequestedAt = SystemClock.elapsedRealtime()
+            val intent = Intent(context, TaskExecutionService::class.java).setAction(ACTION_RECLAIM_ORPHAN_FGS)
+            runCatching { context.startForegroundService(intent) }
+                .onFailure { Timber.w(it, "TaskExecutionService: orphan FGS reclaim start failed") }
+        }
+
+        @Volatile
+        private var serviceActive = false
         @Volatile
         private var startRequestedAt = 0L
         @Volatile
@@ -96,6 +131,7 @@ class TaskExecutionService : Service() {
     private var boundToken: Long = 0L
     private var observeToken: Long = 0L
     private var corePromotedToken: Long = 0L
+    private var lastStartId: Int = 0
 
     /** startForeground 被系统拒绝后本实例已 stopSelf，排队中的 start 不再重试 */
     private var foregroundDenied = false
@@ -104,6 +140,7 @@ class TaskExecutionService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceActive = true
         enteredAt = SystemClock.elapsedRealtime()
         bindToken()
         if (isSystemRestart(boundToken)) {
@@ -115,7 +152,11 @@ class TaskExecutionService : Service() {
         // ForegroundServiceDidNotStartInTimeException。
         // postForegroundNotification 只负责构建+notify，耗时的断网闸门已在 STARTING 时拿过
         val initial = currentSnapshot()
-        val notification = postForegroundNotification(initial, firstFloat = true)
+        val notification = if (isTerminal(initial.state)) {
+            fallbackForegroundNotification(initial)
+        } else {
+            postForegroundNotification(initial, firstFloat = true)
+        }
         if (!startAsForeground(notification)) return
         if (isTerminal(initial.state)) {
             handleTerminalState(boundToken, initial)
@@ -126,16 +167,23 @@ class TaskExecutionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         enteredAt = SystemClock.elapsedRealtime()
+        lastStartId = startId
         if (foregroundDenied) return START_NOT_STICKY
         bindToken()
-        if (isSystemRestart(boundToken)) {
+        val snapshot = currentSnapshot()
+        if (isSystemRestart(boundToken) ||
+            (intent?.action == ACTION_RECLAIM_ORPHAN_FGS && isTerminal(snapshot.state))
+        ) {
             stopRestarted()
             return START_NOT_STICKY
         }
         // 系统可能只走 onStartCommand；再保证一次 FGS 提升
         // onCreate 若因终态提前 return 未启动观察，随后竞态进入 STARTING 时须在此补上
-        val snapshot = currentSnapshot()
-        val notification = postForegroundNotification(snapshot, firstFloat = false)
+        val notification = if (isTerminal(snapshot.state)) {
+            fallbackForegroundNotification(snapshot)
+        } else {
+            postForegroundNotification(snapshot, firstFloat = false)
+        }
         if (!startAsForeground(notification)) {
             return START_NOT_STICKY
         }
@@ -148,12 +196,13 @@ class TaskExecutionService : Service() {
     }
 
     override fun onDestroy() {
-        // 系统侧终止与 StateFlow 收集存在竞态；此处兜底确保 Live Update 通知被清除。
-        // observeProgress 的 collector 由 serviceScope.cancel() 结构化取消
+        // 先停 collector 再撤通知，免得撤完又发一条
+        serviceActive = false
         coreSyncJob = null
         progressJob = null
-        removeActiveNotification(boundToken)
+        renderJob = null
         serviceScope.cancel()
+        removeActiveNotification(boundToken)
         super.onDestroy()
     }
 
@@ -161,19 +210,19 @@ class TaskExecutionService : Service() {
         boundToken = liveCoordinator.currentToken()
     }
 
-    /** 重建的服务没有进度可展示；按前台服务重投时不先 startForeground 就停会崩，挂上即撤 */
+    /** 系统重建或回收残留时没有进度可展示；不先 startForeground 就停会崩，挂上即撤 */
     private fun stopRestarted() {
-        Timber.i("TaskExecutionService: restarted by system without a run, stopping")
+        Timber.i("TaskExecutionService: reclaiming/stopping foreground without an active run")
         try {
-            val notification = liveCoordinator.fallbackBuild(toSession(currentSnapshot(), firstFloat = false))
+            val notification = fallbackForegroundNotification(currentSnapshot())
             SpecialUseFgsGate.startForeground(this, LiveNotifyIds.PROGRESS, notification)
             foregroundAt = SystemClock.elapsedRealtime()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            clearProgressNotification()
         } catch (e: RuntimeException) {
             // 12+ 后台可能被拒，抛出前系统已清 fgRequired，直接停不会崩
             Timber.w(e, "TaskExecutionService: restarted startForeground denied")
         }
-        stopSelf()
+        if (lastStartId > 0) stopSelfResult(lastStartId) else stopSelf()
     }
 
     private fun currentSnapshot(): TaskNotificationSnapshot = TaskNotificationSnapshot(
@@ -207,15 +256,22 @@ class TaskExecutionService : Service() {
             fun throttledUpdate(snapshot: TaskNotificationSnapshot) {
                 val now = SystemClock.elapsedRealtime()
                 val elapsed = now - lastUpdateTime
-                if (elapsed >= MIN_UPDATE_INTERVAL_MS) {
+                val allFinished = isAllTasksFinished(snapshot.tasks)
+                // 全部结束后 IDLE 紧随而至，稍等免得这条通知和 stopForeground 撞上
+                val minDelay = if (allFinished) TERMINAL_SETTLE_DELAY_MS else 0L
+                val remaining = maxOf(MIN_UPDATE_INTERVAL_MS - elapsed, minDelay)
+                if (remaining <= 0L) {
                     lastUpdateTime = now
                     updateNotification(token, snapshot)
                     return
                 }
                 pending = snapshot
-                if (scheduledJob?.isActive == true) return
+                if (scheduledJob?.isActive == true) {
+                    if (!allFinished) return
+                    scheduledJob?.cancel()
+                }
                 scheduledJob = launch {
-                    delay((MIN_UPDATE_INTERVAL_MS - elapsed).coerceAtLeast(0L))
+                    delay(remaining)
                     pending?.let {
                         lastUpdateTime = SystemClock.elapsedRealtime()
                         updateNotification(token, it)
@@ -270,10 +326,38 @@ class TaskExecutionService : Service() {
     private fun handleTerminalState(token: Long, snapshot: TaskNotificationSnapshot) {
         if (!liveCoordinator.isCurrent(token)) return
         if (!isTerminal(compositionService.state.value)) return
-        Timber.i("TaskExecutionService: state=%s token=%s, stopping", snapshot.state, token)
+        val targetStartId = lastStartId
+        Timber.i("TaskExecutionService: state=%s token=%s startId=%s, stopping", snapshot.state, token, targetStartId)
+        progressJob?.cancel()
+        progressJob = null
+        renderJob?.cancel()
+        renderJob = null
         liveCoordinator.cancelProgress(token)
+        // notify 晚于 stopForeground 落地会留下撤不掉的 FGS 通知；超时防提权进程卡死
+        val settled = AtomicBoolean(false)
+        val timeoutJob = serviceScope.launch {
+            delay(FLUSH_TIMEOUT_MS)
+            if (settled.compareAndSet(false, true)) {
+                Timber.w("TaskExecutionService: flushProgress timed out after %dms, forcing stop", FLUSH_TIMEOUT_MS)
+                finishTerminalStopOnMain(targetStartId)
+            }
+        }
+        liveCoordinator.flushProgress {
+            serviceScope.launch(Dispatchers.Main.immediate) {
+                if (settled.compareAndSet(false, true)) {
+                    timeoutJob.cancel()
+                    finishTerminalStopOnMain(targetStartId)
+                }
+            }
+        }
+    }
+
+    // 不核对 token：等待期间 rejectStart 会换 token 却不起服务
+    private fun finishTerminalStopOnMain(targetStartId: Int) {
+        if (targetStartId != lastStartId) return
+        if (!isTerminal(compositionService.state.value)) return
         clearProgressNotification()
-        stopSelf()
+        if (targetStartId > 0) stopSelfResult(targetStartId) else stopSelf()
     }
 
     /** 被拒时停服务，onDestroy 撤掉已发出的进度通知；任务本身仍在提权进程继续 */
@@ -300,6 +384,10 @@ class TaskExecutionService : Service() {
         return liveCoordinator.postProgressForeground(boundToken, session)
             ?: liveCoordinator.fallbackBuild(session)
     }
+
+    /** 只构建普通通知：不占进度槽、不触发超级岛、不碰断网闸门 */
+    private fun fallbackForegroundNotification(snapshot: TaskNotificationSnapshot): Notification =
+        liveCoordinator.fallbackPlainBuild(toSession(snapshot, firstFloat = false))
 
     private fun toSession(
         snapshot: TaskNotificationSnapshot,
@@ -449,6 +537,10 @@ class TaskExecutionService : Service() {
     private fun clearProgressNotification() {
         coreProcessManager.exitForeground()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        cancelProgressNotificationSafely()
+    }
+
+    private fun cancelProgressNotificationSafely() {
         val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         try {
             manager.cancel(LiveNotifyIds.PROGRESS)

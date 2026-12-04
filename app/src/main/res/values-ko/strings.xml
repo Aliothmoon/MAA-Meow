@@ -731,7 +731,10 @@
     <string name="task_btn_stop">작업 중지</string>
     <string name="task_btn_quick_options">빠른 옵션</string>
     <string name="task_close_preview_cd">미리보기 닫기</string>
+    <string name="preview_controls_expand_cd">미리보기 컨트롤 펼치기</string>
+    <string name="preview_controls_collapse_cd">미리보기 컨트롤 접기</string>
     <string name="preview_input_toggle_cd">텍스트 입력</string>
+    <string name="preview_input_close_cd">입력창 닫기</string>
     <string name="preview_input_placeholder">보낼 텍스트 입력</string>
     <string name="preview_input_backspace_cd">백스페이스</string>
     <string name="preview_input_enter_cd">엔터</string>
@@ -1671,7 +1674,7 @@
     <string name="panel_roguelike_monthly_squad_comms">월간 스쿼드 통신</string>
     <string name="panel_roguelike_monthly_squad_comms_tip">체크하면 MAA가 현재 스쿼드의 통신이 모두 해금되었는지 확인하고, 모두 해금된 후에 다음 월간 스쿼드로 전환합니다
 보상만 획득하려면 체크를 해제하여 반복 탐색을 줄일 수 있습니다
-이 옵션을 체크 해제해도 MAA가 진행 중인 탐색을 조기에 종료하지는 않습니다</string>
+보상을 획득했지만 통신이 모두 해금되지 않은 경우, MAA는 스쿼드 임무에 따라 탐색을 조기에 종료하지 않습니다</string>
     <string name="panel_roguelike_exploration_settings">심층 조사 모드 설정</string>
     <string name="panel_roguelike_exploration_auto_iterate">심층 조사 자동 전환</string>
     <string name="panel_roguelike_collapse_settings">붕괴 패러다임 파밍 설정</string>
@@ -1715,7 +1718,7 @@
     <string name="panel_roguelike_mode_desc_exp">레벨 우선, 최대한 많은 층 클리어</string>
     <string name="panel_roguelike_mode_desc_investment">오리지늄각뿔 투자, 투자 완료 시 자동 종료</string>
     <string name="panel_roguelike_mode_desc_collectible">작전 지원 선택, 전기주전자 또는 2차 정예화 오퍼레이터로 시작할 때까지 반복</string>
-    <string name="panel_roguelike_mode_desc_squad">월간 스쿼드 파밍, 최대한 많은 층 클리어</string>
+    <string name="panel_roguelike_mode_desc_squad">월간 스쿼드 파밍, 스쿼드 임무에 따라 탐험 조기 종료</string>
     <string name="panel_roguelike_mode_desc_exploration">심층 조사 파밍, 최대한 많은 층 클리어</string>
     <string name="panel_roguelike_mode_desc_clp_pds">희귀 붕괴 패러다임 파밍, 일반 붕괴 패러다임 획득 시 재시작</string>
     <string name="panel_roguelike_mode_desc_find_playtime">여흥 노드 파밍, 1층 쉐이의 잔식에 진입, 필요한 노드를 찾지 못하면 재시작</string>
@@ -2385,6 +2388,7 @@
     <string name="update_error_empty_data">데이터가 비어 있습니다</string>
     <string name="update_error_http_status">서버가 오류를 반환했습니다 (HTTP %1$d)</string>
     <string name="update_error_github_api_failed">GitHub API 요청 실패 (HTTP %1$d)</string>
+    <string name="update_error_github_rate_limited">GitHub API 요청 한도 초과 (HTTP %1$d). 잠시 후 다시 시도하거나 다운로드 소스를 바꾸거나 직접 다운로드하세요</string>
     <string name="update_error_github_no_apk">릴리스에서 APK 파일을 찾을 수 없습니다</string>
     <string name="update_error_empty_download_url">다운로드 링크가 비어 있습니다</string>
 
@@ -2858,6 +2862,9 @@
     <string name="wake_result_wake_failed">화면을 켤 수 없습니다</string>
     <string name="wake_result_credential_required">현재 비밀번호 잠금 상태입니다. 먼저 PIN을 입력해 주세요</string>
     <string name="wake_result_credential_rejected">잠금 해제에 실패하여 기기가 잠기는 것을 막기 위해 재시도를 중단했습니다. PIN이 맞는지 확인하세요. 지문 잠금 해제가 켜져 있으면 시스템이 PIN 입력을 가로채 자동 잠금 해제가 안 될 수 있습니다</string>
+    <string name="wake_result_proximity_blocked">시스템 오작동 방지 화면에 의해 잠금 해제가 차단되었습니다. 근접 센서가 가려지지 않았는지 확인하거나 주머니 모드를 꺼 주세요</string>
+    <string name="wake_result_screen_slept">잠금 해제 도중 화면이 다시 꺼졌습니다. 잠금 화면 유지 시간을 늘리거나 더 짧은 해제 제스처를 녹화해 주세요</string>
+    <string name="wake_result_gesture_rejected">녹화된 제스처로 잠금을 해제하지 못해 재시도를 중단했습니다. 경로가 달라졌거나 잠금 화면에 차단되었을 수 있으니 다시 녹화하거나 PIN으로 변경해 주세요</string>
     <string name="wake_result_no_keyguard">잠금 화면이 설정되지 않아 잠금 해제가 필요 없습니다</string>
     <string name="wake_result_unsupported">현재 시스템에서 지원하지 않는 작업입니다</string>
     <string name="wake_result_lock_failed">잠금 화면으로 전환할 수 없습니다</string>

@@ -28,6 +28,7 @@ import com.aliothmoon.maameow.data.achievement.PallasDrunkState
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.launch.LaunchSession
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
+import com.aliothmoon.maameow.domain.service.TaskExecutionService
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.overlay.screensaver.ScreenSaverOverlayManager
 import com.aliothmoon.maameow.presentation.PallasDrunkHost
@@ -106,6 +107,14 @@ class MainActivity : AppCompatActivity(), PipHost {
         }
         doObserveKeepScreenOn()
         doObserveScreenSaverBars()
+        lifecycleScope.launch {
+            lifecycle.withStarted {
+                TaskExecutionService.reclaimOrphanForegroundIfNeeded(
+                    this@MainActivity,
+                    compositionService.state.value,
+                )
+            }
+        }
         window.decorView.viewTreeObserver.addOnPreDrawListener(object :
             ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
