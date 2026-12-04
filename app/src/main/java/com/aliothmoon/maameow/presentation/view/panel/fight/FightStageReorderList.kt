@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -53,11 +54,22 @@ internal fun FightStageReorderList(
                 style = MaterialTheme.typography.bodyMedium,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val buttonPadding = PaddingValues(horizontal = 4.dp)
-                TextButton(onClick = onCancel, enabled = !submitting, contentPadding = buttonPadding) {
+                val buttonModifier = Modifier.widthIn(max = 52.dp)
+                val buttonPadding = PaddingValues(horizontal = 2.dp)
+                TextButton(
+                    onClick = onCancel,
+                    modifier = buttonModifier,
+                    enabled = !submitting,
+                    contentPadding = buttonPadding,
+                ) {
                     Text(stringResource(R.string.common_cancel))
                 }
-                TextButton(onClick = onDone, enabled = !submitting, contentPadding = buttonPadding) {
+                TextButton(
+                    onClick = onDone,
+                    modifier = buttonModifier,
+                    enabled = !submitting,
+                    contentPadding = buttonPadding,
+                ) {
                     Text(stringResource(R.string.common_done))
                 }
             }
