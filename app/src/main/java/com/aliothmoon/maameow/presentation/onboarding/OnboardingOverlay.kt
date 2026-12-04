@@ -351,34 +351,39 @@ private fun Spotlight(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { origin = it.positionInRoot() }
-            .consumeAllPointerEvents()
-            // DstOut 需要离屏图层，否则抠掉的是窗口背景而不是遮罩
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawBehind {
-                drawRect(scrimColor)
-                val alpha = holeAlpha.value
-                if (alpha > 0f) {
-                    val rect = holeRect.value
-                    val corner = CornerRadius(holeCorner)
-                    // 按 src alpha 抠掉遮罩，洞因此能渐显渐隐
-                    drawRoundRect(
-                        color = Color.Black.copy(alpha = alpha),
-                        topLeft = rect.topLeft,
-                        size = rect.size,
-                        cornerRadius = corner,
-                        blendMode = BlendMode.DstOut,
-                    )
-                    drawRoundRect(
-                        color = strokeColor.copy(alpha = StrokeAlpha * alpha),
-                        topLeft = rect.topLeft,
-                        size = rect.size,
-                        cornerRadius = corner,
-                        style = Stroke(width = strokeWidth),
-                    )
-                }
-            },
+            .onGloballyPositioned { origin = it.positionInRoot() },
     ) {
+        // 遮罩作为独立兄弟铺在卡片之下：吞掉卡片外的全部指针，不包裹卡片避免把按钮的 MOVE 吃掉导致点击取消
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .consumeAllPointerEvents()
+                // DstOut 需要离屏图层，否则抠掉的是窗口背景而不是遮罩
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawBehind {
+                    drawRect(scrimColor)
+                    val alpha = holeAlpha.value
+                    if (alpha > 0f) {
+                        val rect = holeRect.value
+                        val corner = CornerRadius(holeCorner)
+                        // 按 src alpha 抠掉遮罩，洞因此能渐显渐隐
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = alpha),
+                            topLeft = rect.topLeft,
+                            size = rect.size,
+                            cornerRadius = corner,
+                            blendMode = BlendMode.DstOut,
+                        )
+                        drawRoundRect(
+                            color = strokeColor.copy(alpha = StrokeAlpha * alpha),
+                            topLeft = rect.topLeft,
+                            size = rect.size,
+                            cornerRadius = corner,
+                            style = Stroke(width = strokeWidth),
+                        )
+                    }
+                },
+        )
         val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
         val layoutDirection = LocalLayoutDirection.current
         // 卡片按锚点摆放，位移/尺寸交给 animateBounds，与洞动画独立
