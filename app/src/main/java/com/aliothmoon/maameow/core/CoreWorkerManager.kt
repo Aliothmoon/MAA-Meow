@@ -160,6 +160,11 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             read.close()
             return if (len == OUTPUT_NOT_FOUND) 0L else null
         }
+        // 没有新内容时对方直接关管道，这边也不必打开外置文件
+        if (len <= offset) {
+            read.close()
+            return len
+        }
         val copied = ParcelFileDescriptor.AutoCloseInputStream(read).use { input ->
             if (dest == null) {
                 val buf = ByteArray(8192)
@@ -169,9 +174,8 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             dest.parentFile?.mkdirs()
             runCatching { FileOutputStream(dest, true).use { input.copyTo(it, PIPE_CHUNK) } }.getOrElse { return null }
         }
-        // 管道中途断了只推进到实际拿到的位置；offset 超过源长度时对方什么也不发，按源长度报
-        val expected = (len - offset).coerceAtLeast(0)
-        return if (copied < expected) offset + copied else len
+        // 管道中途断了只推进到实际拿到的位置
+        return if (copied < len - offset) offset + copied else len
     }
 
     /** seq 只在一个 RemoteService 实例内连续：序号器、回调跟着 host 换，旧实例迟到的事件碰不到新序号 */
