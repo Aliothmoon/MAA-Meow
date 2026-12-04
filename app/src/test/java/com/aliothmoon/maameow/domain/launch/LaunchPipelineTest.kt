@@ -1869,6 +1869,26 @@ class LaunchPipelineTest {
         }
     }
 
+    @Test
+    fun wakeIpcFailed_whenKeyguardLocked_endsWithFailedStartNotSkippedLocked() = runTest(dispatcher) {
+        givenWakeGate(interactive = false, keyguard = true, locked = true, type = "pin", pin = "1234")
+        coEvery { wake.wakeAndLaunch(any(), any()) } returns WakeUnlockEngine.WakeLaunch(
+            result = WakeUnlockEngine.WakeResult.IPC_FAILED,
+            uiLaunched = false,
+        )
+
+        pipeline().execute(scheduleRequest(id = "ipc-lost-locked")).join()
+
+        assertEquals(listOf(ExecutionResult.FAILED_START), recorded.toList())
+        verify {
+            logSession.end(
+                ExecutionResult.FAILED_START,
+                match { it is UiText.Resource && it.resId == R.string.schedule_log_backend_ipc_failed },
+                match { it.result == "ipc_failed" },
+            )
+        }
+    }
+
     private companion object {
         const val SETTLE_MS = 5_000L
         const val GESTURE_JSON = """{"screenWidth":1080,"screenHeight":2220,"rotation":0,"steps":[]}"""
