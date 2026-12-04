@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import com.aliothmoon.maameow.data.model.FightStageOrderChange
 import com.aliothmoon.maameow.data.model.TaskChainNode
 import com.aliothmoon.maameow.data.model.TaskParamProvider
 import com.aliothmoon.maameow.data.model.TaskProfile
@@ -60,6 +61,7 @@ fun TaskListDetailLayout(
     /** 后台任务页右侧配置区包一层 Card；悬浮窗已有外层 Card 时关闭 */
     wrapDetailInCard: Boolean = false,
     runFromNodeBlocked: Boolean = false,
+    onFightStageOrderCommit: (suspend (FightStageOrderChange) -> Boolean)? = null,
 ) {
     // 与 OverlayController.calculatePanelLayout 一致：浮窗约 0.85 屏宽
     val floatMaxWidth = LocalWindowInfo.current.containerDpSize.width * 0.85f
@@ -126,6 +128,7 @@ fun TaskListDetailLayout(
                     onProfileRunDurationLimitEnabledChange = onProfileRunDurationLimitEnabledChange,
                     modifier = Modifier.fillMaxSize(),
                     runFromNodeBlocked = runFromNodeBlocked,
+                    onFightStageOrderCommit = onFightStageOrderCommit,
                 )
             }
         }
