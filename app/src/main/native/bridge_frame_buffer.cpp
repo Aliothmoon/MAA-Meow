@@ -282,7 +282,7 @@ void ReleaseFrameBuffersLifecycleLocked() {
             g_shm.mem.ctrl->active.store(0, std::memory_order_release);
         }
 
-        // 等本进程局部读结束（如截图编码）；远端 :maacore 持有独立只读 fd 与映射，无需睡眠等待 pinned_slot
+        // 等本进程局部读结束（如截图编码）；worker 持有独立只读 fd 与映射，无需睡眠等待 pinned_slot
         for (int i = 0; i < bridge_shm::kSlotCount; ++i) {
             g_release_slot.store(i, std::memory_order_release);
             while (g_local_reader_counts[i].load(std::memory_order_acquire) > 0) {

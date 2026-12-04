@@ -17,7 +17,7 @@ inline constexpr int kSlotCount = 3;
 inline constexpr size_t kCtrlPageSize = 4096u;
 inline constexpr int64_t kBlankFrameCount = -1;
 
-// 位于 4KB 独立读写共享控制页（shell 与 :maacore 均可原子读写）
+// 位于 4KB 独立读写共享控制页（提权进程与 worker 均可原子读写）
 struct alignas(64) BridgeCtrlPage {
     uint32_t magic;
     uint32_t version;
@@ -37,7 +37,7 @@ struct alignas(64) BridgeCtrlPage {
     alignas(64) std::atomic<int32_t> latest_slot;
     // 各槽位状态：>0 真帧号，-1 黑帧，0 空
     alignas(64) std::atomic<int64_t> slot_frame[kSlotCount];
-    // 远端 :maacore 当前锁定的槽位：-1 空闲，0..2 锁定中；:maacore 死亡时由 linkToDeath 强制清 -1
+    // worker 当前锁定的槽位：-1 空闲，0..2 锁定中；worker 退出或新 worker 启动前由提权进程清 -1
     alignas(64) std::atomic<int32_t> pinned_slot;
     // 当前共享会话是否活跃：0 表示正在释放/已拆
     alignas(64) std::atomic<int32_t> active;
@@ -92,7 +92,7 @@ inline bool MapShmPair(int pixels_fd,
     }
     out->pixels_base = static_cast<uint8_t *>(px);
     if (writer_mode) {
-        // 写端已映射 RW，立即把底层 fd 降权为只读，后续传给 :maacore 的只读句柄无法改写像素页
+        // 写端已映射 RW，立即把底层 fd 降权为只读，后续传给 worker 的只读句柄无法改写像素页
         ASharedMemory_setProt(pixels_fd, PROT_READ);
     }
 

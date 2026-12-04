@@ -36,7 +36,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 /**
- * 真机端到端验证统一 C++ libmaavfs.so 读引擎：
+ * 真机端到端验证统一 C++ libmaapak.so 读引擎：
  * - MAAPAK v1 格式（96B 头 + 16KB 对齐 .onnx + deflate + Whiteout + Unicode/4字节 UTF-8）
  * - APK STORED 偏移直读（packOpenFd）与双层 PackOverlay 合并
  * - ResourcePackRepacker 中央目录免解压跳过、增量补丁直拷压缩块与原子提交
@@ -153,7 +153,7 @@ class PackEngineInstrumentedTest {
 
     @Test
     fun roundtrip_packFormat_alignment_apkOffsetFd_unicodeAndDirectoryListing() {
-        assertTrue("libmaavfs.so 应成功加载", NativeVfsLib.isLoaded())
+        assertTrue("libmaapak.so 应成功加载", NativeVfsLib.isLoaded())
         val basePackFile = File(tempFolder.root, "maa_base.pak")
         val bigJson = ("{\"tasks\":[" + (1..200).joinToString(",") { "{\"id\":$it,\"name\":\"stage_$it\"}" } + "]}")
             .toByteArray(Charsets.UTF_8)

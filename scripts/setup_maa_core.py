@@ -195,9 +195,9 @@ def extract_and_deploy(tarball: Path, abi: str, project_root: Path):
     jnilib_dir = project_root / JNILIBS_DIR / abi
 
     if jnilib_dir.exists():
-        # Only delete MAA-related .so files, keep libjnidispatch.so etc.
+        # jniLibs only holds MAA's prebuilt .so files (JNA's libjnidispatch.so is no longer used)
         for f in jnilib_dir.iterdir():
-            if f.suffix == ".so" and f.name != "libjnidispatch.so":
+            if f.suffix == ".so":
                 f.unlink()
                 print(f"    [DELETE] {abi}/{f.name}")
 
