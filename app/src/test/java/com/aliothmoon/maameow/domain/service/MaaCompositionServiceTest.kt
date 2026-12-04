@@ -334,7 +334,8 @@ class MaaCompositionServiceTest {
 
     @Test
     fun deathDuringStart_failureAfterwardKeepsErrorAndIsNotReportedAgain() = runBlocking {
-        val deaths = MutableSharedFlow<ServiceDeathInfo>()
+        // 收集方在 IO 线程上订阅，发出时可能还没订上
+        val deaths = MutableSharedFlow<ServiceDeathInfo>(replay = 1)
         val telemetry = mockk<RunTelemetry>(relaxed = true)
         val service = createService(
             appSettings = mockk(relaxed = true) {
@@ -361,6 +362,12 @@ class MaaCompositionServiceTest {
 
         assertEquals(MaaExecutionState.ERROR, service.state.value)
         coVerify(exactly = 0) { telemetry.onStartFailed(any(), any()) }
+
+        // 下一轮在前置检查就被拒：上一轮的死亡标记不能吞掉这次上报
+        every { RemoteAccessCoordinator.refresh() } returns RemoteAccessState(configuredBackend = RemoteBackend.SHIZUKU)
+        service.start(emptyList(), CLIENT, null)
+
+        coVerify(exactly = 1) { telemetry.onStartFailed("BACKEND_UNAVAILABLE", any()) }
     }
 
     // ==================== 预加载资源 ====================
