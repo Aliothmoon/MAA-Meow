@@ -165,6 +165,7 @@ fun ExpandedControlPanel(
                                         viewModel.onNodeConfigChange(it, config)
                                     }
                                 },
+                                onFightStageOrderCommit = viewModel::onFightStageOrderCommit,
                                 onAddNode = viewModel::onAddNode,
                                 onRemoveNode = viewModel::onRemoveNode,
                                 onDuplicateNode = viewModel::onDuplicateNode,

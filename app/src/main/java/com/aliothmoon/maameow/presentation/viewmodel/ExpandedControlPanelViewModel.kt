@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.LogItem
+import com.aliothmoon.maameow.data.model.FightStageOrderChange
 import com.aliothmoon.maameow.data.model.TaskParamProvider
 import com.aliothmoon.maameow.data.model.TaskTypeInfo
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -237,6 +238,9 @@ class ExpandedControlPanelViewModel(
             chainState.updateNodeConfig(nodeId, config)
         }
     }
+
+    suspend fun onFightStageOrderCommit(change: FightStageOrderChange): Boolean =
+        _state.value.selectedNodeId == change.nodeId && chainState.updateFightStageOrder(change)
 
     fun onTabChange(tab: PanelTab) {
         _state.update { it.copy(currentTab = tab) }

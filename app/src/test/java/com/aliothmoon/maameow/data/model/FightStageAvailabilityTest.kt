@@ -10,11 +10,72 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 
 /**
  * 关卡可用性选关契约（对齐 WPF GetFightStage：未开放关卡不下发 Core）
  */
 class FightStageAvailabilityTest {
+
+    @Test
+    fun reorderedActivityRunsFirstAndFallsBackWhenClosed() {
+        val initial = FightConfig(
+            stage1 = "1-7",
+            alternateStages = listOf("DS-6", "CE-6"),
+            useAlternateStage = true,
+            stageResetMode = StageResetMode.IGNORE,
+        )
+        val original = initial.stageOrder()
+        val reordered = requireNotNull(
+            FightStageOrderChange("profile", "node", original, moveFightStage(original, 1, 0)).applyTo(initial)
+        )
+        assertEquals("DS-6", sentStage(reordered, setOf("1-7", "DS-6", "CE-6")))
+        assertEquals("1-7", sentStage(reordered, setOf("1-7", "CE-6")))
+        assertEquals("CE-6", sentStage(reordered, setOf("CE-6")))
+        assertNull(sentStage(reordered, emptySet()))
+        assertEquals(listOf("DS-6", "1-7", "CE-6"), reordered.stageOrder())
+    }
+
+    @Test
+    fun reorderedEmptySlotUsesItsNewPositionForExecution() {
+        val initial = FightConfig(
+            stage1 = "CE-6",
+            alternateStages = listOf("", "1-7"),
+            useAlternateStage = true,
+            stageResetMode = StageResetMode.IGNORE,
+        )
+        val original = initial.stageOrder()
+        val withEmptyPrimary = requireNotNull(
+            FightStageOrderChange("profile", "node", original, moveFightStage(original, 1, 0)).applyTo(initial)
+        )
+        assertEquals("", sentStage(withEmptyPrimary, setOf("CE-6", "1-7")))
+        assertEquals("", sentStage(withEmptyPrimary, emptySet()))
+        val withEmptyAlternate = requireNotNull(
+            FightStageOrderChange("profile", "node", withEmptyPrimary.stageOrder(), original).applyTo(withEmptyPrimary)
+        )
+        assertEquals("CE-6", sentStage(withEmptyAlternate, setOf("CE-6", "1-7")))
+        assertEquals("1-7", sentStage(withEmptyAlternate, setOf("1-7")))
+        assertNull(sentStage(withEmptyAlternate, emptySet()))
+    }
+
+    @Test
+    fun reorderedResourceStageStillUsesTheServerDay() {
+        val initial = FightConfig(
+            stage1 = "1-7",
+            alternateStages = listOf("CE-6"),
+            useAlternateStage = true,
+            stageResetMode = StageResetMode.IGNORE,
+        )
+        val original = initial.stageOrder()
+        val reordered = requireNotNull(
+            FightStageOrderChange("profile", "node", original, moveFightStage(original, 1, 0)).applyTo(initial)
+        )
+        val stages = stagedActivityManager(setOf("1-7"))
+        every { stages.isStageOpen("CE-6", DayOfWeek.TUESDAY) } returns true
+        assertEquals("1-7", reordered.getActiveStage(stages))
+        every { stages.getYjDayOfWeek() } returns DayOfWeek.TUESDAY
+        assertEquals("CE-6", reordered.getActiveStage(stages))
+    }
 
     @Test
     fun blankPrimaryStage_meansCurLast_andPassesThrough() {
@@ -171,5 +232,12 @@ class FightStageAvailabilityTest {
         )
 
         assertEquals("当期剿灭", (log.entries.single().first as UiText.Resource).args[1])
+    }
+
+    private fun sentStage(config: FightConfig, open: Set<String>): String? {
+        val context = testTaskParamContext(activityManager = stagedActivityManager(open))
+        return config.toTaskParams(context).singleOrNull()?.params?.let {
+            Json.parseToJsonElement(it).jsonObject.getValue("stage").jsonPrimitive.content
+        }
     }
 }

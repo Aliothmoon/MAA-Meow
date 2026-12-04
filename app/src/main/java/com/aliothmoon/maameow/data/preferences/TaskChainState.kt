@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.model.FightStageOrderChange
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
 import com.aliothmoon.maameow.data.model.OperProgressConfig
@@ -354,6 +355,13 @@ class TaskChainState(
                 Timber.w("updateNodeConfig: node %s not found", nodeId)
             }
         }
+    }
+
+    suspend fun updateFightStageOrder(change: FightStageOrderChange): Boolean = mutate { current ->
+        val index = current.indexOfFirst { it.id == change.nodeId }
+        val node = current.getOrNull(index) ?: return@mutate false
+        current[index] = change.applyTo(_profileId.value, node) ?: return@mutate false
+        true
     }
 
     /** 以回调的节点 ID 定位，切换配置后也不会写到另一个信用任务 */
