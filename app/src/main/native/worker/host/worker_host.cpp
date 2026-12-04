@@ -3,6 +3,7 @@
 #include "worker_spawn.h"
 
 #include <android/log.h>
+#include <algorithm>
 #include <android/sharedmem.h>
 #include <atomic>
 #include <cerrno>
@@ -369,16 +370,28 @@ void WorkerHost::Post(uint8_t type, const std::vector<uint8_t> &payload) {
 void WorkerHost::Shutdown(int grace_ms) {
     auto s = Current();
     if (!s) return;
-    s->TryPost(wproto::kShutdown);
-    std::unique_lock lock(s->mu);
-    if (!s->cv.wait_for(lock, std::chrono::milliseconds(grace_ms), [&] { return s->exited; })) {
-        lock.unlock();
-        s->KillWith(ExitReason::kShutdown);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(grace_ms);
+    auto gone = [&] { return s->exited; };
+    // 发送锁可能正被在途调用占着，grace 内反复尝试，不让健康的 worker 白等到被杀
+    bool posted = false;
+    for (;;) {
+        if (!posted) posted = s->TryPost(wproto::kShutdown);
+        const auto next = posted ? deadline : std::min(deadline, std::chrono::steady_clock::now() +
+                                                                 std::chrono::milliseconds(50));
+        std::unique_lock lock(s->mu);
+        if (s->cv.wait_until(lock, next, gone)) return;
+        if (std::chrono::steady_clock::now() >= deadline) break;
     }
+    s->KillWith(ExitReason::kShutdown);
+    // 等进程真退出：紧接着的 Start / Pid 不能把将死的旧 worker 当成活的
+    s->AwaitExit(s->opts.crash_hang_ms);
 }
 
 void WorkerHost::Kill() {
-    if (auto s = Current()) s->KillWith(ExitReason::kKilled);
+    if (auto s = Current()) {
+        s->KillWith(ExitReason::kKilled);
+        s->AwaitExit(s->opts.crash_hang_ms);
+    }
 }
 
 pid_t WorkerHost::Pid() {

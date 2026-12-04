@@ -372,11 +372,21 @@ int Host(const std::string &lib_dir) {
            ex.reason == whost::ExitReason::kNone, "exit: SIGSEGV rethrown (sig=%d reason=%d)", ex.value,
            (int) ex.reason);
 
-    // 正常退出
+    // 关停超时被杀：返回时进程已退出，紧接着的 Start 拿到的是新 worker
     EXPECT(host.Start(lib_dir, &l, opts, &err), "restart %s", err.c_str());
     const pid_t pid4 = host.Pid();
+    kill(pid4, SIGSTOP);
+    host.Shutdown(300);
+    EXPECT(host.Pid() == -1, "shutdown returns after SIGKILLed worker exited (pid=%d)", host.Pid());
+    EXPECT(l.WaitExit(4, &ex) && ex.pid == pid4 && ex.reason == whost::ExitReason::kShutdown,
+           "exit: shutdown timeout killed (reason=%d)", (int) ex.reason);
+
+    // 正常退出
+    EXPECT(host.Start(lib_dir, &l, opts, &err), "restart %s", err.c_str());
+    const pid_t pid5 = host.Pid();
+    EXPECT(pid5 > 0 && pid5 != pid4, "fresh worker after killed shutdown (%d)", pid5);
     host.Shutdown(3000);
-    EXPECT(l.WaitExit(4, &ex) && ex.pid == pid4 && !ex.signaled && ex.value == 0, "exit: shutdown code=%d",
+    EXPECT(l.WaitExit(5, &ex) && ex.pid == pid5 && !ex.signaled && ex.value == 0, "exit: shutdown code=%d",
            ex.value);
     EXPECT(!host.Alive(), "not alive after shutdown");
     return g_failures;

@@ -16,17 +16,21 @@ import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.utils.JsonUtils
+import io.mockk.Runs
+import io.mockk.andThenJust
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
+import io.mockk.just
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -291,6 +295,18 @@ class MaaResourceLoaderTest {
 
             assertTrue(env.loader.load("Official").isSuccess)
             coVerify(exactly = 0) { env.coreSession.restartProcess() }
+        }
+    }
+
+    @Test
+    fun load_restartsAgain_whenRestartWasCancelledBeforeStoppingOldWorker() = runBlocking {
+        withEnv { env ->
+            assertTrue(env.loader.load("YoStarJP").isSuccess)
+            coEvery { env.coreSession.restartProcess() } throws CancellationException("cancelled") andThenJust Runs
+            runCatching { env.loader.load("Official") }
+
+            assertTrue(env.loader.load("Official").isSuccess)
+            coVerify(exactly = 2) { env.coreSession.restartProcess() }
         }
     }
 

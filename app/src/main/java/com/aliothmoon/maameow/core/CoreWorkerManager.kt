@@ -15,6 +15,7 @@ import com.aliothmoon.maameow.remote.CoreEvent
 import com.aliothmoon.maameow.remote.DebugEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -100,14 +101,13 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         }
     }
 
-    override suspend fun restartProcess(): Unit = mutex.withLock {
-        val h = host
-        stopping = true
-        _service.value = null
-        if (h != null) {
-            withContext(Dispatchers.IO) {
-                runCatching { h.stopWorker() }.onFailure { Timber.w(it, "stopWorker failed") }
-            }
+    // 半途取消会留下已摘牌却还活着的 worker，下次 startWorker 会把它原样交回来
+    override suspend fun restartProcess(): Unit = withContext(NonCancellable + Dispatchers.IO) {
+        mutex.withLock {
+            val h = host
+            stopping = true
+            _service.value = null
+            if (h != null) runCatching { h.stopWorker() }.onFailure { Timber.w(it, "stopWorker failed") }
         }
     }
 

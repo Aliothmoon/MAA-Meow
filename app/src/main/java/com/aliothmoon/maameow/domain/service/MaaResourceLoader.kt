@@ -291,10 +291,16 @@ class MaaResourceLoader(
     private suspend fun restartCoreProcessLocked() {
         Timber.i("Restarting MaaCore worker for clean resource reload")
         restartingCore.set(true)
-        loadedCoreBinder = null
         loadedSignature = null
-        runCatching { coreSession.restartProcess() }
-            .onFailure { Timber.w(it, "restart MaaCore worker failed") }
+        try {
+            coreSession.restartProcess()
+        } catch (e: CancellationException) {
+            // 旧 worker 可能还活着，保留身份让下次加载继续重启，不能在它上面叠加载
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "restart MaaCore worker failed")
+        }
+        loadedCoreBinder = null
     }
 
     /** 资源签名与已加载的不一致时重新加载（由内部统一重启 worker） */
