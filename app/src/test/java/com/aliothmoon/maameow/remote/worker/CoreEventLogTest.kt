@@ -40,6 +40,27 @@ class CoreEventLogTest {
     }
 
     @Test
+    fun `sticky records are capped so ordinary callbacks still fit after many runs`() {
+        val log = CoreEventLog()
+        repeat(CoreEventLog.CAPACITY * 2) { log.append(AsstMsg.AllTasksCompleted.value, "done$it") }
+        repeat(10) { log.append(AsstMsg.SubTaskStart.value, "x$it") }
+        val kept = log.since(0)
+        assertEquals(CoreEventLog.MAX_STICKY, kept.count { it.msg == AsstMsg.AllTasksCompleted.value })
+        assertEquals((0 until 10).map { "x$it" }, kept.filter { it.msg == AsstMsg.SubTaskStart.value }.map { it.json })
+        assertEquals("done${CoreEventLog.CAPACITY * 2 - 1}", kept.last { it.msg == AsstMsg.AllTasksCompleted.value }.json)
+    }
+
+    @Test
+    fun `oversized callback keeps short fields and fits a binder reply`() {
+        val log = CoreEventLog()
+        val details = "y".repeat(CoreEventLog.MAX_JSON_CHARS)
+        val event = log.append(AsstMsg.SubTaskExtraInfo.value, """{"taskchain":"Fight","what":"X","details":{"a":"$details"}}""")
+        assertTrue(event.json.length < 4096)
+        assertTrue(event.json, event.json.contains(""""taskchain":"Fight"""") && event.json.contains(""""truncated""""))
+        assertTrue(!event.json.contains("details"))
+    }
+
+    @Test
     fun `since pages large backlogs and always returns at least one event`() {
         val log = CoreEventLog()
         val big = "x".repeat((CoreEventLog.PAGE_BYTES / 2 / 3).toInt())

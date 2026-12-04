@@ -80,11 +80,12 @@ internal class CoreHostImpl(
         // 根下的 asst.log 等是本地输出（fd 被拒时），不算调试产物，也不能被限额删掉
         val files = scanFiles(debugRoot).filterTo(ArrayList()) { '/' in it.path }
         // BlackFlow、skill 等目录不受 MaaCore 的 filenum_ctrl 约束，按修改时间删最旧，删除经对账同步到外置
+        // 条数也要限：小图攒多了清单会超出 binder 上限，同步整个停掉
         var total = files.sumOf { it.size }
-        if (total > DEBUG_CAP_BYTES) {
+        if (total > DEBUG_CAP_BYTES || files.size > DEBUG_CAP_FILES) {
             files.sortBy { it.mtime }
             val it = files.iterator()
-            while (total > DEBUG_CAP_BYTES && it.hasNext()) {
+            while ((total > DEBUG_CAP_BYTES || files.size > DEBUG_CAP_FILES) && it.hasNext()) {
                 val f = it.next()
                 if (File(debugRoot, f.path).delete()) {
                     total -= f.size
@@ -92,7 +93,7 @@ internal class CoreHostImpl(
                 }
             }
         }
-        return files.map { DebugEntry(it.path, it.size, it.mtime) }
+        return files.takeLast(DEBUG_CAP_FILES).map { DebugEntry(it.path, it.size, it.mtime) }
     }
 
     override fun pullDebugFile(path: String?, sink: ParcelFileDescriptor?): Int {
@@ -252,6 +253,7 @@ internal class CoreHostImpl(
         const val SHUTDOWN_GRACE_MS = 3_000
         const val SHM_CALL_TIMEOUT_MS = 3_000
         const val DEBUG_CAP_BYTES = 200L * 1024 * 1024
+        const val DEBUG_CAP_FILES = 3000
         const val PULL_NOT_FOUND = 1
         const val PULL_BAD_PATH = -1
         const val OUTPUT_NOT_FOUND = -2L

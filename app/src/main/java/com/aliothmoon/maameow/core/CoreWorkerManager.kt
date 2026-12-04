@@ -125,7 +125,9 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     }
 
     /** worker 本地调试产物清单；还没连上 RemoteService 时为 null */
-    fun listDebug(): List<DebugEntry>? = host?.let { h -> runCatching { h.listDebug() }.getOrNull() }
+    fun listDebug(): List<DebugEntry>? = host?.let { h ->
+        runCatching { h.listDebug() }.onFailure { Timber.w(it, "listDebug failed") }.getOrNull()
+    }
 
     /** 经管道把一个调试产物拉到 dest（先写 .part，字节数对得上才改名）；文件已被删掉返回 null */
     fun pullDebug(entry: DebugEntry, dest: File): Boolean? {

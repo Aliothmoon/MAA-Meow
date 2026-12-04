@@ -2,6 +2,10 @@ package com.aliothmoon.maameow.remote.worker
 
 import com.aliothmoon.maameow.maa.AsstMsg
 import com.aliothmoon.maameow.remote.CoreEvent
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 /**
  * worker 事件环：seq 在 RemoteService 进程内单调递增、跨 worker 重启不回退
@@ -13,8 +17,12 @@ internal class CoreEventLog {
 
     @Synchronized
     fun append(msg: Int, json: String): CoreEvent {
-        val event = CoreEvent(++lastSeq, msg, json)
+        val event = CoreEvent(++lastSeq, msg, if (json.length > MAX_JSON_CHARS) shrink(json) else json)
         events.addLast(event)
+        // 粘性记录不限量会占满整个环，之后普通回调一进来就被挤掉
+        if (isSticky(msg) && events.count { isSticky(it.msg) } > MAX_STICKY) {
+            events.removeAt(events.indexOfFirst { isSticky(it.msg) })
+        }
         while (events.size > CAPACITY) {
             val index = events.indexOfFirst { !isSticky(it.msg) }
             if (index >= 0) events.removeAt(index) else events.removeFirst()
@@ -40,9 +48,21 @@ internal class CoreEventLog {
     @Synchronized
     fun lastSeq(): Long = lastSeq
 
+    /** 单条超过 binder 上限就永远补不上，后面的事件全被压住：去掉大字段，留下 taskchain、what 这类短字段 */
+    private fun shrink(json: String): String {
+        val obj = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull() ?: JsonObject(emptyMap())
+        val kept = obj.filterValues { it.toString().length <= MAX_FIELD_CHARS } + ("truncated" to JsonPrimitive(json.length))
+        return JsonObject(kept).toString()
+    }
+
     companion object {
         const val CAPACITY = 256
         const val PAGE_BYTES = 256 * 1024L
+        const val MAX_STICKY = 32
+
+        // UTF-16 下约 768 KB，同步回包放得下
+        const val MAX_JSON_CHARS = 384 * 1024
+        private const val MAX_FIELD_CHARS = 4096
         private const val EVENT_OVERHEAD_BYTES = 32
 
         private val TERMINAL = intArrayOf(
