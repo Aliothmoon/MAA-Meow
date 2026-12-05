@@ -55,6 +55,7 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.FightStageOrderChange
 import com.aliothmoon.maameow.data.model.StageResetMode
+import com.aliothmoon.maameow.data.model.moveFightStage
 import com.aliothmoon.maameow.data.model.stageOrder
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.resource.ActivityManager
@@ -86,7 +87,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import org.koin.compose.koinInject
-import sh.calvin.reorderable.rememberReorderableLazyListState
 
 
 @Composable
@@ -145,9 +145,7 @@ fun FightConfigPanel(
         val savedOrder = remember(config.stage1, config.alternateStages) { config.stageOrder() }
         val canReorder = onStageOrderCommit != null && reorderVisible && config.useAlternateStage &&
                 config.alternateStages.any { it != config.stage1 }
-        var draft by remember(profileId, nodeId, reorderVisible) {
-            mutableStateOf<FightStageReorderDraft?>(null)
-        }
+        var draft by remember(profileId, nodeId, reorderVisible) { mutableStateOf<FightStageOrderChange?>(null) }
         var submitting by remember(profileId, nodeId, reorderVisible) { mutableStateOf(false) }
         var orderNotice by remember(profileId, nodeId, reorderVisible) { mutableStateOf<Int?>(null) }
         var pendingSelection by remember(profileId, nodeId, savedOrder) { mutableStateOf<List<String>?>(null) }
@@ -168,7 +166,7 @@ fun FightConfigPanel(
                 if (entry != null && savedOrder != entry.original) {
                     pendingEntry = null
                     if (savedOrder == entry.reordered && canReorder) {
-                        draft = FightStageReorderDraft(savedOrder)
+                        draft = entry.copy(original = savedOrder)
                     } else if (savedOrder != entry.reordered) {
                         orderNotice = R.string.panel_fight_stage_reorder_conflict
                     }
@@ -247,15 +245,6 @@ fun FightConfigPanel(
             )
         )
 
-        val stageOrderDraft = draft
-        val stageReorderable = if (stageOrderDraft != null) {
-            rememberReorderableLazyListState(generalListState) { from, to ->
-                val fromSlot = from.key as? Int ?: return@rememberReorderableLazyListState
-                val toSlot = to.key as? Int ?: return@rememberReorderableLazyListState
-                stageOrderDraft.move(fromSlot, toSlot)
-            }
-        } else null
-
         // Tab 内容区
         HorizontalPager(
             pageSize = PageSize.Fill,
@@ -319,18 +308,26 @@ fun FightConfigPanel(
                                 )
                             }
                         }
-                        if (stageOrderDraft != null && stageReorderable != null && onStageOrderCommit != null) {
-                            item(key = "fight-stage-selection") {
-                                FightStageReorderHeader(
-                                    primary = stageOrderDraft.primary,
-                                    originalPrimary = stageOrderDraft.original.first(),
-                                    actionsEnabled = !submitting && !stageOrderDraft.isDragging,
+                        item {
+                            val edit = draft
+                            if (edit != null && onStageOrderCommit != null) {
+                                FightStageReorderList(
+                                    order = edit.reordered,
+                                    originalPrimary = edit.original.first(),
+                                    stageGroups = stageGroups,
+                                    resolveStage = config::resolveAnnihilation,
+                                    submitting = submitting,
+                                    onMove = { from, to ->
+                                        if (!submitting) {
+                                            draft = draft?.let { current ->
+                                                current.copy(reordered = moveFightStage(current.reordered, from, to))
+                                            }
+                                        }
+                                    },
                                     onCancel = { if (!submitting) draft = null },
                                     onDone = {
-                                        if (!submitting && !stageOrderDraft.isDragging) {
-                                            val change = FightStageOrderChange(
-                                                profileId, nodeId, stageOrderDraft.original, stageOrderDraft.reordered,
-                                            )
+                                        val change = draft
+                                        if (change != null && !submitting) {
                                             if (change.original == change.reordered) {
                                                 draft = null
                                             } else {
@@ -346,16 +343,7 @@ fun FightConfigPanel(
                                         }
                                     },
                                 )
-                            }
-                            fightStageReorderRows(
-                                draft = stageOrderDraft,
-                                reorderable = stageReorderable,
-                                stageGroups = stageGroups,
-                                resolveStage = config::resolveAnnihilation,
-                                submitting = submitting,
-                            )
-                        } else {
-                            item(key = "fight-stage-selection") {
+                            } else {
                                 GroupedStageSelectionSection(
                                     config = config,
                                     onConfigChange = { updated ->
@@ -375,7 +363,7 @@ fun FightConfigPanel(
                                             orderNotice = null
                                             val selection = pendingSelection
                                             if (selection == null) {
-                                                draft = FightStageReorderDraft(savedOrder)
+                                                draft = FightStageOrderChange(profileId, nodeId, savedOrder, savedOrder)
                                             } else {
                                                 // 普通选关的失焦提交先回显，排序才以该顺序为起点。
                                                 pendingEntry = FightStageOrderChange(profileId, nodeId, savedOrder, selection)

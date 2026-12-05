@@ -1142,7 +1142,7 @@
     <string name="panel_fight_add_alternate_stage">添加备选关卡</string>
     <string name="panel_fight_remove_stage">删除该备选关卡</string>
     <string name="panel_fight_stage_reorder">排序</string>
-    <string name="panel_fight_stage_reorder_tip">长按关卡并拖动调整顺序。上方优先（「当前/上次」只在首位生效）。点击完成保存。</string>
+    <string name="panel_fight_stage_reorder_tip">上方关卡优先（「当前/上次」只在首位生效）。点击完成保存顺序。</string>
     <string name="panel_fight_stage_reorder_use_current">完成后将使用当前/上次关卡，并跳过备选关卡。</string>
     <string name="panel_fight_stage_reorder_use_candidates">完成后将优先使用首选关卡。首选关闭时按备选顺序回退。</string>
     <string name="panel_fight_stage_reorder_conflict">关卡列表已更新，请重新排序。</string>

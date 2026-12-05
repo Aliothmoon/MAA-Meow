@@ -2,9 +2,12 @@ package com.aliothmoon.maameow.data.model
 
 internal fun FightConfig.stageOrder(): List<String> = listOf(stage1) + alternateStages
 
-internal fun <T> moveFightStage(order: List<T>, from: Int, to: Int): List<T> {
-    if (from !in order.indices || to !in order.indices || from == to) return order
-    return order.toMutableList().apply { add(to, removeAt(from)) }
+internal fun moveFightStage(order: List<String>, from: Int, to: Int): List<String> {
+    if (from !in order.indices || to !in order.indices || kotlin.math.abs(from - to) != 1) return order
+    return order.toMutableList().apply {
+        this[from] = order[to]
+        this[to] = order[from]
+    }
 }
 
 data class FightStageOrderChange(

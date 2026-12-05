@@ -8,23 +8,25 @@ import org.junit.Test
 class FightStageOrderTest {
 
     @Test
-    fun movesAcrossMultipleStagesInEitherDirectionWithoutMutatingInput() {
+    fun movesAdjacentStagesInEitherDirectionWithoutMutatingInput() {
         val original = listOf("1-7", "DS-6", "CE-6")
-        val reordered = moveFightStage(original, 2, 0)
-        assertEquals(listOf("CE-6", "1-7", "DS-6"), reordered)
-        assertEquals(original, moveFightStage(reordered, 0, 2))
+        val first = moveFightStage(original, 2, 1)
+        val second = moveFightStage(first, 1, 0)
+        assertEquals(listOf("1-7", "CE-6", "DS-6"), first)
+        assertEquals(listOf("CE-6", "1-7", "DS-6"), second)
+        assertEquals(original, moveFightStage(moveFightStage(second, 0, 1), 1, 2))
         assertEquals(listOf("1-7", "DS-6", "CE-6"), original)
     }
 
     @Test
-    fun ignoresInvalidIndicesAndMovesToTheSamePosition() {
+    fun ignoresInvalidIndicesAndNonAdjacentMoves() {
         val original = listOf("1-7", "DS-6", "CE-6")
         assertEquals(original, moveFightStage(original, 0, -1))
         assertEquals(original, moveFightStage(original, 2, 3))
         assertEquals(original, moveFightStage(original, -1, 0))
-        assertEquals(original, moveFightStage(original, 1, 1))
+        assertEquals(original, moveFightStage(original, 0, 2))
         assertEquals(listOf("1-7"), moveFightStage(listOf("1-7"), 0, 1))
-        assertEquals(emptyList<String>(), moveFightStage(emptyList<String>(), 0, 1))
+        assertEquals(emptyList<String>(), moveFightStage(emptyList(), 0, 1))
     }
 
     @Test
@@ -43,9 +45,6 @@ class FightStageOrderTest {
         val stages = listOf("1-7", "1-7", "", "", "ce-6", " ", "Annihilation", "龙门币")
         assertEquals(stages, moveFightStage(stages, 0, 1))
         assertEquals(stages, moveFightStage(stages, 2, 3))
-        val slots = moveFightStage(stages.indices.toList(), 3, 0)
-        assertEquals(listOf(3, 0, 1, 2, 4, 5, 6, 7), slots)
-        assertEquals(listOf("", "1-7", "1-7", "", "ce-6", " ", "Annihilation", "龙门币"), slots.map(stages::get))
         val config = FightConfig(stage1 = stages.first(), alternateStages = stages.drop(1), useAlternateStage = true)
         val reordered = listOf("1-7", "ce-6", "1-7", "", " ", "龙门币", "", "Annihilation")
         assertEquals(reordered, config.reorderTo(reordered)?.stageOrder())
