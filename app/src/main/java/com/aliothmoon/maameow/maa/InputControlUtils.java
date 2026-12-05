@@ -17,13 +17,14 @@ import com.aliothmoon.maameow.third.wrappers.ServiceManager;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 
 /**
- * 多指触控注入：{@link TouchPointerSequence} 规划 MotionEvent，这里注入并维护槽位
+ * 多指触控与按键注入：{@link TouchPointerSequence} 规划事件，{@link TouchInjectionSession} 按屏维护槽位
  */
 public final class InputControlUtils {
 
@@ -31,17 +32,16 @@ public final class InputControlUtils {
     private static final String TAG = "InputControlUtils";
     private static final int DEFAULT_DEVICE_ID = 0;
     private static final int DEFAULT_SOURCE = InputDevice.SOURCE_TOUCHSCREEN;
+    private static final long KEY_LOG_COOLDOWN_MS = 3_000L;
+    private static final long DUMPSYS_RECOVERY_TIMEOUT_MS = 800L;
     private static final MotionEvent.PointerProperties[] POINTER_PROPERTIES =
             new MotionEvent.PointerProperties[TouchPointerSequence.MAX_CONTACTS];
     private static final MotionEvent.PointerCoords[] POINTER_COORDS =
             new MotionEvent.PointerCoords[TouchPointerSequence.MAX_CONTACTS];
+    private static final ThreadLocal<String> LAST_FAILURE_OVERRIDE = new ThreadLocal<>();
+    private static final Map<String, Long> KEY_FAILURE_LOG_TIMES = new HashMap<>();
     private static InputManager manager;
     private static volatile ITouchEventCallback touchCallback;
-    /**
-     * 在场手指；只整体换引用，注入失败时保持与系统侧一致
-     */
-    private static List<TouchPointerSequence.Pointer> slots = Collections.emptyList();
-    private static long gestureDownTime = 0;
 
     static {
         for (int i = 0; i < TouchPointerSequence.MAX_CONTACTS; i++) {
@@ -51,6 +51,63 @@ public final class InputControlUtils {
             POINTER_COORDS[i] = new MotionEvent.PointerCoords();
         }
     }
+
+    private static final TouchInjectionSession TOUCH_SESSION = new TouchInjectionSession(
+            new TouchTransport() {
+                @Override
+                public InjectResult injectMotion(
+                        int displayId,
+                        long downTimeMs,
+                        long eventTimeMs,
+                        int actionMasked,
+                        int changingIndex,
+                        List<TouchPointerSequence.Pointer> pointers,
+                        int flags,
+                        boolean waitForFinish
+                ) {
+                    boolean isUp = actionMasked == TouchPointerSequence.ACTION_UP
+                            || actionMasked == TouchPointerSequence.ACTION_POINTER_UP;
+                    int action = encodeAction(actionMasked, changingIndex);
+                    int liftingIndex = isUp ? changingIndex : -1;
+                    int mode = waitForFinish
+                            ? InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH
+                            : InputManager.INJECT_INPUT_EVENT_MODE_ASYNC;
+                    MotionEvent event = obtainEvent(
+                            pointers, downTimeMs, eventTimeMs, action, liftingIndex, flags);
+                    long startMs = SystemClock.uptimeMillis();
+                    boolean ok = inject(event, displayId, mode, changingIndex);
+                    long elapsedMs = SystemClock.uptimeMillis() - startMs;
+                    String failure = ok ? null : getLastInjectFailure();
+                    return new InjectResult(ok, failure, elapsedMs);
+                }
+
+                @Override
+                public List<Integer> queryStuckPointers(int displayId) {
+                    InputDispatcherSnapshot snapshot =
+                            InputVerifierDump.captureSnapshot(displayId, DUMPSYS_RECOVERY_TIMEOUT_MS);
+                    if (snapshot == null) {
+                        return Collections.emptyList();
+                    }
+                    return snapshot.getStuckPointerIds();
+                }
+
+                @Override
+                public long uptimeMillis() {
+                    return SystemClock.uptimeMillis();
+                }
+
+                @Override
+                public void logWarn(String message) {
+                    Ln.w(TAG + ": " + message);
+                }
+
+                @Override
+                public void logInfo(String message) {
+                    Ln.i(TAG + ": " + message);
+                }
+            }
+    );
+
     private InputControlUtils() {
     }
 
@@ -61,11 +118,30 @@ public final class InputControlUtils {
         return manager;
     }
 
-    /**
-     * liftingIndex 为正在抬起的手指（压力置 0），无则传 -1；CANCEL 全部置 0
-     */
-    private static MotionEvent obtainEvent(List<TouchPointerSequence.Pointer> pointers, long eventTime,
-                                           int action, int liftingIndex) {
+    public static String getLastInjectFailure() {
+        String override = LAST_FAILURE_OVERRIDE.get();
+        if (override != null) {
+            return override;
+        }
+        InputManager current = manager;
+        return current != null ? current.getLastInjectFailure() : null;
+    }
+
+    public static void resetDisplayDiagnostics(int displayId) {
+        TOUCH_SESSION.resetDiagnostics(displayId);
+    }
+
+    public static TouchDiagnostics consumeDisplayDiagnostics(int displayId) {
+        return TOUCH_SESSION.consumeDiagnostics(displayId);
+    }
+
+    /** liftingIndex 为抬起手指（压力置 0），无则传 -1 */
+    private static MotionEvent obtainEvent(List<TouchPointerSequence.Pointer> pointers,
+                                           long downTimeMs,
+                                           long eventTimeMs,
+                                           int action,
+                                           int liftingIndex,
+                                           int flags) {
         boolean cancel = (action & MotionEvent.ACTION_MASK) == MotionEvent.ACTION_CANCEL;
         int n = pointers.size();
         for (int i = 0; i < n; i++) {
@@ -78,11 +154,11 @@ public final class InputControlUtils {
             coord.size = 1.0f;
         }
         return MotionEvent.obtain(
-                gestureDownTime, eventTime, action,
+                downTimeMs, eventTimeMs, action,
                 n, POINTER_PROPERTIES, POINTER_COORDS,
                 0, 0,
                 1.0f, 1.0f,
-                DEFAULT_DEVICE_ID, 0, DEFAULT_SOURCE, 0
+                DEFAULT_DEVICE_ID, 0, DEFAULT_SOURCE, flags
         );
     }
 
@@ -90,8 +166,10 @@ public final class InputControlUtils {
      * reportIndex 为本次事件发生变化的手指，触控预览只上报这一根
      */
     private static boolean inject(MotionEvent event, int displayId, int mode, int reportIndex) {
+        LAST_FAILURE_OVERRIDE.remove();
         try {
             if (!setDisplayId(event, displayId)) {
+                LAST_FAILURE_OVERRIDE.set(InputManager.FAILURE_SET_DISPLAY_ID);
                 return false;
             }
             // 触控预览只画虚拟屏；主屏不上报，解锁回放的轨迹等价于凭证
@@ -124,7 +202,8 @@ public final class InputControlUtils {
 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     private static boolean setDisplayId(InputEvent event, int displayId) {
-        return displayId == 0 || InputManager.setDisplayId(event, displayId);
+        // KeyEvent 默认 INVALID_DISPLAY(-1)，不显式设置会被路由到当前焦点屏
+        return InputManager.setDisplayId(event, displayId);
     }
 
     private static int encodeAction(int masked, int index) {
@@ -135,103 +214,34 @@ public final class InputControlUtils {
         return masked;
     }
 
-    private static List<TouchPointerSequence.Pointer> without(List<TouchPointerSequence.Pointer> pointers,
-                                                              int index) {
-        List<TouchPointerSequence.Pointer> next = new ArrayList<>(pointers);
-        next.remove(index);
-        return next;
-    }
-
-    /**
-     * 清空系统侧触控槽位
-     */
-    private static void cancelGesture(int displayId) {
-        if (!slots.isEmpty()) {
-            MotionEvent cancel = obtainEvent(slots, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, -1);
-            inject(cancel, displayId, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC, 0);
-        }
-        slots = Collections.emptyList();
-    }
-
-    private static boolean injectStep(TouchPointerSequence.Step step, int displayId) {
-        if (!step.getOk()) {
-            return false;
-        }
-        if (step.getCancelFirst()) {
-            cancelGesture(displayId);
-        }
-        long now = SystemClock.uptimeMillis();
-        if (slots.isEmpty()) {
-            gestureDownTime = now;
-        }
-        int masked = step.getActionMasked();
-        int index = step.getChangingIndex();
-        List<TouchPointerSequence.Pointer> pointers = step.getPointers();
-        boolean isDown = masked == TouchPointerSequence.ACTION_DOWN
-                || masked == TouchPointerSequence.ACTION_POINTER_DOWN;
-        boolean isUp = masked == TouchPointerSequence.ACTION_UP
-                || masked == TouchPointerSequence.ACTION_POINTER_UP;
-        List<TouchPointerSequence.Pointer> next = masked == TouchPointerSequence.ACTION_UP
-                ? Collections.<TouchPointerSequence.Pointer>emptyList()
-                : masked == TouchPointerSequence.ACTION_POINTER_UP ? without(pointers, index) : pointers;
-
-        // DOWN 必须 WAIT_FOR_FINISH，确保起始状态被系统接收
-        boolean ok = inject(
-                obtainEvent(pointers, now, encodeAction(masked, index), isUp ? index : -1),
-                displayId,
-                isDown ? InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH
-                        : InputManager.INJECT_INPUT_EVENT_MODE_ASYNC,
-                index);
-        // 未送达则槽位不动；之后同 contact 再按下会先整体 CANCEL 自愈
-        if (ok) {
-            slots = next;
-        }
-        return ok;
-    }
-
-    private static synchronized boolean apply(TouchPointerSequence.Kind kind, int x, int y, int contact,
-                                              int displayId) {
-        return injectStep(TouchPointerSequence.INSTANCE.plan(kind, slots, contact, x, y), displayId);
-    }
-
     public static boolean down(int x, int y, int contact, int displayId) {
-        return apply(TouchPointerSequence.Kind.Down, x, y, contact, displayId);
+        return TOUCH_SESSION.apply(TouchPointerSequence.Kind.Down, x, y, contact, displayId);
     }
 
     public static boolean move(int x, int y, int contact, int displayId) {
-        return apply(TouchPointerSequence.Kind.Move, x, y, contact, displayId);
+        return TOUCH_SESSION.apply(TouchPointerSequence.Kind.Move, x, y, contact, displayId);
     }
 
     public static boolean up(int x, int y, int contact, int displayId) {
-        return apply(TouchPointerSequence.Kind.Up, x, y, contact, displayId);
+        return TOUCH_SESSION.apply(TouchPointerSequence.Kind.Up, x, y, contact, displayId);
     }
 
-    /**
-     * 整体取消当前手势，仍按着的手指全部释放
-     */
-    public static synchronized void cancel(int displayId) {
-        cancelGesture(displayId);
+    public static void cancel(int displayId) {
+        TOUCH_SESSION.cancel(displayId);
     }
 
     public static boolean keyDown(int keyCode, int displayId) {
         long downTime = SystemClock.uptimeMillis();
         KeyEvent keyEvent = new KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0);
-
-        if (!setDisplayId(keyEvent, displayId)) {
-            return false;
-        }
-        return getManager().injectInputEvent(keyEvent, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH);
+        return injectKeyEventWithMode(
+                keyEvent, displayId, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH, "KEY_DOWN");
     }
 
     public static boolean keyUp(int keyCode, int displayId) {
         long upTime = SystemClock.uptimeMillis();
         KeyEvent keyEvent = new KeyEvent(upTime, upTime, KeyEvent.ACTION_UP, keyCode, 0);
-
-        if (!setDisplayId(keyEvent, displayId)) {
-            return false;
-        }
-
-        return getManager().injectInputEvent(keyEvent, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC);
+        return injectKeyEventWithMode(
+                keyEvent, displayId, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC, "KEY_UP");
     }
 
     public static boolean sendKey(int keyCode, int metaState, int displayId) {
@@ -240,10 +250,11 @@ public final class InputControlUtils {
                 downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0, metaState,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD
         );
-        if (!setDisplayId(down, displayId)) {
+        boolean downOk = injectKeyEventWithMode(
+                down, displayId, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH, "SEND_KEY_DOWN");
+        if (!downOk && InputManager.FAILURE_SET_DISPLAY_ID.equals(getLastInjectFailure())) {
             return false;
         }
-        boolean downOk = getManager().injectInputEvent(down, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH);
         long upTime = SystemClock.uptimeMillis();
         KeyEvent up = new KeyEvent(
                 downTime, upTime, KeyEvent.ACTION_UP, keyCode, 0, metaState,
@@ -321,9 +332,36 @@ public final class InputControlUtils {
     }
 
     private static boolean injectKeyEvent(KeyEvent event, int displayId) {
+        return injectKeyEventWithMode(
+                event, displayId, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH, "KEY");
+    }
+
+    private static boolean injectKeyEventWithMode(KeyEvent event, int displayId, int mode, String label) {
+        LAST_FAILURE_OVERRIDE.remove();
         if (!setDisplayId(event, displayId)) {
+            LAST_FAILURE_OVERRIDE.set(InputManager.FAILURE_SET_DISPLAY_ID);
+            logKeyFailureRateLimited(displayId, label, InputManager.FAILURE_SET_DISPLAY_ID);
             return false;
         }
-        return getManager().injectInputEvent(event, InputManager.INJECT_INPUT_EVENT_MODE_WAIT_FOR_FINISH);
+        boolean ok = getManager().injectInputEvent(event, mode);
+        if (!ok) {
+            logKeyFailureRateLimited(displayId, label, getLastInjectFailure());
+        }
+        return ok;
+    }
+
+    // 节流且不记 keyCode，避免 PIN 数字与位数进入 logcat
+    private static void logKeyFailureRateLimited(int displayId, String label, String reason) {
+        long now = SystemClock.uptimeMillis();
+        String key = displayId + ":" + label;
+        synchronized (KEY_FAILURE_LOG_TIMES) {
+            Long last = KEY_FAILURE_LOG_TIMES.get(key);
+            if (last != null && now - last < KEY_LOG_COOLDOWN_MS) {
+                return;
+            }
+            KEY_FAILURE_LOG_TIMES.put(key, now);
+        }
+        Ln.w(TAG + ": display=" + displayId + " action=" + label + " inject failed reason="
+                + (reason != null ? reason : "unknown"));
     }
 }

@@ -4,6 +4,7 @@ import android.view.Display
 import com.aliothmoon.maameow.domain.models.UnlockGesture
 import com.aliothmoon.maameow.domain.models.UnlockStep
 import com.aliothmoon.maameow.maa.InputControlUtils
+import com.aliothmoon.maameow.maa.TouchDiagnostics
 import kotlin.math.roundToInt
 
 internal sealed interface InjectAction {
@@ -73,6 +74,7 @@ internal object UnlockGestureReplay {
         onKeepAwake: () -> Unit = {},
     ): ReplayStats {
         // 残留的多指槽位会把这一笔规划成 POINTER_DOWN，先清掉
+        touch.beginRun()
         touch.cancel()
         var downs = 0
         var downsOk = 0
@@ -113,7 +115,14 @@ internal object UnlockGestureReplay {
             // 中途被打断或 UP 没送达，别把手指留在屏上
             touch.cancel()
         }
-        return ReplayStats(downs = Delivery.of(downsOk, downs), events = Delivery.of(eventsOk, events))
+        val diagnostics = touch.finishRun()
+        val eventsDelivery = Delivery.of(eventsOk, events)
+        return ReplayStats(
+            downs = Delivery.of(downsOk, downs),
+            events = eventsDelivery,
+            recovered = diagnostics.recovered,
+            failureReason = if (eventsDelivery == Delivery.ALL) null else diagnostics.lastFailureReason,
+        )
     }
 
     private fun press(x: Int, y: Int, holdMs: Long): List<InjectAction> = listOf(
@@ -138,11 +147,20 @@ internal enum class Delivery(val label: String) {
     }
 }
 
-/** 一次回放的注入结果；不带坐标，轨迹等价于凭证 */
-internal data class ReplayStats(val downs: Delivery, val events: Delivery) {
+/** 一次回放的注入结果；不带坐标与步数，轨迹等价于凭证 */
+internal data class ReplayStats(
+    val downs: Delivery,
+    val events: Delivery,
+    val recovered: Boolean = false,
+    val failureReason: String? = null,
+) {
     val allAccepted: Boolean get() = events == Delivery.ALL
 
-    override fun toString() = "downs ${downs.label}, events ${events.label}"
+    override fun toString(): String = buildString {
+        append("downs ").append(downs.label).append(", events ").append(events.label)
+        if (recovered) append(", recovered=true")
+        if (!failureReason.isNullOrBlank()) append(", reason=").append(failureReason)
+    }
 }
 
 /** 回放的注入出口，单测替换 */
@@ -151,6 +169,8 @@ internal interface ReplayTouch {
     fun move(x: Int, y: Int): Boolean
     fun up(x: Int, y: Int): Boolean
     fun cancel()
+    fun beginRun() {}
+    fun finishRun(): TouchDiagnostics = TouchDiagnostics()
 }
 
 /** 主屏单指 */
@@ -165,4 +185,9 @@ private object MainDisplayTouch : ReplayTouch {
         InputControlUtils.up(x, y, InputControlUtils.SINGLE_CONTACT, Display.DEFAULT_DISPLAY)
 
     override fun cancel() = InputControlUtils.cancel(Display.DEFAULT_DISPLAY)
+
+    override fun beginRun() = InputControlUtils.resetDisplayDiagnostics(Display.DEFAULT_DISPLAY)
+
+    override fun finishRun(): TouchDiagnostics =
+        InputControlUtils.consumeDisplayDiagnostics(Display.DEFAULT_DISPLAY)
 }

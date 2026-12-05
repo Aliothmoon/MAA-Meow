@@ -8,6 +8,7 @@ import com.aliothmoon.maameow.constant.WakeUnlockResult
 import com.aliothmoon.maameow.domain.models.UnlockCredential
 import com.aliothmoon.maameow.domain.models.UnlockGesture
 import com.aliothmoon.maameow.maa.InputControlUtils
+import com.aliothmoon.maameow.maa.InputVerifierDump
 import com.aliothmoon.maameow.remote.WakeOutcome
 import com.aliothmoon.maameow.remote.internal.ScreenPowerAttempts.SleepAction
 import com.aliothmoon.maameow.remote.internal.ScreenPowerAttempts.WakeAction
@@ -309,23 +310,35 @@ object WakeUnlockController {
         val injectStartMs = SystemClock.elapsedRealtime()
         var events = 0
         var eventsOk = 0
+        var firstFailureReason: String? = null
+        fun injectKeyStep(ok: Boolean) {
+            events++
+            if (ok) {
+                eventsOk++
+            } else if (firstFailureReason == null) {
+                firstFailureReason = InputControlUtils.getLastInjectFailure()
+            }
+        }
         for (c in credential) {
             val keyCode = KeyEvent.KEYCODE_0 + (c - '0')
-            events += 2
-            if (InputControlUtils.keyDown(keyCode, 0)) eventsOk++
-            if (InputControlUtils.keyUp(keyCode, 0)) eventsOk++
+            injectKeyStep(InputControlUtils.keyDown(keyCode, 0))
+            injectKeyStep(InputControlUtils.keyUp(keyCode, 0))
             Thread.sleep(DIGIT_GAP_MS)
         }
         // 部分 ROM 输完自动解锁，仍锁着才补 ENTER
         if (wm.isKeyguardLocked != false) {
-            events += 2
-            if (InputControlUtils.keyDown(KeyEvent.KEYCODE_ENTER, 0)) eventsOk++
-            if (InputControlUtils.keyUp(KeyEvent.KEYCODE_ENTER, 0)) eventsOk++
+            injectKeyStep(InputControlUtils.keyDown(KeyEvent.KEYCODE_ENTER, 0))
+            injectKeyStep(InputControlUtils.keyUp(KeyEvent.KEYCODE_ENTER, 0))
         }
         val delivery = Delivery.of(eventsOk, events)
         val padMs = PIN_INJECT_BUDGET_MS - (SystemClock.elapsedRealtime() - injectStartMs)
         if (padMs > 0) Thread.sleep(padMs)
-        trace.i("PIN injected, delivery=${delivery.label}")
+        val reasonNote = if (delivery != Delivery.ALL && !firstFailureReason.isNullOrBlank()) {
+            ", reason=$firstFailureReason"
+        } else {
+            ""
+        }
+        trace.i("PIN injected, delivery=${delivery.label}$reasonNote")
 
         val pollStartMs = SystemClock.elapsedRealtime()
         return if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
@@ -427,6 +440,10 @@ object WakeUnlockController {
         val focus = captureWindowFocusSummary()
         val extra = if (focus != null) ", $focus" else ""
         trace.w("snapshot: screenOn=$screenOn, display=$displayState, dismiss=$dismiss$extra")
+        val inputSummary = InputVerifierDump.captureSnapshot(Display.DEFAULT_DISPLAY)?.toCompactLog()
+        if (inputSummary != null) {
+            trace.w("input: $inputSummary")
+        }
     }
 
     /**

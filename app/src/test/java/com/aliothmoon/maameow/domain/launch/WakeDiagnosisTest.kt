@@ -164,6 +164,19 @@ class WakeDiagnosisTest {
     }
 
     @Test
+    fun parseWakeTrace_ignoresTrailingInputDiagnosticLine() {
+        val trace = "+5ms screen on in 90ms, wasOn=false, display=OFF->ON (+20ms)\n" +
+            "+3000ms replay done, injected downs none, events none, reason=returned_false\n" +
+            "+3800ms snapshot: screenOn=true, display=ON, dismiss=none, focus=NotificationShade, screenState=SCREEN_STATE_ON\n" +
+            "+3840ms input: dispatchEnabled=true, frozen=false, filter=false, focusedDisplay=0, verifier=dev(-1):[0]"
+        val summary = parseWakeTraceSummary(trace)
+        assertEquals(true, summary.coldWake)
+        assertEquals("keyguard", summary.focusKind)
+        assertEquals("on", summary.postScreen)
+        assertEquals("none", summary.dismissCb)
+    }
+
+    @Test
     fun wakeFailureMessage_distinguishesProximityScreenSleepAndGesture() {
         assertEquals(
             uiTextOf(R.string.wake_result_proximity_blocked),
