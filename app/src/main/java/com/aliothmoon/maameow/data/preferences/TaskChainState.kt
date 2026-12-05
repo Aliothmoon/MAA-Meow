@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
 import com.aliothmoon.maameow.data.model.OperProgressConfig
@@ -21,6 +22,7 @@ import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.model.TaskTypeInfo
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.WakeUpConfig
+import com.aliothmoon.maameow.data.model.moveStage
 import com.aliothmoon.maameow.domain.models.RunDurationLimit
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap.resolveSelectedLanguage
@@ -345,14 +347,28 @@ class TaskChainState(
         }
     }
 
-    suspend fun updateNodeConfig(nodeId: String, config: TaskParamProvider) {
+    suspend fun updateNodeConfig(
+        nodeId: String,
+        config: TaskParamProvider,
+        originalConfig: TaskParamProvider? = null,
+    ) {
         mutate { current ->
             val idx = current.indexOfFirst { it.id == nodeId }
             if (idx >= 0) {
-                current[idx] = current[idx].copy(config = config)
+                current[idx] = current[idx].withConfigEdit(config, originalConfig)
             } else {
                 Timber.w("updateNodeConfig: node %s not found", nodeId)
             }
+        }
+    }
+
+    suspend fun moveFightStage(profileId: String, nodeId: String, expectedOrder: List<String>, from: Int, to: Int) {
+        mutate { current ->
+            if (_profileId.value != profileId) return@mutate
+            val index = current.indexOfFirst { it.id == nodeId }
+            val node = current.getOrNull(index) ?: return@mutate
+            val config = node.config as? FightConfig ?: return@mutate
+            current[index] = node.copy(config = config.moveStage(expectedOrder, from, to))
         }
     }
 

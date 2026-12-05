@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.StageResetMode
+import com.aliothmoon.maameow.data.model.stageOrder
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.resource.ActivityManager
 import com.aliothmoon.maameow.data.resource.ItemHelper
@@ -79,6 +84,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import org.koin.compose.koinInject
+import sh.calvin.reorderable.ReorderableColumn
 
 
 @Composable
@@ -87,6 +93,7 @@ fun FightConfigPanel(
     clientType: String,
     onConfigChange: (FightConfig) -> Unit,
     modifier: Modifier = Modifier,
+    onStageMove: ((order: List<String>, from: Int, to: Int) -> Unit)? = null,
     activityManager: ActivityManager = koinInject(),
     itemHelper: ItemHelper = koinInject(),
     depotRepository: DepotRepository = koinInject()
@@ -252,13 +259,12 @@ fun FightConfigPanel(
                             }
                         }
                         item {
-                            // 关卡选择
-                            // stageGroups: 分组后的关卡列表（用于分组显示）
                             GroupedStageSelectionSection(
                                 config = config,
                                 onConfigChange = onConfigChange,
                                 stageGroups = stageGroups,
-                                activityManager = activityManager
+                                activityManager = activityManager,
+                                onStageMove = onStageMove,
                             )
                         }
                     }
@@ -570,10 +576,14 @@ private fun GroupedStageSelectionSection(
     config: FightConfig,
     onConfigChange: (FightConfig) -> Unit,
     stageGroups: List<StageGroup>,
-    activityManager: ActivityManager
+    activityManager: ActivityManager,
+    onStageMove: ((List<String>, Int, Int) -> Unit)?,
 ) {
     // (i) 仅放选关机制/手动输入说明，默认折叠；实时状态（当前执行/告警）见下方状态卡片
     var tipExpanded by remember { mutableStateOf(false) }
+    val inputFocus = LocalInputFocusManager.current
+    val stages = if (config.useAlternateStage) config.stageOrder() else listOf(config.stage1)
+    val move = onStageMove?.takeIf { stages.any { it != config.stage1 } }
 
     // 扁平的关卡代码列表（用于输入框模式）
     val stageCodes = remember(stageGroups) {
@@ -620,6 +630,10 @@ private fun GroupedStageSelectionSection(
 
     val stagePlanTipText = buildString {
         append(stringResource(R.string.panel_fight_stage_plan_tip))
+        if (move != null) {
+            append("\n\n")
+            append(stringResource(R.string.panel_fight_stage_reorder_tip))
+        }
         if (config.customStageCode) {
             append("\n\n")
             append(stringResource(R.string.panel_fight_stage_selection_tip))
@@ -645,17 +659,14 @@ private fun GroupedStageSelectionSection(
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = stringResource(R.string.panel_fight_stage_selection_title),
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
                 )
-                ExpandableTipIcon(
-                    expanded = tipExpanded,
-                    onExpandedChange = { tipExpanded = it }
-                )
+                ExpandableTipIcon(expanded = tipExpanded, onExpandedChange = { tipExpanded = it })
             }
             ExpandableTipContent(
                 visible = tipExpanded,
@@ -697,80 +708,90 @@ private fun GroupedStageSelectionSection(
             }
         }
 
-        if (config.customStageCode) {
-            // 文本输入模式
-            StageRow(onRemove = null) {
-                StageInputField(
-                    value = config.stage1,
-                    onValueChange = { onConfigChange(config.copy(stage1 = it)) },
-                    label = stringResource(R.string.panel_fight_primary_stage_label),
-                    placeholder = stringResource(R.string.panel_fight_primary_stage_placeholder),
-                    stageCodes = stageCodes,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        } else {
-            // 分组按钮选择模式
-            GroupedStageButtonGroup(
-                label = stringResource(R.string.panel_fight_primary_stage_label),
-                selectedValue = config.stage1,
-                stageGroups = stageGroups,
-                onItemSelected = { onConfigChange(config.copy(stage1 = it)) },
-                resolveStage = config::resolveAnnihilation,
-                guided = true,
-            )
-        }
+        ReorderableColumn(
+            list = stages,
+            onSettle = { from, to -> move?.invoke(stages, from, to) },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) { index, stage, _ ->
+            key(index, stage) {
+                ReorderableItem {
+                    val primary = index == 0
+                    val label = if (primary) stringResource(R.string.panel_fight_primary_stage_label)
+                    else stringResource(R.string.panel_fight_alternate_stage_label, index)
+                    val onSelect: (String) -> Unit = { value ->
+                        val updated = if (primary) {
+                            config.copy(stage1 = value)
+                        } else {
+                            val alternates = config.alternateStages.toMutableList().apply { set(index - 1, value) }
+                            config.copy(alternateStages = alternates)
+                        }
+                        onConfigChange(updated)
+                    }
+                    val onRemove: (() -> Unit)? = if (primary) null else {
+                        {
+                            val alternates = config.alternateStages.toMutableList().apply { removeAt(index - 1) }
+                            onConfigChange(config.copy(alternateStages = alternates))
+                        }
+                    }
+                    val dragModifier = if (move != null) {
+                        val name = stageDisplayName(config.resolveAnnihilation(stage), stageGroups)
+                        val up = stringResource(R.string.panel_fight_stage_reorder_move_up, label, name)
+                        val down = stringResource(R.string.panel_fight_stage_reorder_move_down, label, name)
+                        Modifier
+                            .longPressDraggableHandle(onDragStarted = { inputFocus.clear() })
+                            .semantics {
+                                customActions = buildList {
+                                    if (index > 0) {
+                                        add(CustomAccessibilityAction(up) {
+                                            move(stages, index, index - 1)
+                                            true
+                                        })
+                                    }
+                                    if (index < stages.lastIndex) {
+                                        add(CustomAccessibilityAction(down) {
+                                            move(stages, index, index + 1)
+                                            true
+                                        })
+                                    }
+                                }
+                            }
+                    } else null
 
-        // 备选关卡（UseAlternateStage 启用时显示，可动态增删）
-        if (config.useAlternateStage) {
-            // 更新指定序号的备选关卡
-            fun updateAlternate(index: Int, value: String) {
-                onConfigChange(
-                    config.copy(
-                        alternateStages = config.alternateStages.toMutableList()
-                            .also { it[index] = value }
-                    )
-                )
-            }
-
-            // 删除指定序号的备选关卡
-            fun removeAlternate(index: Int) {
-                onConfigChange(
-                    config.copy(
-                        alternateStages = config.alternateStages.toMutableList()
-                            .also { it.removeAt(index) }
-                    )
-                )
-            }
-
-            config.alternateStages.forEachIndexed { index, stage ->
-                val alternateLabel =
-                    stringResource(R.string.panel_fight_alternate_stage_label, index + 1)
-                if (config.customStageCode) {
-                    // 文本输入模式
-                    StageRow(onRemove = { removeAlternate(index) }) {
-                        StageInputField(
-                            value = stage,
-                            onValueChange = { updateAlternate(index, it) },
-                            label = alternateLabel,
-                            placeholder = stringResource(R.string.panel_fight_alternate_stage_placeholder),
-                            stageCodes = stageCodes,
-                            modifier = Modifier.weight(1f)
+                    if (config.customStageCode) {
+                        StageRow(
+                            onRemove = onRemove,
+                            modifier = dragModifier ?: Modifier,
+                            showDragIndicator = dragModifier != null,
+                        ) {
+                            StageInputField(
+                                value = stage,
+                                onValueChange = onSelect,
+                                label = label,
+                                placeholder = stringResource(
+                                    if (primary) R.string.panel_fight_primary_stage_placeholder
+                                    else R.string.panel_fight_alternate_stage_placeholder
+                                ),
+                                stageCodes = stageCodes,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    } else {
+                        GroupedStageButtonGroup(
+                            label = label,
+                            selectedValue = stage,
+                            stageGroups = stageGroups,
+                            onItemSelected = onSelect,
+                            resolveStage = config::resolveAnnihilation,
+                            onRemove = onRemove,
+                            guided = primary,
+                            dragModifier = dragModifier,
                         )
                     }
-                } else {
-                    // 分组按钮选择模式：删除按钮内嵌在折叠标题行内
-                    GroupedStageButtonGroup(
-                        label = alternateLabel,
-                        selectedValue = stage,
-                        stageGroups = stageGroups,
-                        onItemSelected = { updateAlternate(index, it) },
-                        resolveStage = config::resolveAnnihilation,
-                        onRemove = { removeAlternate(index) }
-                    )
                 }
             }
+        }
 
+        if (config.useAlternateStage) {
             // 添加备选关卡
             AddAlternateStageButton(
                 onClick = { onConfigChange(config.copy(alternateStages = config.alternateStages + "")) }

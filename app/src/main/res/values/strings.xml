@@ -1157,6 +1157,9 @@
     <string name="panel_fight_alternate_stage_placeholder">例如: CE-5</string>
     <string name="panel_fight_add_alternate_stage">添加备选关卡</string>
     <string name="panel_fight_remove_stage">删除该备选关卡</string>
+    <string name="panel_fight_stage_reorder_tip">长按关卡并拖动，松手保存顺序。「当前/上次」只在首位生效。</string>
+    <string name="panel_fight_stage_reorder_move_up">上移%1$s（%2$s）</string>
+    <string name="panel_fight_stage_reorder_move_down">下移%1$s（%2$s）</string>
     <string name="panel_fight_stage_group_permanent">常驻关卡</string>
     <string name="panel_fight_stage_name_ce_6">龙门币-6/5</string>
     <string name="panel_fight_stage_name_ap_5">红票-5</string>

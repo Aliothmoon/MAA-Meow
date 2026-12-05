@@ -105,6 +105,7 @@ fun TaskConfigPanel(
     modifier: Modifier = Modifier,
     /** 启动条件不满足：「从此处运行」显示为禁用态，点击只提示 */
     runFromNodeBlocked: Boolean = false,
+    onFightStageMove: ((profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) -> Unit)? = null,
 ) {
     Box(modifier = modifier) {
         when {
@@ -170,9 +171,16 @@ fun TaskConfigPanel(
                             config = cfg, onConfigChange = onConfigChange
                         )
 
-                        is FightConfig -> FightConfigPanel(
-                            config = cfg, clientType = clientType, onConfigChange = onConfigChange
-                        )
+                        is FightConfig -> key(activeProfileId) {
+                            FightConfigPanel(
+                                config = cfg,
+                                clientType = clientType,
+                                onConfigChange = onConfigChange,
+                                onStageMove = onFightStageMove?.let { move ->
+                                    { order, from, to -> move(activeProfileId, selectedNode.id, order, from, to) }
+                                },
+                            )
+                        }
 
                         is MallConfig -> MallConfigPanel(
                             config = cfg, onConfigChange = onConfigChange

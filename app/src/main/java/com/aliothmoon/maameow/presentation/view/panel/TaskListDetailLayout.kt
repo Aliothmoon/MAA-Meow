@@ -60,6 +60,7 @@ fun TaskListDetailLayout(
     /** 后台任务页右侧配置区包一层 Card；悬浮窗已有外层 Card 时关闭 */
     wrapDetailInCard: Boolean = false,
     runFromNodeBlocked: Boolean = false,
+    onFightStageMove: ((profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) -> Unit)? = null,
 ) {
     // 与 OverlayController.calculatePanelLayout 一致：浮窗约 0.85 屏宽
     val floatMaxWidth = LocalWindowInfo.current.containerDpSize.width * 0.85f
@@ -126,6 +127,7 @@ fun TaskListDetailLayout(
                     onProfileRunDurationLimitEnabledChange = onProfileRunDurationLimitEnabledChange,
                     modifier = Modifier.fillMaxSize(),
                     runFromNodeBlocked = runFromNodeBlocked,
+                    onFightStageMove = onFightStageMove,
                 )
             }
         }

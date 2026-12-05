@@ -1141,6 +1141,9 @@
     <string name="panel_fight_alternate_stage_placeholder">예: CE-5</string>
     <string name="panel_fight_add_alternate_stage">대체 스테이지 추가</string>
     <string name="panel_fight_remove_stage">이 대체 스테이지 삭제</string>
+    <string name="panel_fight_stage_reorder_tip">스테이지를 길게 눌러 끈 다음 손을 떼면 순서가 저장됩니다. ‘현재/최근’은 첫 번째 위치에서만 적용됩니다.</string>
+    <string name="panel_fight_stage_reorder_move_up">%1$s(%2$s) 위로 이동</string>
+    <string name="panel_fight_stage_reorder_move_down">%1$s(%2$s) 아래로 이동</string>
     <string name="panel_fight_stage_group_permanent">상시 스테이지</string>
     <string name="panel_fight_stage_name_ce_6">CE-6 (용문폐)</string>
     <string name="panel_fight_stage_name_ap_5">AP-5 (구매증명서)</string>
