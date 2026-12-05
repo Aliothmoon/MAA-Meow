@@ -2011,6 +2011,7 @@
     <string name="notification_err_qmsg_key_empty">Qmsg 키가 입력되지 않았습니다</string>
     <string name="notification_err_serverchan_key_empty">ServerChan SendKey가 입력되지 않았습니다</string>
     <string name="notification_err_serverchan_sctp_fmt">ServerChan sctp 푸시 키 형식이 올바르지 않습니다</string>
+    <string name="notification_err_serverchan_scx_fmt">ServerChan scx- 푸시 키 형식이 올바르지 않습니다</string>
     <string name="notification_err_smtp_server_empty">SMTP 서버 주소가 입력되지 않았습니다</string>
     <string name="notification_err_smtp_port_invalid">SMTP 포트가 올바르지 않습니다</string>
     <string name="notification_err_smtp_from_empty">SMTP 보내는 사람 주소가 입력되지 않았습니다</string>
