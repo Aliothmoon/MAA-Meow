@@ -23,10 +23,10 @@
 > 无需 Root 权限，明日方舟可后台！正在开发中，功能不稳定，欢迎尝鲜体验～
 
 <p align="center">
-  <img src="docs/zh-cn/manual/screenshots/home.png" width="200" />
-  <img src="docs/zh-cn/manual/screenshots/background_task.png" width="200" />
-  <img src="docs/zh-cn/manual/screenshots/schedule.png" width="200" />
-  <img src="docs/zh-cn/manual/screenshots/auto_controls.png" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/tasks-light.jpg" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/copilot-dark.jpg" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/schedule-light.jpg" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/island-pip.jpg" width="200" />
 </p>
 
 ## 特性

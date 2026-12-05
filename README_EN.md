@@ -23,10 +23,10 @@ One-click automation for all daily tasks, powered by image recognition
 > No root required. Run Arknights in the background! Still in development — expect instability. Feedback is welcome!
 
 <p align="center">
-  <img src="docs/zh-cn/manual/screenshots/home.png" width="200" />
-  <img src="docs/zh-cn/manual/screenshots/background_task.png" width="200" />
-  <img src="docs/zh-cn/manual/screenshots/schedule.png" width="200" />
-  <img src="docs/zh-cn/manual/screenshots/auto_controls.png" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/tasks-light.jpg" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/copilot-dark.jpg" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/schedule-light.jpg" width="200" />
+  <img src="docs/zh-cn/manual/screenshots/island-pip.jpg" width="200" />
 </p>
 
 ## Features
