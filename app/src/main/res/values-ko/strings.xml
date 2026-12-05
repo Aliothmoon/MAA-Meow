@@ -1126,7 +1126,7 @@
     <string name="panel_fight_add_alternate_stage">대체 스테이지 추가</string>
     <string name="panel_fight_remove_stage">이 대체 스테이지 삭제</string>
     <string name="panel_fight_stage_reorder">순서 변경</string>
-    <string name="panel_fight_stage_reorder_tip">위에 있는 스테이지가 우선입니다(‘현재/최근’은 첫 번째 위치에서만 적용됩니다). 완료를 눌러 순서를 저장하세요.</string>
+    <string name="panel_fight_stage_reorder_tip">스테이지를 길게 누른 다음 끌어서 순서를 바꾸세요. 위에 있는 스테이지가 우선입니다(‘현재/최근’은 첫 번째 위치에서만 적용됩니다). 완료를 눌러 저장하세요.</string>
     <string name="panel_fight_stage_reorder_use_current">저장하면 현재 또는 마지막 스테이지를 사용하고 대체 스테이지는 건너뜁니다.</string>
     <string name="panel_fight_stage_reorder_use_candidates">저장하면 우선 스테이지를 먼저 사용합니다. 닫혀 있으면 대체 스테이지를 순서대로 확인합니다.</string>
     <string name="panel_fight_stage_reorder_conflict">스테이지 목록이 변경되었습니다. 순서 변경을 다시 열어 주세요.</string>
