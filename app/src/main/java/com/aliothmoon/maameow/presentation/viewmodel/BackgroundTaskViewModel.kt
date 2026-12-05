@@ -8,7 +8,6 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.model.LogItem
-import com.aliothmoon.maameow.data.model.FightStageOrderChange
 import com.aliothmoon.maameow.data.model.TaskParamProvider
 import com.aliothmoon.maameow.data.model.TaskTypeInfo
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -617,8 +616,9 @@ class BackgroundTaskViewModel(
         }
     }
 
-    suspend fun onFightStageOrderCommit(change: FightStageOrderChange): Boolean =
-        _state.value.selectedNodeId == change.nodeId && chainState.updateFightStageOrder(change)
+    fun onFightStageMove(profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) {
+        viewModelScope.launch { chainState.moveFightStage(profileId, nodeId, order, from, to) }
+    }
 
     // ==================== UI State ====================
 

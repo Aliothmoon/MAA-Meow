@@ -52,7 +52,6 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.AwardConfig
 import com.aliothmoon.maameow.data.model.DepotMaintainConfig
 import com.aliothmoon.maameow.data.model.FightConfig
-import com.aliothmoon.maameow.data.model.FightStageOrderChange
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
 import com.aliothmoon.maameow.data.model.OperProgressConfig
@@ -106,7 +105,7 @@ fun TaskConfigPanel(
     modifier: Modifier = Modifier,
     /** 启动条件不满足：「从此处运行」显示为禁用态，点击只提示 */
     runFromNodeBlocked: Boolean = false,
-    onFightStageOrderCommit: (suspend (FightStageOrderChange) -> Boolean)? = null,
+    onFightStageMove: ((profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) -> Unit)? = null,
 ) {
     Box(modifier = modifier) {
         when {
@@ -172,14 +171,16 @@ fun TaskConfigPanel(
                             config = cfg, onConfigChange = onConfigChange
                         )
 
-                        is FightConfig -> FightConfigPanel(
-                            config = cfg,
-                            clientType = clientType,
-                            onConfigChange = onConfigChange,
-                            profileId = activeProfileId,
-                            nodeId = selectedNode.id,
-                            onStageOrderCommit = onFightStageOrderCommit,
-                        )
+                        is FightConfig -> key(activeProfileId) {
+                            FightConfigPanel(
+                                config = cfg,
+                                clientType = clientType,
+                                onConfigChange = onConfigChange,
+                                onStageMove = onFightStageMove?.let { move ->
+                                    { order, from, to -> move(activeProfileId, selectedNode.id, order, from, to) }
+                                },
+                            )
+                        }
 
                         is MallConfig -> MallConfigPanel(
                             config = cfg, onConfigChange = onConfigChange

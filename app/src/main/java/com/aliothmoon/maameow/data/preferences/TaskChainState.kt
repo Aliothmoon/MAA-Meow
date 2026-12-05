@@ -9,7 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
-import com.aliothmoon.maameow.data.model.FightStageOrderChange
+import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
 import com.aliothmoon.maameow.data.model.OperProgressConfig
@@ -22,6 +22,7 @@ import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.model.TaskTypeInfo
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.WakeUpConfig
+import com.aliothmoon.maameow.data.model.moveStage
 import com.aliothmoon.maameow.domain.models.RunDurationLimit
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap.resolveSelectedLanguage
@@ -361,11 +362,14 @@ class TaskChainState(
         }
     }
 
-    suspend fun updateFightStageOrder(change: FightStageOrderChange): Boolean = mutate { current ->
-        val index = current.indexOfFirst { it.id == change.nodeId }
-        val node = current.getOrNull(index) ?: return@mutate false
-        current[index] = change.applyTo(_profileId.value, node) ?: return@mutate false
-        true
+    suspend fun moveFightStage(profileId: String, nodeId: String, expectedOrder: List<String>, from: Int, to: Int) {
+        mutate { current ->
+            if (_profileId.value != profileId) return@mutate
+            val index = current.indexOfFirst { it.id == nodeId }
+            val node = current.getOrNull(index) ?: return@mutate
+            val config = node.config as? FightConfig ?: return@mutate
+            current[index] = node.copy(config = config.moveStage(expectedOrder, from, to))
+        }
     }
 
     /** 以回调的节点 ID 定位，切换配置后也不会写到另一个信用任务 */

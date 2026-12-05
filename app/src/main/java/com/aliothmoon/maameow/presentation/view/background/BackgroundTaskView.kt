@@ -787,7 +787,7 @@ fun BackgroundTaskView(
                                                             ?: return@TaskListDetailLayout
                                                         viewModel.onNodeConfigChange(node.id, config, node.config)
                                                     },
-                                                    onFightStageOrderCommit = viewModel::onFightStageOrderCommit,
+                                                    onFightStageMove = viewModel::onFightStageMove,
                                                     onAddNode = viewModel::onAddNode,
                                                     onRemoveNode = viewModel::onRemoveNode,
                                                     onDuplicateNode = viewModel::onDuplicateNode,
