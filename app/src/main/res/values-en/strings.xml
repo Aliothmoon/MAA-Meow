@@ -1086,12 +1086,7 @@
     <string name="panel_fight_alternate_stage_placeholder">For example: CE-5</string>
     <string name="panel_fight_add_alternate_stage">Add Alternative Stage</string>
     <string name="panel_fight_remove_stage">Remove this alternative stage</string>
-    <string name="panel_fight_stage_reorder">Reorder</string>
-    <string name="panel_fight_stage_reorder_tip">Stages at the top take priority (“Cur/Last” only works in the first slot). Tap Done to save the order.</string>
-    <string name="panel_fight_stage_reorder_use_current">Saving will use the current or last stage and skip all alternatives.</string>
-    <string name="panel_fight_stage_reorder_use_candidates">Saving will prioritize the primary stage. If it is closed, alternatives will be tried in order.</string>
-    <string name="panel_fight_stage_reorder_conflict">The stage list changed. Reopen Reorder to try again.</string>
-    <string name="panel_fight_stage_reorder_pending">Stage changes are still syncing. Try reordering again shortly.</string>
+    <string name="panel_fight_stage_reorder_tip">Press and hold a stage, then drag. Release to save the new order. “Cur/Last” only works in the first slot.</string>
     <string name="panel_fight_stage_reorder_move_up">Move %1$s (%2$s) up</string>
     <string name="panel_fight_stage_reorder_move_down">Move %1$s (%2$s) down</string>
     <string name="panel_fight_stage_group_permanent">Permanent Stages</string>
