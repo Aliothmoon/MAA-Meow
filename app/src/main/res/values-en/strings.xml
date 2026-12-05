@@ -1974,6 +1974,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="notification_err_qmsg_key_empty">Qmsg key is not set</string>
     <string name="notification_err_serverchan_key_empty">ServerChan SendKey is not set</string>
     <string name="notification_err_serverchan_sctp_fmt">Invalid ServerChan sctp key format</string>
+    <string name="notification_err_serverchan_scx_fmt">Invalid ServerChan scx- key format</string>
     <string name="notification_err_smtp_server_empty">SMTP server address is not set</string>
     <string name="notification_err_smtp_port_invalid">SMTP port is invalid</string>
     <string name="notification_err_smtp_from_empty">SMTP sender address is not set</string>

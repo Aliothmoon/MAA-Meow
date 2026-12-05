@@ -2031,6 +2031,7 @@
     <string name="notification_err_qmsg_key_empty">Qmsg Key 未填写</string>
     <string name="notification_err_serverchan_key_empty">Server 酱 SendKey 未填写</string>
     <string name="notification_err_serverchan_sctp_fmt">Server 酱 sctp 推送 Key 格式无效</string>
+    <string name="notification_err_serverchan_scx_fmt">Server 酱 scx- 推送 Key 格式无效</string>
     <string name="notification_err_smtp_server_empty">SMTP 服务器地址未填写</string>
     <string name="notification_err_smtp_port_invalid">SMTP 端口无效</string>
     <string name="notification_err_smtp_from_empty">SMTP 发件人地址未填写</string>
