@@ -29,11 +29,12 @@ class CoreMountPlanner(
         val mounts: List<CoreMount>,
         val layers: List<String>,
         val hasCoreLog: Boolean = true,
+        val hasFixedOutputs: Boolean = true,
     )
 
     /** 起 worker 时的整套挂载 */
     fun build(clientType: String, gamePackages: Map<String, String>, overridesEnabled: Boolean): Plan =
-        collect(trackCoreLog = true) { mounts ->
+        collect(trackOutputs = true) { mounts ->
             addPackMounts(mounts)
             addOutputMounts(mounts)
             mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
@@ -60,14 +61,18 @@ class CoreMountPlanner(
 
     /** 随开随加，中途失败时已开的 fd 统一关 */
     private inline fun collect(
-        trackCoreLog: Boolean = false,
+        trackOutputs: Boolean = false,
         block: (MutableList<CoreMount>) -> List<String>,
     ): Plan {
         val mounts = ArrayList<CoreMount>()
         try {
             val layers = block(mounts)
-            val hasCoreLog = !trackCoreLog || mounts.any { it.role == CoreMount.ROLE_CORE_LOG_SLOT }
-            return Plan(mounts, layers, hasCoreLog = hasCoreLog)
+            return Plan(
+                mounts,
+                layers,
+                hasCoreLog = !trackOutputs || mounts.any { it.role == CoreMount.ROLE_CORE_LOG_SLOT },
+                hasFixedOutputs = !trackOutputs || mounts.any { it.role == CoreMount.ROLE_ASST_SLOT0 },
+            )
         } catch (e: Throwable) {
             mounts.forEach { runCatching { it.fd?.close() } }
             throw e
@@ -130,10 +135,18 @@ class CoreMountPlanner(
         val append = ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE or
             ParcelFileDescriptor.MODE_APPEND
         val rw = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
-        mounts += fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, LogCatalog.ASST_SLOT0), append)
-        mounts += fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append)
-        mounts += fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw)
-        mounts += fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(pathConfig.rootDir, LogCatalog.CRASH_LOG), append)
+        // 任一打不开就整组退回本地输出，不拦 worker 启动
+        val outputs = ArrayList<CoreMount>(4)
+        try {
+            outputs += fixed(MaaVfsPaths.ASST_LOG, CoreMount.ROLE_ASST_SLOT0, File(out, LogCatalog.ASST_SLOT0), append)
+            outputs += fixed(MaaVfsPaths.ASST_BAK_LOG, CoreMount.ROLE_ASST_SLOT1, File(out, LogCatalog.ASST_SLOT1), append)
+            outputs += fixed(MaaVfsPaths.ASST_CTL, CoreMount.ROLE_ASST_CTL, File(out, LogCatalog.ASST_CTL), rw)
+            outputs += fixed(MaaVfsPaths.CRASH_LOG, CoreMount.ROLE_CRASH_LOG, File(pathConfig.rootDir, LogCatalog.CRASH_LOG), append)
+            mounts += outputs
+        } catch (e: Exception) {
+            outputs.forEach { runCatching { it.fd?.close() } }
+            Timber.w(e, "open FIXED outputs failed, worker writes outputs locally")
+        }
         // 日志环只用于诊断，打不开不能拦住 worker 启动
         mounts += runCatching { CoreMount.coreLogSlots(File(pathConfig.debugDir, LogCatalog.CORE.dir)) }
             .onFailure { Timber.w(it, "open core log ring failed") }
@@ -147,7 +160,9 @@ class CoreMountPlanner(
     private fun openOutput(file: File, mode: Int): ParcelFileDescriptor = try {
         ParcelFileDescriptor.open(file, mode)
     } catch (e: FileNotFoundException) {
-        if (!e.isAccessDenied() || !file.exists() || !file.delete()) throw e
+        if (!e.isAccessDenied()) throw e
+        // 迁移清理可能同时在删，不看 delete 结果
+        file.delete()
         ParcelFileDescriptor.open(file, mode)
     }
 

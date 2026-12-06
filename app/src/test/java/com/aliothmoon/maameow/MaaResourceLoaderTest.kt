@@ -486,6 +486,15 @@ class MaaResourceLoaderTest {
     }
 
     @Test
+    fun load_usesLocalOutputs_whenFixedOutputsUnavailable() = runBlocking {
+        withEnv(hasFixedOutputs = false) { env ->
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertTrue(env.localOutputs())
+            verify(exactly = 1) { env.coreSession.attachLocalCoreLog() }
+        }
+    }
+
+    @Test
     fun load_keepsLocalOutputs_whenMainMountReturnsFalse() = runBlocking {
         withEnv { env ->
             env.coreSession.localOutputs = true
@@ -599,6 +608,7 @@ class MaaResourceLoaderTest {
         appLanguage: AppSettingsManager.AppLanguage = AppSettingsManager.AppLanguage.ZH,
         gamePackages: Map<String, String> = emptyMap(),
         hasCoreLog: Boolean = true,
+        hasFixedOutputs: Boolean = true,
         block: suspend (Env) -> Unit,
     ) {
         val resourceReady = AtomicBoolean(true)
@@ -684,6 +694,7 @@ class MaaResourceLoaderTest {
                     hasOverrides = overrides,
                 ),
                 hasCoreLog = hasCoreLog,
+                hasFixedOutputs = hasFixedOutputs,
             )
         }
         val mountPlanner = mockk<CoreMountPlanner> {

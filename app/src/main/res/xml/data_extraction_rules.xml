@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <!-- app_settings 里有解锁 PIN，无端到端加密时不上云 -->
+    <!-- app_settings 里有解锁 PIN，无端到端加密时不上云；调试产物会撑破 25 MB 配额 -->
     <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="file" path="maa" />
         <exclude domain="file" path="backgrounds" />
@@ -8,9 +8,17 @@
         <exclude domain="file" path="unlock" />
         <exclude domain="file" path="announcement" />
         <exclude domain="file" path="datastore/webui_auth.preferences_pb" />
+        <exclude domain="external" path="Maa/debug" />
+        <exclude domain="external" path="Maa/.out" />
+        <exclude domain="external" path="Maa/cache" />
     </cloud-backup>
+    <!-- 手势坐标绑定本机屏幕 -->
     <device-transfer>
         <exclude domain="file" path="maa" />
+        <exclude domain="file" path="unlock" />
         <exclude domain="file" path="datastore/webui_auth.preferences_pb" />
+        <exclude domain="external" path="Maa/debug" />
+        <exclude domain="external" path="Maa/.out" />
+        <exclude domain="external" path="Maa/cache" />
     </device-transfer>
 </data-extraction-rules>

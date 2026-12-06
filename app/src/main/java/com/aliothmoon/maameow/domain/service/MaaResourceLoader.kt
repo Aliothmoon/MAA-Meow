@@ -177,10 +177,11 @@ class MaaResourceLoader(
     }
 
     /**
-     * 输出 fd 被 SELinux 拒收时整笔调用失败、提权进程却还活着：去掉 FIXED 输出重挂，
+     * 外置输出打不开，或输出 fd 被 SELinux 拒收（整笔调用失败、提权进程却还活着）：去掉 FIXED 输出挂载，
      * worker 的 asst.log、crash.log 经 LOCAL userdir 落本地，由 App 拉取
      */
     private fun mountOrLocalOutputs(maa: MaaCoreService, plan: CoreMountPlanner.Plan): Boolean {
+        if (!plan.hasFixedOutputs) return mountLocalOutputs(maa, plan)
         // 挂完再切模式：中途翻成 false 会让槽位镜像拿旧槽覆盖外置 asst.log
         return try {
             maa.mountLayers(emptyArray(), plan.mounts.toTypedArray()).also {
@@ -191,14 +192,17 @@ class MaaResourceLoader(
         } catch (e: DeadObjectException) {
             if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
             Timber.w(e, "output fds rejected, worker writes outputs locally")
-            maa.mountLayers(emptyArray(), plan.mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
-                .also {
-                    if (!it) return@also
-                    coreSession.localOutputs = true
-                    coreSession.attachLocalCoreLog()
-                }
+            mountLocalOutputs(maa, plan)
         }
     }
+
+    private fun mountLocalOutputs(maa: MaaCoreService, plan: CoreMountPlanner.Plan): Boolean =
+        maa.mountLayers(emptyArray(), plan.mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
+            .also {
+                if (!it) return@also
+                coreSession.localOutputs = true
+                coreSession.attachLocalCoreLog()
+            }
 
     /**
      * 热更进程内重载：替换 hot_update 节点后从第 1 层重跑，只重载变化层会让热更盖过覆盖层，被旧热更改过的任务也复原不了
