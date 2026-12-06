@@ -99,10 +99,12 @@ object LogCatalog {
         private fun <T> openWithDeleteRetry(file: File, mode: Int, opener: (File, Int) -> T): T = try {
             opener(file, mode)
         } catch (e: FileNotFoundException) {
-            // 只有旧属主无权写才删重建，临时错误不能抹掉崩前日志
-            val denied = e.message.orEmpty().let { "EACCES" in it || "EPERM" in it }
-            if (!denied || !file.exists() || !file.delete()) throw e
+            if (!e.isAccessDenied() || !file.exists() || !file.delete()) throw e
             opener(file, mode)
         }
     }
 }
+
+/** 只有旧属主无权写才该删重建，临时错误不能抹掉崩前日志 */
+internal fun FileNotFoundException.isAccessDenied() =
+    message.orEmpty().let { "EACCES" in it || "EPERM" in it }

@@ -196,8 +196,10 @@ class SettingsViewModel(
     fun reInitializeResources() {
         if (coreBusy(R.string.settings_reinit_resource_busy)) return
         viewModelScope.launch {
-            updateService.resetResourceOverlay()
-            _settingsMessage.value = uiTextOf(R.string.settings_reinit_resource_done)
+            _settingsMessage.value = uiTextOf(
+                if (updateService.resetResourceOverlay()) R.string.settings_reinit_resource_done
+                else R.string.settings_reinit_resource_updating
+            )
         }
     }
 

@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import com.aliothmoon.maameow.remote.CoreMount
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.utils.log.LogCatalog
+import com.aliothmoon.maameow.utils.log.isAccessDenied
 import timber.log.Timber
 import java.io.File
 import java.io.FileNotFoundException
@@ -146,7 +147,7 @@ class CoreMountPlanner(
     private fun openOutput(file: File, mode: Int): ParcelFileDescriptor = try {
         ParcelFileDescriptor.open(file, mode)
     } catch (e: FileNotFoundException) {
-        if (!file.exists() || !file.delete()) throw e
+        if (!e.isAccessDenied() || !file.exists() || !file.delete()) throw e
         ParcelFileDescriptor.open(file, mode)
     }
 

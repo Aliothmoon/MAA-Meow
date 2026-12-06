@@ -95,7 +95,7 @@ class ConfigBackupManager(
         /**
          * 导出时剥离设备本地字段：CDK、解锁 PIN 与一图流 Token 属敏感信息；
          * 自定义背景与实况图标对应本机 filesDir 下的图片文件，在其他设备上不存在；
-         * 自定义游戏包名取决于本机装的游戏版本
+         * 自定义游戏包名取决于本机装的游戏版本，静音标记只对本机有效
          */
         internal fun AppSettings.sanitized() = copy(
             mirrorChyanCdk = "",
@@ -108,6 +108,7 @@ class ConfigBackupManager(
             customBackgroundEnabled = "false",
             customBackgroundToken = "",
             gamePackages = "",
+            mutedGamePackage = "",
         ).withoutCustomTrackerIcon()
 
         /**
@@ -166,6 +167,7 @@ internal fun AppSettings.withLocalBackupFields(local: AppSettings) =
         customBackgroundToken = local.customBackgroundToken,
         telemetryEnabled = local.telemetryEnabled,
         gamePackages = local.gamePackages,
+        mutedGamePackage = local.mutedGamePackage,
     )
 
 // 导出脱敏：凭证清空，识别类字段（userId/chatId 等）保留

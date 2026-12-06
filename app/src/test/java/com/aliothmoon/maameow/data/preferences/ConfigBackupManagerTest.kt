@@ -133,6 +133,16 @@ class ConfigBackupManagerTest {
     }
 
     @Test
+    fun mutedGameMarker_staysLocal() {
+        val pkg = "com.hypergryph.arknights"
+        assertEquals("", AppSettings(mutedGamePackage = pkg).sanitized().mutedGamePackage)
+
+        val imported = AppSettings(mutedGamePackage = "com.other")
+            .withLocalBackupFields(AppSettings(mutedGamePackage = pkg))
+        assertEquals(pkg, imported.mutedGamePackage)
+    }
+
+    @Test
     fun importReadAcceptsContentUpToLimit() {
         val text = "备份".repeat(4096)
         val bytes = text.toByteArray()

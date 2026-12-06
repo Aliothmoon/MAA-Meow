@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
-    <cloud-backup>
+    <!-- app_settings 里有解锁 PIN，无端到端加密时不上云 -->
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="file" path="maa" />
-        <exclude domain="file" path="ui_assets" />
         <exclude domain="file" path="backgrounds" />
-        <exclude domain="file" path="tracker_icons" />
-        <exclude domain="file" path="unlock_gesture" />
-        <exclude domain="file" path="announcement_cache" />
+        <exclude domain="file" path="live_update" />
+        <exclude domain="file" path="unlock" />
+        <exclude domain="file" path="announcement" />
         <exclude domain="file" path="datastore/webui_auth.preferences_pb" />
     </cloud-backup>
     <device-transfer>

@@ -5,7 +5,7 @@ worker 把 /maa_vfs 下的只读文件交给 MaaCore 时给的是 /dev/null 占�
 没 hook 的路径类调用碰到 /maa_vfs 会直接 ENOENT。新版 MaaCore / MaaFramework 多导入一个这类符号就要补 hook。
 
 用法：python scripts/check_core_symbols.py [--abi arm64-v8a]（默认检查 jniLibs 下所有 ABI）
-NDK 从 ANDROID_NDK_HOME、ANDROID_HOME/ndk/<版本> 或 local.properties 的 sdk.dir 找
+NDK 优先 ANDROID_HOME/ndk/<版本>（或 local.properties 的 sdk.dir），找不到再用 ANDROID_NDK_HOME
 """
 
 import argparse
@@ -70,11 +70,12 @@ def sdk_dir() -> Path | None:
 
 
 def find_ndk() -> Path:
-    if os.environ.get("ANDROID_NDK_HOME"):
-        return Path(os.environ["ANDROID_NDK_HOME"])
+    # 先找构建用的 r29：runner 的 ANDROID_NDK_HOME 指向默认 NDK，libc++_shared 不是打进包的那份
     sdk = sdk_dir()
     if sdk and (sdk / "ndk" / NDK_VERSION).is_dir():
         return sdk / "ndk" / NDK_VERSION
+    if os.environ.get("ANDROID_NDK_HOME"):
+        return Path(os.environ["ANDROID_NDK_HOME"])
     sys.exit(f"找不到 NDK {NDK_VERSION}：设置 ANDROID_NDK_HOME 或 ANDROID_HOME")
 
 
@@ -117,6 +118,8 @@ def main() -> int:
         sys.exit(f"没从 {HOOKS_SRC} 解析到 hook 列表")
 
     abis = [args.abi] if args.abi else [d.name for d in sorted(JNILIBS.iterdir()) if d.name in NDK_TRIPLES]
+    if not abis:
+        sys.exit(f"{JNILIBS} 下没有 ABI 目录，先运行 setup_maa_core.py")
     failed = False
     for abi in abis:
         core_needed = set().union(*(needed_libs(readelf, JNILIBS / abi / name) for name in TARGET_LIBS))

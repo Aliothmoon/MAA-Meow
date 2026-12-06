@@ -451,8 +451,15 @@ class UpdateService(
     fun currentResourceVersion(): String? = fileSystem.version()
 
     /** 清除普通资源更新叠加包恢复内置基线，不影响 maa.plus 热更缓存；资源签名随之变化，下次加载自动重启 worker */
-    suspend fun resetResourceOverlay() = withContext(Dispatchers.IO) {
-        coreFiles.whenIdle { fileSystem.clearOverlay() }
+    suspend fun resetResourceOverlay(): Boolean = withContext(Dispatchers.IO) {
+        // 更新进行中删包，增量补丁会叠到内置基线上却记成新版本
+        if (!resourceDownloading.compareAndSet(false, true)) return@withContext false
+        try {
+            coreFiles.whenIdle { fileSystem.clearOverlay() }
+            true
+        } finally {
+            resourceDownloading.set(false)
+        }
     }
 
     private fun failResource(error: UpdateError): Result<Unit> {

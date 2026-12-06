@@ -343,6 +343,7 @@
     <string name="settings_startup_backend_desc">앱이 시스템 권한을 얻는 방식 선택</string>
     <string name="settings_reinit_resource_busy">작업이 실행 중입니다. 먼저 중지한 후 재초기화하세요</string>
     <string name="settings_reinit_resource_done">핫업데이트 리소스를 지우고 내장 버전으로 복원했습니다</string>
+    <string name="settings_reinit_resource_updating">리소스 업데이트 중입니다. 완료 후 재초기화하세요</string>
     <!-- settings: monet theme color (system Material You toggle, Android 12+) -->
     <string name="settings_monet_color_title">모네 테마 색상</string>
     <string name="settings_monet_color_desc">배경화면에서 색상을 동적으로 추출하며, 끄면 내장 파란색 테마를 사용합니다</string>

@@ -740,6 +740,8 @@ class RemoteServiceImpl : RemoteService.Stub() {
         )
     }
 
+    // Legacy 改分辨率会重建采集器，须与关屏串行
+    @Synchronized
     override fun setVirtualDisplayResolution(width: Int, height: Int, dpi: Int) {
         Ln.i("$TAG: setVirtualDisplayResolution(${width}x${height}, dpi=$dpi)")
         BackgroundDisplay.setResolution(width, height, dpi)
