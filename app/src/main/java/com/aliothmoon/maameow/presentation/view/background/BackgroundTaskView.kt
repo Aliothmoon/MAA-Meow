@@ -1356,13 +1356,9 @@ private fun BackgroundMoreActionsOverlay(
         var dontRemindChecked by remember(prompt) { mutableStateOf(false) }
         val confirmMute: () -> Unit = {
             pendingMutePrompt = null
+            prompt.action()
             if (prompt.showColorOsWarning && dontRemindChecked) {
-                coroutineScope.launch {
-                    appSettingsManager.setSkipColorOsPermissionMonitorWarning(true)
-                    prompt.action()
-                }
-            } else {
-                prompt.action()
+                coroutineScope.launch { appSettingsManager.setSkipColorOsPermissionMonitorWarning(true) }
             }
         }
         if (prompt.showColorOsWarning) {

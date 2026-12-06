@@ -2055,7 +2055,7 @@
     <string name="task_start_warning_game_not_installed">未检测到当前客户端类型对应的游戏安装包，请检查「开始唤醒」中的客户端类型设置是否正确。是否仍要启动？</string>
     <string name="task_start_warning_eye_protection_enabled">检测到设备已开启护眼/夜光模式，可能会影响图像色彩识别准确度。是否仍然启动？</string>
     <string name="task_start_warning_adb_input_restricted">检测到未开启「USB 调试（安全设置）」，系统会拦截 MaaMeow 的触控输入。请在开发者选项中开启（未生效可重启手机）。是否仍然启动？</string>
-    <string name="task_start_warning_coloros_permission_monitor">检测到未开启「禁止权限监控」（新版称「禁用系统优化」），开启「启动游戏时关闭游戏声音」时系统可能会拦截游戏静音操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。是否仍然启动？</string>
+    <string name="task_start_warning_coloros_permission_monitor">检测到未开启「禁止权限监控」（新版称「禁用系统优化」），开启「游戏启动时关闭游戏声音」时系统可能会拦截游戏静音操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。是否仍然启动？</string>
     <string name="task_start_enable_adb_input_with_root">用 Root 开启</string>
     <string name="task_start_fix_open_developer_settings">打开开发者选项</string>
     <string name="task_start_fix_open_display_settings">打开显示设置</string>

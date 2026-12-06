@@ -119,17 +119,17 @@ class ConfigBackupManagerTest {
     }
 
     @Test
-    fun colorOsWarningSkip_isExcludedFromExportAndPreservedOnImport() {
+    fun colorOsWarningSkip_roundTripsThroughBackup() {
         val exported = AppSettings(skipColorOsPermissionMonitorWarning = "true").sanitized()
-        assertEquals("false", exported.skipColorOsPermissionMonitorWarning)
+        assertEquals("true", exported.skipColorOsPermissionMonitorWarning)
 
-        val keptTrue = AppSettings(skipColorOsPermissionMonitorWarning = "false")
-            .withLocalBackupFields(AppSettings(skipColorOsPermissionMonitorWarning = "true"))
-        assertEquals("true", keptTrue.skipColorOsPermissionMonitorWarning)
-
-        val keptFalse = AppSettings(skipColorOsPermissionMonitorWarning = "true")
+        val importedTrue = AppSettings(skipColorOsPermissionMonitorWarning = "true")
             .withLocalBackupFields(AppSettings(skipColorOsPermissionMonitorWarning = "false"))
-        assertEquals("false", keptFalse.skipColorOsPermissionMonitorWarning)
+        assertEquals("true", importedTrue.skipColorOsPermissionMonitorWarning)
+
+        val importedFalse = AppSettings(skipColorOsPermissionMonitorWarning = "false")
+            .withLocalBackupFields(AppSettings(skipColorOsPermissionMonitorWarning = "true"))
+        assertEquals("false", importedFalse.skipColorOsPermissionMonitorWarning)
     }
 
     @Test

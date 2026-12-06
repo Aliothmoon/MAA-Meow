@@ -23,7 +23,6 @@ NDK_VERSION = "29.0.14206865"
 
 # 与 vfs_hooks.cpp 的 IsTargetCaller 一致
 TARGET_LIBS = ["libMaaCore.so", "libMaaUtils.so", "libonnxruntime.so", "libopencv_world4.so"]
-# 仅在 libMaaCore.so 动态依赖或 jniLibs 实际存在时校验（未独立分发时跳过）
 OPTIONAL_LIBS = {"libonnxruntime.so"}
 NDK_TRIPLES = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
 

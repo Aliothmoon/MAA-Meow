@@ -108,7 +108,6 @@ class ConfigBackupManager(
             customBackgroundEnabled = "false",
             customBackgroundToken = "",
             gamePackages = "",
-            skipColorOsPermissionMonitorWarning = "false",
         ).withoutCustomTrackerIcon()
 
         /**
@@ -167,7 +166,6 @@ internal fun AppSettings.withLocalBackupFields(local: AppSettings) =
         customBackgroundToken = local.customBackgroundToken,
         telemetryEnabled = local.telemetryEnabled,
         gamePackages = local.gamePackages,
-        skipColorOsPermissionMonitorWarning = local.skipColorOsPermissionMonitorWarning,
     )
 
 // 导出脱敏：凭证清空，识别类字段（userId/chatId 等）保留
