@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +86,8 @@ import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.utils.Misc
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +97,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableColumn
+import timber.log.Timber
 
 /**
  * 基建换班配置面板
@@ -351,6 +355,7 @@ private fun CustomInfrastSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isInFloatingWindow = LocalFloatingWindowContext.current
+    val resources = LocalResources.current
 
     // SAF 文件选择器（悬浮窗环境下不可用）
     val filePicker = if (!isInFloatingWindow) {
@@ -359,18 +364,29 @@ private fun CustomInfrastSection(
         ) { uri: Uri? ->
             uri ?: return@rememberLauncherForActivityResult
             scope.launch {
-                withContext(Dispatchers.IO) {
-                    val destDir = File(pathConfig.rootDir, "custom_infrast").apply { mkdirs() }
-                    val rawName = queryFileName(context, uri) ?: "user_infrast.json"
-                    val nameWithoutExt = rawName.substringBeforeLast(".")
-                    val ext = rawName.substringAfterLast(".", "json")
-                    val hash = Integer.toHexString(nameWithoutExt.hashCode()).takeLast(6)
-                    val safeName = "${nameWithoutExt}_${hash}.${ext}"
-                        .replace(Regex("[^a-zA-Z0-9._-]"), "_")
-                    val destFile = File(destDir, safeName)
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        destFile.outputStream().use { output -> input.copyTo(output) }
+                val imported = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val destDir = File(pathConfig.rootDir, "custom_infrast").apply { mkdirs() }
+                        val rawName = queryFileName(context, uri) ?: "user_infrast.json"
+                        val nameWithoutExt = rawName.substringBeforeLast(".")
+                        val ext = rawName.substringAfterLast(".", "json")
+                        val hash = Integer.toHexString(nameWithoutExt.hashCode()).takeLast(6)
+                        val safeName = "${nameWithoutExt}_${hash}.${ext}"
+                            .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                        val destFile = File(destDir, safeName)
+                        val tmpFile = File(destDir, "$safeName.tmp")
+                        try {
+                            val input = context.contentResolver.openInputStream(uri)
+                                ?: throw FileNotFoundException(uri.toString())
+                            input.use { src -> tmpFile.outputStream().use { src.copyTo(it) } }
+                            if (!tmpFile.renameTo(destFile)) throw IOException("rename failed: $safeName")
+                        } finally {
+                            tmpFile.delete()
+                        }
+                        destFile
                     }
+                }
+                imported.onSuccess { destFile ->
                     onConfigChange(
                         config.copy(
                             defaultInfrast = UiUsageConstants.USER_DEFINED_INFRAST,
@@ -378,6 +394,14 @@ private fun CustomInfrastSection(
                             customInfrastPlanSelect = -1
                         )
                     )
+                }.onFailure { e ->
+                    Timber.w(e, "Import custom infrast failed: %s", uri)
+                    val detail = e.message ?: e.javaClass.simpleName
+                    Toast.makeText(
+                        context,
+                        resources.getString(R.string.settings_import_failed, detail),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }

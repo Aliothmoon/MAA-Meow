@@ -106,6 +106,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -172,6 +173,8 @@ import kotlinx.coroutines.flow.collectLatest
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import timber.log.Timber
+import java.io.FileNotFoundException
 
 // 第 0 项是搜索框
 private fun sectionItemIndex(sectionKey: String): Int = SettingsSections.ORDER.indexOf(sectionKey) + 1
@@ -290,18 +293,29 @@ fun SettingsView(
         }
     }
 
+    val resources = LocalResources.current
+    val showStreamFailure: (Int, Throwable) -> Unit = { msgRes, e ->
+        Timber.w(e, "Config backup stream open failed")
+        val detail = e.message ?: e.javaClass.simpleName
+        Toast.makeText(context, resources.getString(msgRes, detail), Toast.LENGTH_SHORT).show()
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        context.contentResolver.openOutputStream(uri)?.let { viewModel.exportConfig(it) }
+        runCatching { context.contentResolver.openOutputStream(uri) ?: throw FileNotFoundException(uri.toString()) }
+            .onSuccess(viewModel::exportConfig)
+            .onFailure { showStreamFailure(R.string.settings_export_failed, it) }
     }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        context.contentResolver.openInputStream(uri)?.let { viewModel.importConfig(it) }
+        runCatching { context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString()) }
+            .onSuccess(viewModel::importConfig)
+            .onFailure { showStreamFailure(R.string.settings_import_failed, it) }
     }
 
     var showShizukuAppPicker by remember { mutableStateOf(false) }

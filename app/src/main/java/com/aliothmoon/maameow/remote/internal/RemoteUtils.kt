@@ -7,6 +7,8 @@ import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
 import com.android.internal.app.IAppOpsService
 import rikka.shizuku.SystemServiceHelper
+import java.io.File
+import java.util.concurrent.TimeUnit
 
 sealed interface AppUidResult {
     data class Found(val uid: Int) : AppUidResult
@@ -46,10 +48,23 @@ object RemoteUtils {
         AppUidResult.NotInstalled, is AppUidResult.Error -> -1
     }
 
-    fun shellExec(command: String): Int {
-        val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", command))
-        val exitCode = process.waitFor()
+    fun shellExec(command: String, timeoutMs: Long = SHELL_TIMEOUT_MS): Int {
+        val devNull = File("/dev/null")
+        val process = ProcessBuilder("sh", "-c", command)
+            .redirectInput(devNull)
+            .redirectOutput(devNull)
+            .redirectError(devNull)
+            .start()
+        if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+            process.destroyForcibly()
+            Ln.w("$TAG: $command timed out after ${timeoutMs}ms")
+            return -1
+        }
+        val exitCode = process.exitValue()
         Ln.i("$TAG: $command -> exitCode=$exitCode")
         return exitCode
     }
+
+    // 一次授权最多串行两条，两倍须小于 App 侧 15s 卡死判定
+    private const val SHELL_TIMEOUT_MS = 5_000L
 }
