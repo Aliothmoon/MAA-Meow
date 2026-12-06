@@ -43,7 +43,4 @@ public final class NativeVfsLib {
 
     @Nullable
     public static native byte[] packExportMeta(long handle);
-
-    @Nullable
-    public static native byte[] packWhiteouts(long handle);
 }

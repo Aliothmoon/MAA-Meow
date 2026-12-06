@@ -45,12 +45,6 @@ public:
 
     uint32_t EntryCount() const { return entry_count_; }
     const PackFileEntry &FileEntryAt(uint32_t idx) const { return file_table_[idx]; }
-    uint32_t WhiteoutCount() const { return whiteout_count_; }
-
-    std::string_view WhiteoutAt(uint32_t idx) const {
-        const PackWhiteoutEntry &w = whiteout_table_[idx];
-        return std::string_view(string_pool_ + w.path_off, w.path_len);
-    }
 
     std::string_view GetString(uint32_t off, uint32_t len) const {
         return std::string_view(string_pool_ + off, len);

@@ -353,18 +353,6 @@ internal object NativePackCodec {
         return out
     }
 
-    fun decodeStrings(bytes: ByteArray): List<String> {
-        val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val count = buf.int
-        if (count <= 0) return emptyList()
-        val out = ArrayList<String>(count)
-        repeat(count) {
-            val len = buf.int
-            out.add(readUtf8(buf, len))
-        }
-        return out
-    }
-
     private fun readUtf8(buf: ByteBuffer, len: Int): String {
         if (len <= 0) return ""
         val start = buf.position()

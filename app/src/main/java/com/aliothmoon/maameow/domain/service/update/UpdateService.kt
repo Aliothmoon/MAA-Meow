@@ -326,7 +326,7 @@ class UpdateService(
             handedOff = true
             return applyScope.async {
                 try {
-                    reportResource(source, applyResource(zip, target, resolved.incremental))
+                    reportResource(source, applyResource(zip, target))
                 } finally {
                     resourceDownloading.set(false)
                 }
@@ -389,7 +389,7 @@ class UpdateService(
         return Result.success(tempFile)
     }
 
-    private suspend fun applyResource(zip: File, target: File, incremental: Boolean): Result<Unit> {
+    private suspend fun applyResource(zip: File, target: File): Result<Unit> {
         val applyResult = try {
             // 锁外完成耗时差分重打包（生成同目录 .tmp 文件），不阻塞正在启动或运行中的任务
             _resourceProcessState.value = UpdateProcessState.Extracting(0, 0, 0)
@@ -398,7 +398,6 @@ class UpdateService(
                 outPackFile = target,
                 baseMeta = fileSystem.baseFileMeta(),
                 prevOverlayPackFile = target.takeIf { it.isFile },
-                incremental = incremental,
                 onProgress = { progress ->
                     _resourceProcessState.value = UpdateProcessState.Extracting(
                         progress = progress.progress,
@@ -416,11 +415,10 @@ class UpdateService(
                         fileSystem.reloadOverlay()
                     }
                     Timber.i(
-                        "Resource update pack applied: version=%s written=%d skipped=%d whiteouts=%d",
+                        "Resource update pack applied: version=%s written=%d skipped=%d",
                         staged.result.version,
                         staged.result.writtenEntries,
                         staged.result.skippedUnchanged,
-                        staged.result.whiteoutCount,
                     )
                     staged.result.writtenEntries
                 } finally {

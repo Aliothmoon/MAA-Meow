@@ -105,14 +105,12 @@ class PackEngineInstrumentedTest {
         outPackFile: File,
         baseMeta: Map<String, Pair<Long, Int>> = emptyMap(),
         prevOverlayPackFile: File? = null,
-        incremental: Boolean = false,
     ): ResourcePackRepacker.RepackResult {
         val staged = stageFromZip(
             zipFile = zipFile,
             outPackFile = outPackFile,
             baseMeta = baseMeta,
             prevOverlayPackFile = prevOverlayPackFile,
-            incremental = incremental,
         ).getOrThrow()
         return try {
             commitStagedPack(staged.stagedFile, outPackFile, staged.result)
@@ -318,7 +316,7 @@ class PackEngineInstrumentedTest {
     }
 
     @Test
-    fun incrementalPatch_preservesPreviousOverlayPack_andHonorsChangesDeletedWhiteouts() = runBlocking {
+    fun incrementalAndFullUpdates_mergeLikeWpfGui_neverDelete() = runBlocking {
         val basePackFile = buildPack(
             File(tempFolder.root, "inc_base.pak"),
             mapOf(
@@ -349,15 +347,15 @@ class PackEngineInstrumentedTest {
             outPackFile = overlayPackFile,
             baseMeta = baseMeta,
             prevOverlayPackFile = null,
-            incremental = true,
         )
 
-        // 第二轮补丁修改 config.json 并通过 changes.json 删除 temp_added.json（刻意传 incremental=false）
+        // 第二轮增量补丁修改 config.json；和 WpfGui 一样忽略 changes.json 的删除，跳过 .gitignore
         val patch2 = File(tempFolder.root, "patch2.zip")
         createZip(
             patch2,
             mapOf(
-                "changes.json" to """{"modified":["resource/config.json","resource/b.json"],"deleted":["resource/temp_added.json"]}""".toByteArray(),
+                "changes.json" to """{"modified":["resource/config.json","resource/b.json"],"deleted":["resource/temp_added.json","resource/tasks.json"],"deleted_dir":["resource"]}""".toByteArray(),
+                "resource/.gitignore" to "/*".toByteArray(),
                 "resource/version.json" to """{"last_updated":"2026-06-03 00:00:00.000"}""".toByteArray(),
                 "resource/config.json" to """{"version":"2.0"}""".toByteArray(),
                 "resource/b.json" to """{"ver":"patch2_b"}""".toByteArray(),
@@ -368,7 +366,6 @@ class PackEngineInstrumentedTest {
             outPackFile = overlayPackFile,
             baseMeta = baseMeta,
             prevOverlayPackFile = overlayPackFile,
-            incremental = false,
         )
 
         val bh = NativeVfsLib.packOpenFile(basePackFile.absolutePath.toByteArray(Charsets.UTF_8))
@@ -378,20 +375,22 @@ class PackEngineInstrumentedTest {
             assertEquals("""{"version":"2.0"}""", NativeVfsLib.packOverlayRead(bh, oh2, "config.json".toByteArray())!!.toString(Charsets.UTF_8))
             assertEquals("""{"ver":"patch1_a"}""", NativeVfsLib.packOverlayRead(bh, oh2, "a.json".toByteArray())!!.toString(Charsets.UTF_8))
             assertEquals("""{"from":"p1"}""", NativeVfsLib.packOverlayRead(bh, oh2, "patch1_only.json".toByteArray())!!.toString(Charsets.UTF_8))
-            assertNull(NativeVfsLib.packOverlayRead(bh, oh2, "temp_added.json".toByteArray()))
+            assertEquals("""{"tmp":true}""", NativeVfsLib.packOverlayRead(bh, oh2, "temp_added.json".toByteArray())!!.toString(Charsets.UTF_8))
             assertEquals("""{"ver":"patch2_b"}""", NativeVfsLib.packOverlayRead(bh, oh2, "b.json".toByteArray())!!.toString(Charsets.UTF_8))
             assertEquals("""{"ver":"base"}""", NativeVfsLib.packOverlayRead(bh, oh2, "tasks.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertNull(NativeVfsLib.packOverlayRead(0L, oh2, ".gitignore".toByteArray()))
             val names = NativePackCodec.decodeDirEntries(NativeVfsLib.packOverlayList(bh, oh2, ByteArray(0))!!).map { it.name }
-            assertFalse("whiteout 文件不应出现在目录列表中", "temp_added.json" in names)
+            assertTrue(names.containsAll(listOf("temp_added.json", "tasks.json")))
         } finally {
             NativeVfsLib.packClose(oh2)
         }
 
-        // 第三轮整包覆盖：丢弃旧 overlay 独有文件，回退未修改文件至基线
+        // 第三轮全量更新：同样累计合并，保留旧 overlay 中本次未覆盖的文件
         val fullZip = File(tempFolder.root, "full3.zip")
         createZip(
             fullZip,
             mapOf(
+                "MaaResource-main/resource/.gitignore" to "/*".toByteArray(),
                 "MaaResource-main/resource/version.json" to """{"last_updated":"2026-06-04 00:00:00.000"}""".toByteArray(),
                 "MaaResource-main/resource/b.json" to """{"ver":"full3_b"}""".toByteArray(),
             ),
@@ -401,14 +400,15 @@ class PackEngineInstrumentedTest {
             outPackFile = overlayPackFile,
             baseMeta = baseMeta,
             prevOverlayPackFile = overlayPackFile,
-            incremental = false,
         )
 
         val oh3 = NativeVfsLib.packOpenFile(overlayPackFile.absolutePath.toByteArray(Charsets.UTF_8))
         try {
             assertEquals("2026-06-04 00:00:00.000", NativeVfsLib.packVersion(oh3)!!.toString(Charsets.UTF_8))
-            assertNull(NativeVfsLib.packOverlayRead(bh, oh3, "patch1_only.json".toByteArray()))
-            assertEquals("""{"ver":"base_a"}""", NativeVfsLib.packOverlayRead(bh, oh3, "a.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertEquals("""{"from":"p1"}""", NativeVfsLib.packOverlayRead(bh, oh3, "patch1_only.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertEquals("""{"ver":"patch1_a"}""", NativeVfsLib.packOverlayRead(bh, oh3, "a.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertEquals("""{"version":"2.0"}""", NativeVfsLib.packOverlayRead(bh, oh3, "config.json".toByteArray())!!.toString(Charsets.UTF_8))
+            assertNull(NativeVfsLib.packOverlayRead(0L, oh3, ".gitignore".toByteArray()))
             assertEquals("""{"ver":"full3_b"}""", NativeVfsLib.packOverlayRead(bh, oh3, "b.json".toByteArray())!!.toString(Charsets.UTF_8))
             assertEquals("""{"ver":"base"}""", NativeVfsLib.packOverlayRead(bh, oh3, "tasks.json".toByteArray())!!.toString(Charsets.UTF_8))
         } finally {

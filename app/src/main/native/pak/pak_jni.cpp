@@ -182,26 +182,6 @@ jbyteArray nativePackExportMeta(JNIEnv *env, jclass, jlong handle) {
     return ToJByteArray(env, buf.data(), buf.size());
 }
 
-jbyteArray nativePackWhiteouts(JNIEnv *env, jclass, jlong handle) {
-    auto arc = UnboxArchive(handle);
-    if (!arc) return nullptr;
-
-    const uint32_t count = arc->WhiteoutCount();
-    size_t total = 4;
-    for (uint32_t i = 0; i < count; ++i) {
-        total += 4u + arc->WhiteoutAt(i).size();
-    }
-    std::vector<uint8_t> buf;
-    buf.reserve(total);
-    AppendU32Le(buf, count);
-    for (uint32_t i = 0; i < count; ++i) {
-        const std::string_view w = arc->WhiteoutAt(i);
-        AppendU32Le(buf, static_cast<uint32_t>(w.size()));
-        AppendBytes(buf, w.data(), w.size());
-    }
-    return ToJByteArray(env, buf.data(), buf.size());
-}
-
 static JNINativeMethod gVfsMethods[] = {
         {"packOpenFd",      "(IJJ)J",                                                       reinterpret_cast<void *>(nativePackOpenFd)},
         {"packOpenFile",    "([B)J",                                                        reinterpret_cast<void *>(nativePackOpenFile)},
@@ -210,7 +190,6 @@ static JNINativeMethod gVfsMethods[] = {
         {"packOverlayRead", "(JJ[B)[B",                                                     reinterpret_cast<void *>(nativePackOverlayRead)},
         {"packOverlayList", "(JJ[B)[B",                                                     reinterpret_cast<void *>(nativePackOverlayList)},
         {"packExportMeta",  "(J)[B",                                                        reinterpret_cast<void *>(nativePackExportMeta)},
-        {"packWhiteouts",   "(J)[B",                                                        reinterpret_cast<void *>(nativePackWhiteouts)},
 };
 
 } // namespace

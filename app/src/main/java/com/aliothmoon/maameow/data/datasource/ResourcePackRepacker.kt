@@ -7,14 +7,9 @@ import com.aliothmoon.maameow.data.resource.PackFormat
 import com.aliothmoon.maameow.data.resource.PackIndexSerializer
 import com.aliothmoon.maameow.data.resource.PackStreamWriter
 import com.aliothmoon.maameow.data.resource.PackWrittenEntry
-import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.vfs.NativeVfsLib
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
 import java.io.EOFException
 import java.io.File
@@ -30,9 +25,11 @@ import java.util.zip.ZipFile
 
 /**
  * 将 GitHub Releases / MirrorChyan 下载的资源更新 Zip 流式重打包为只含差异条目的 MAAPAK v1 (maa_overlay.pak)：
- * - 复用 pack-format 的 PackIndexSerializer.buildPackToFile 统一骨架
- * - 利用 Zip 中央目录 size/crc 免解压快速跳过未变更条目
- * - 增量补丁继承旧 maa_overlay.pak 条目时免解压直拷原始压缩字节块
+ * - 语义对齐 MaaWpfGui 的 DirectoryMerge：只覆盖合并、从不删除，忽略 changes.json 的 deleted、跳过 .gitignore
+ *   MaaResource 只是主仓库 resource 的子集，删除不代表内置包里的同名文件该消失；
+ *   MaaCore 按目录遍历加载 tasks / 模板，文件集合须与 WpfGui 一致
+ * - 全量与增量都继承旧 maa_overlay.pak 条目，免解压直拷原始压缩字节块
+ * - 利用 Zip 中央目录 size/crc 免解压快速跳过与内置包相同的条目
  */
 class ResourcePackRepacker {
 
@@ -45,7 +42,6 @@ class ResourcePackRepacker {
     data class RepackResult(
         val writtenEntries: Int,
         val skippedUnchanged: Int,
-        val whiteoutCount: Int,
         val version: String,
     )
 
@@ -57,9 +53,9 @@ class ResourcePackRepacker {
     companion object {
         private const val RESOURCE_ZIP_TOP_DIR = "MaaResource-main/"
         private const val RESOURCE_ZIP_SUBDIR = "resource/"
-        private const val CHANGES_JSON = "changes.json"
         private const val DEFLATE_LEVEL = 6
         private const val COPY_SCRATCH_BYTES = 64 * 1024
+        private const val GITIGNORE = ".gitignore"
 
         internal fun resourceEntryToRelPath(entryName: String): String? {
             val clean = entryName.replace('\\', '/').trimStart('/')
@@ -89,7 +85,6 @@ class ResourcePackRepacker {
         outPackFile: File,
         baseMeta: Map<String, Pair<Long, Int>> = emptyMap(),
         prevOverlayPackFile: File? = null,
-        incremental: Boolean = false,
         onProgress: ((RepackProgress) -> Unit)? = null,
     ): Result<StagedPack> = withContext(Dispatchers.IO) {
         runCatching {
@@ -99,9 +94,6 @@ class ResourcePackRepacker {
                 var skippedUnchanged = 0
                 var carryFailed = false
                 val stats = ZipFile(zipFile).use { zip ->
-                    val changesDeleted = parseChangesJson(zip)
-                    val isIncremental = incremental || changesDeleted != null
-                    val deletedInPatch = changesDeleted.orEmpty()
                     val candidates = collectSortedCandidates(zip)
                     val total = candidates.size.coerceAtLeast(1)
 
@@ -163,42 +155,25 @@ class ResourcePackRepacker {
                             }
                         }
 
-                        val patchWhiteouts = LinkedHashSet<String>()
-                        for (delPath in deletedInPatch) {
-                            if (delPath !in seenInZip) {
-                                patchWhiteouts.add(delPath)
-                            }
-                        }
-
-                        if (isIncremental && prevOverlayPackFile != null && prevOverlayPackFile.isFile) {
+                        if (prevOverlayPackFile != null && prevOverlayPackFile.isFile) {
                             val carried = carryForwardPreviousOverlayPack(
                                 prevOverlayPackFile = prevOverlayPackFile,
                                 seenInZip = seenInZip,
-                                deletedInPatch = deletedInPatch,
                                 baseMeta = baseMeta,
                                 written = written,
                                 writer = writer,
                                 currentVersion = versionStr,
                             )
-                            if (carried == null) {
-                                carryFailed = true
-                            } else {
-                                versionStr = carried.first
-                                patchWhiteouts.addAll(carried.second)
-                            }
+                            if (carried == null) carryFailed = true else versionStr = carried
                         }
 
-                        PackBuildPayload(
-                            entries = written.values,
-                            whiteouts = patchWhiteouts.toList(),
-                            version = versionStr,
-                        )
+                        PackBuildPayload(entries = written.values, version = versionStr)
                     }
                 }
 
                 if (carryFailed) {
                     runCatching { tmpFile.delete() }
-                    return@withContext Result.failure(IOException("Previous maa_overlay.pak unreadable, incremental update aborted"))
+                    return@withContext Result.failure(IOException("Previous maa_overlay.pak unreadable, resource update aborted"))
                 }
 
                 onProgress?.invoke(RepackProgress(100, 1, 1))
@@ -207,7 +182,6 @@ class ResourcePackRepacker {
                     result = RepackResult(
                         writtenEntries = stats.meta.fileCount,
                         skippedUnchanged = skippedUnchanged,
-                        whiteoutCount = stats.meta.whiteoutCount,
                         version = stats.version,
                     ),
                 )
@@ -224,10 +198,9 @@ class ResourcePackRepacker {
         Files.move(stagedFile.toPath(), outPackFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
         if (result != null) {
             Timber.i(
-                "Repacked resource pack: written=%d skipped=%d whiteouts=%d size=%.2fMB ver=%s",
+                "Repacked resource pack: written=%d skipped=%d size=%.2fMB ver=%s",
                 result.writtenEntries,
                 result.skippedUnchanged,
-                result.whiteoutCount,
                 outPackFile.length() / 1048576.0,
                 result.version,
             )
@@ -241,6 +214,7 @@ class ResourcePackRepacker {
             val ze = entries.nextElement()
             if (ze.isDirectory) continue
             val rel = resourceEntryToRelPath(ze.name) ?: continue
+            if (rel.substringAfterLast('/') == GITIGNORE) continue
             candidates.add(rel to ze)
         }
         candidates.sortWith(
@@ -252,36 +226,18 @@ class ResourcePackRepacker {
         return candidates
     }
 
-    /** 解析 MirrorChyan 增量包根目录 changes.json：存在即代表增量包，返回其 deleted 资源路径集合 */
-    private fun parseChangesJson(zip: ZipFile): Set<String>? {
-        val ze = zip.getEntry(CHANGES_JSON) ?: zip.getEntry("$RESOURCE_ZIP_TOP_DIR$CHANGES_JSON") ?: return null
-        return runCatching {
-            val text = zip.getInputStream(ze).use { it.readBytes().toString(Charsets.UTF_8) }
-            val deletedArr = JsonUtils.common.parseToJsonElement(text).jsonObject["deleted"]?.jsonArray
-            val out = HashSet<String>()
-            deletedArr?.forEach { elem ->
-                val rawPath = elem.jsonPrimitive.contentOrNull ?: return@forEach
-                resourceEntryToRelPath(rawPath)?.let(out::add)
-            }
-            out
-        }.onFailure {
-            Timber.w(it, "Failed to parse changes.json in resource update zip")
-        }.getOrElse { emptySet() }
-    }
-
     /**
-     * 增量补丁时继承旧 maa_overlay.pak 条目：借 C++ 读索引，直接流式拷贝已有压缩块
-     * 任一读失败返回 null，由调用方让整次重打包失败，避免新包静默丢掉旧补丁内容
+     * 继承旧 maa_overlay.pak 中本次 Zip 未覆盖的条目：借 C++ 读索引，直接流式拷贝已有压缩块
+     * 旧包的删除标记不再继承；返回最终版本号，任一读失败返回 null，由调用方让整次重打包失败
      */
     private fun carryForwardPreviousOverlayPack(
         prevOverlayPackFile: File,
         seenInZip: Set<String>,
-        deletedInPatch: Set<String>,
         baseMeta: Map<String, Pair<Long, Int>>,
         written: MutableMap<String, PackWrittenEntry>,
         writer: PackStreamWriter,
         currentVersion: String,
-    ): Pair<String, List<String>>? {
+    ): String? {
         if (!NativeVfsLib.isLoaded()) {
             Timber.e("libmaavfs not loaded, cannot carry forward previous maa_overlay.pak")
             return null
@@ -290,13 +246,12 @@ class ResourcePackRepacker {
             prevOverlayPackFile.absolutePath.toByteArray(Charsets.UTF_8),
         )
         if (handle == 0L) {
-            Timber.e("Cannot open previous maa_overlay.pak for incremental repack")
+            Timber.e("Cannot open previous maa_overlay.pak for repack")
             return null
         }
         try {
             val entries = NativeVfsLib.packExportMeta(handle)?.let(NativePackCodec::decodeFileMeta)
-            val whiteouts = NativeVfsLib.packWhiteouts(handle)?.let(NativePackCodec::decodeStrings)
-            if (entries == null || whiteouts == null) {
+            if (entries == null) {
                 Timber.e("Cannot read index of previous maa_overlay.pak")
                 return null
             }
@@ -305,7 +260,7 @@ class ResourcePackRepacker {
                 RandomAccessFile(prevOverlayPackFile, "r").use { raf ->
                     val ch = raf.channel
                     for (entry in entries) {
-                        if (entry.relPath in seenInZip || entry.relPath in deletedInPatch) continue
+                        if (entry.relPath in seenInZip) continue
                         val isVersion = entry.relPath == PackFormat.VERSION_FILE
                         val baseInfo = baseMeta[entry.relPath]
                         if (!isVersion && baseInfo != null &&
@@ -322,13 +277,9 @@ class ResourcePackRepacker {
                 Timber.e(copied.exceptionOrNull(), "Copy entries from previous maa_overlay.pak failed")
                 return null
             }
-            val resolvedVersion = currentVersion.ifEmpty {
+            return currentVersion.ifEmpty {
                 NativeVfsLib.packVersion(handle)?.toString(Charsets.UTF_8).orEmpty()
             }
-            val carriedWhiteouts = whiteouts.filterNot { w ->
-                w in seenInZip || seenInZip.any { it.startsWith("$w/") }
-            }
-            return resolvedVersion to carriedWhiteouts
         } finally {
             NativeVfsLib.packClose(handle)
         }
