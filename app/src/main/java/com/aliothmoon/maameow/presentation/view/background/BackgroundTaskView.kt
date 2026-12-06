@@ -6,6 +6,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -110,11 +111,14 @@ import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.UnifiedStateDispatcher
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
+import com.aliothmoon.maameow.manager.ColorOsPermissionMonitorProbe
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.overlay.screensaver.ScreenSaverOverlayManager
 import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
+import com.aliothmoon.maameow.presentation.components.DialogMessageWithDontRemind
 import com.aliothmoon.maameow.presentation.components.PanelPromptDialog
+import com.aliothmoon.maameow.presentation.components.openSystemSettings
 import com.aliothmoon.maameow.presentation.components.BackendReadyFixHost
 import com.aliothmoon.maameow.presentation.components.LocalPageVisible
 import com.aliothmoon.maameow.presentation.components.PageBackHandler
@@ -1014,15 +1018,27 @@ fun BackgroundTaskView(
         }
 
         val activeDialog = state.dialog ?: copilotDialog ?: toolboxDialog
-        val activeDialogCallbacks = when {
-            state.dialog != null -> viewModel::onDialogDismiss to viewModel::onDialogConfirm
-            copilotDialog != null -> copilotViewModel::onDialogDismiss to copilotViewModel::onDialogConfirm
-            toolboxDialog != null -> toolboxViewModel::onDialogDismiss to toolboxViewModel::onDialogConfirm
-            else -> null
-        }
         activeDialog?.let { dialog ->
-            val (onDismiss, onConfirm) = activeDialogCallbacks!!
-            PanelPromptDialog(dialog, onDismiss = onDismiss, onConfirm = onConfirm)
+            when {
+                state.dialog != null -> PanelPromptDialog(
+                    dialog,
+                    onDismiss = viewModel::onDialogDismiss,
+                    onConfirm = { viewModel.onDialogConfirm(dontRemind = false) },
+                    onConfirmWithDontRemind = { viewModel.onDialogConfirm(dontRemind = true) },
+                )
+
+                copilotDialog != null -> PanelPromptDialog(
+                    dialog,
+                    onDismiss = copilotViewModel::onDialogDismiss,
+                    onConfirm = copilotViewModel::onDialogConfirm,
+                )
+
+                toolboxDialog != null -> PanelPromptDialog(
+                    dialog,
+                    onDismiss = toolboxViewModel::onDialogDismiss,
+                    onConfirm = toolboxViewModel::onDialogConfirm,
+                )
+            }
         }
 
         if (showCloseConfirm) {
@@ -1069,6 +1085,11 @@ private fun viewToVirtualDisplay(
 }
 
 
+private data class PendingMutePrompt(
+    val showColorOsWarning: Boolean,
+    val action: () -> Unit,
+)
+
 @Composable
 private fun BackgroundMoreActionsOverlay(
     onDismissRequest: () -> Unit,
@@ -1088,6 +1109,7 @@ private fun BackgroundMoreActionsOverlay(
     onCloseApp: () -> Unit,
     appSettingsManager: AppSettingsManager = koinInject(),
 ) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val muteOnGameLaunch by appSettingsManager.muteOnGameLaunch.collectAsStateWithLifecycle()
     val closeAppOnTaskEnd by appSettingsManager.closeAppOnTaskEnd.collectAsStateWithLifecycle()
@@ -1098,7 +1120,25 @@ private fun BackgroundMoreActionsOverlay(
     var showHardwareScreenOffConfirm by remember { mutableStateOf(false) }
     var showRunDurationInput by remember { mutableStateOf(false) }
     // 非空表示静音确认框待确认，确认后执行；仅静音方向弹，解除不弹
-    var pendingMuteAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingMutePrompt by remember { mutableStateOf<PendingMutePrompt?>(null) }
+    var checkingMutePrompt by remember { mutableStateOf(false) }
+    val requestMuteConfirmation: (() -> Unit) -> Unit = { action ->
+        if (pendingMutePrompt == null && !checkingMutePrompt) {
+            checkingMutePrompt = true
+            coroutineScope.launch {
+                try {
+                    val showColorOsWarning = !appSettingsManager.skipColorOsPermissionMonitorWarning.value &&
+                        ColorOsPermissionMonitorProbe.shouldRemindUser()
+                    pendingMutePrompt = PendingMutePrompt(
+                        showColorOsWarning = showColorOsWarning,
+                        action = action,
+                    )
+                } finally {
+                    checkingMutePrompt = false
+                }
+            }
+        }
+    }
 
     val overlayInteractionSource = remember { MutableInteractionSource() }
     val cardInteractionSource = remember { MutableInteractionSource() }
@@ -1186,7 +1226,7 @@ private fun BackgroundMoreActionsOverlay(
                                 label = if (isGameMuted) stringResource(R.string.bg_action_game_muted)
                                 else stringResource(R.string.bg_action_mute_game),
                                 onClick = {
-                                    if (isGameMuted) onToggleGameSound() else pendingMuteAction = onToggleGameSound
+                                    if (isGameMuted) onToggleGameSound() else requestMuteConfirmation(onToggleGameSound)
                                 },
                                 modifier = Modifier.weight(1f),
                                 containerColor = if (isGameMuted) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
@@ -1235,7 +1275,7 @@ private fun BackgroundMoreActionsOverlay(
                                         coroutineScope.launch { appSettingsManager.setMuteOnGameLaunch(checked) }
                                         Unit
                                     }
-                                    if (checked) pendingMuteAction = apply else apply()
+                                    if (checked) requestMuteConfirmation(apply) else apply()
                                 })
                         }
                         SettingSearchTarget(R.string.bg_auto_close_on_end) {
@@ -1312,24 +1352,64 @@ private fun BackgroundMoreActionsOverlay(
         }
     }
 
-    pendingMuteAction?.let { action ->
-        // 不鼓励开启实验性静音：高亮「取消」，把「仍要静音」降为文字按钮，点外面仍按取消处理
-        AdaptiveTaskPromptDialog(
-            visible = true,
-            title = stringResource(R.string.dialog_mute_game_title),
-            message = AnnotatedString(stringResource(R.string.dialog_mute_game_message)),
-            onDismissRequest = { pendingMuteAction = null },
-            onConfirm = { pendingMuteAction = null },
-            confirmText = stringResource(R.string.common_cancel),
-            dismissText = stringResource(R.string.dialog_mute_game_confirm),
-            onDismissClick = {
-                pendingMuteAction = null
-                action()
-            },
-            icon = Icons.AutoMirrored.Filled.VolumeOff,
-            iconTint = MaterialTheme.colorScheme.primary,
-            confirmColor = MaterialTheme.colorScheme.primary,
-        )
+    pendingMutePrompt?.let { prompt ->
+        var dontRemindChecked by remember(prompt) { mutableStateOf(false) }
+        val confirmMute: () -> Unit = {
+            pendingMutePrompt = null
+            if (prompt.showColorOsWarning && dontRemindChecked) {
+                coroutineScope.launch {
+                    appSettingsManager.setSkipColorOsPermissionMonitorWarning(true)
+                    prompt.action()
+                }
+            } else {
+                prompt.action()
+            }
+        }
+        if (prompt.showColorOsWarning) {
+            val messageText = stringResource(R.string.dialog_mute_game_message) +
+                "\n\n" +
+                stringResource(R.string.dialog_mute_game_coloros_warning)
+            AdaptiveTaskPromptDialog(
+                visible = true,
+                title = stringResource(R.string.dialog_mute_game_title),
+                onDismissRequest = { pendingMutePrompt = null },
+                confirmText = stringResource(R.string.task_start_fix_open_developer_settings),
+                onConfirm = {
+                    pendingMutePrompt = null
+                    openSystemSettings(context, Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                },
+                neutralText = stringResource(R.string.common_cancel),
+                onNeutralClick = { pendingMutePrompt = null },
+                dismissText = stringResource(R.string.dialog_mute_game_confirm),
+                onDismissClick = confirmMute,
+                icon = Icons.AutoMirrored.Filled.VolumeOff,
+                iconTint = MaterialTheme.colorScheme.tertiary,
+                confirmColor = MaterialTheme.colorScheme.primary,
+                content = {
+                    DialogMessageWithDontRemind(
+                        message = messageText,
+                        checked = dontRemindChecked,
+                        onCheckedChange = { dontRemindChecked = it },
+                        label = stringResource(R.string.common_dont_remind_again),
+                    )
+                },
+            )
+        } else {
+            // 不鼓励开启实验性静音：高亮「取消」，把「仍要静音」降为文字按钮，点外面仍按取消处理
+            AdaptiveTaskPromptDialog(
+                visible = true,
+                title = stringResource(R.string.dialog_mute_game_title),
+                message = AnnotatedString(stringResource(R.string.dialog_mute_game_message)),
+                onDismissRequest = { pendingMutePrompt = null },
+                onConfirm = { pendingMutePrompt = null },
+                confirmText = stringResource(R.string.common_cancel),
+                dismissText = stringResource(R.string.dialog_mute_game_confirm),
+                onDismissClick = confirmMute,
+                icon = Icons.AutoMirrored.Filled.VolumeOff,
+                iconTint = MaterialTheme.colorScheme.primary,
+                confirmColor = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 
     // 任务开始即收起，结束后不再冒出来

@@ -20,6 +20,7 @@ import com.aliothmoon.maameow.manager.RemoteAccessState
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RootManager
 import com.aliothmoon.maameow.manager.ShizukuManager
+import com.aliothmoon.maameow.utils.device.ColorOsPermissionMonitor
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -442,6 +443,137 @@ class MaaCompositionServiceTest {
         preparingService().prepareResources(CLIENT, awaitHotUpdate = false)
 
         assertEquals(listOf("ensureLoaded:$CLIENT"), calls)
+    }
+
+    @Test
+    fun colorOsMonitor_shouldRemindAndMuted_logsWarningEvenWhenPopupSkipped() = runBlocking {
+        val sessionLogger = mockk<MaaSessionLogger>(relaxed = true)
+        val context = mockk<Context>(relaxed = true) {
+            every { applicationContext } returns mockk(relaxed = true)
+            every { getString(R.string.task_start_coloros_permission_monitor_warning_log) } returns "coloros-warn"
+        }
+        val appSettings = mockk<AppSettingsManager>(relaxed = true) {
+            every { skipColorOsPermissionMonitorWarning } returns MutableStateFlow(true)
+        }
+        val muteCoordinator = mockk<GameMuteCoordinator>(relaxed = true) {
+            every { isMuted } returns MutableStateFlow(true)
+        }
+        val service = createService(
+            context = context,
+            appSettings = appSettings,
+            gameMuteCoordinator = muteCoordinator,
+            sessionLogger = sessionLogger,
+        )
+
+        service.logColorOsPermissionMonitorStatus(
+            ColorOsPermissionMonitor.DetectionResult(
+                isRestricted = true,
+                source = ColorOsPermissionMonitor.Source.PROP,
+                rawProp = "true",
+                shouldRemind = true,
+            )
+        )
+
+        coVerify(exactly = 1) {
+            sessionLogger.appendToFileOnly(
+                "[Env] coloros_permission_monitor restricted=true remind=true skipped=true muted=true source=PROP prop=true"
+            )
+        }
+        coVerify(exactly = 1) {
+            sessionLogger.appendAndWait("coloros-warn", LogLevel.WARNING)
+        }
+    }
+
+    @Test
+    fun colorOsMonitor_shouldRemindWithoutMute_onlyLogsEnvNoUiWarning() = runBlocking {
+        val sessionLogger = mockk<MaaSessionLogger>(relaxed = true)
+        val appSettings = mockk<AppSettingsManager>(relaxed = true) {
+            every { skipColorOsPermissionMonitorWarning } returns MutableStateFlow(false)
+        }
+        val muteCoordinator = mockk<GameMuteCoordinator>(relaxed = true) {
+            every { isMuted } returns MutableStateFlow(false)
+        }
+        val service = createService(
+            appSettings = appSettings,
+            gameMuteCoordinator = muteCoordinator,
+            sessionLogger = sessionLogger,
+        )
+
+        service.logColorOsPermissionMonitorStatus(
+            ColorOsPermissionMonitor.DetectionResult(
+                isRestricted = true,
+                source = ColorOsPermissionMonitor.Source.PROP,
+                rawProp = "true",
+                shouldRemind = true,
+            )
+        )
+
+        coVerify(exactly = 1) {
+            sessionLogger.appendToFileOnly(
+                "[Env] coloros_permission_monitor restricted=true remind=true skipped=false muted=false source=PROP prop=true"
+            )
+        }
+        coVerify(exactly = 0) {
+            sessionLogger.appendAndWait(any(), any())
+        }
+    }
+
+    @Test
+    fun colorOsMonitor_restrictedBelow16WithMute_onlyLogsEnvNoUiWarning() = runBlocking {
+        val sessionLogger = mockk<MaaSessionLogger>(relaxed = true)
+        val appSettings = mockk<AppSettingsManager>(relaxed = true) {
+            every { skipColorOsPermissionMonitorWarning } returns MutableStateFlow(false)
+        }
+        val muteCoordinator = mockk<GameMuteCoordinator>(relaxed = true) {
+            every { isMuted } returns MutableStateFlow(true)
+        }
+        val service = createService(
+            appSettings = appSettings,
+            gameMuteCoordinator = muteCoordinator,
+            sessionLogger = sessionLogger,
+        )
+
+        service.logColorOsPermissionMonitorStatus(
+            ColorOsPermissionMonitor.DetectionResult(
+                isRestricted = true,
+                source = ColorOsPermissionMonitor.Source.PROP,
+                rawProp = "true",
+                shouldRemind = false,
+            )
+        )
+
+        coVerify(exactly = 1) {
+            sessionLogger.appendToFileOnly(
+                "[Env] coloros_permission_monitor restricted=true remind=false skipped=false muted=true source=PROP prop=true"
+            )
+        }
+        coVerify(exactly = 0) {
+            sessionLogger.appendAndWait(any(), any())
+        }
+    }
+
+    @Test
+    fun colorOsMonitor_nonColorOs_logsNothing() = runBlocking {
+        val sessionLogger = mockk<MaaSessionLogger>(relaxed = true)
+        val muteCoordinator = mockk<GameMuteCoordinator>(relaxed = true) {
+            every { isMuted } returns MutableStateFlow(true)
+        }
+        val service = createService(
+            gameMuteCoordinator = muteCoordinator,
+            sessionLogger = sessionLogger,
+        )
+
+        service.logColorOsPermissionMonitorStatus(
+            ColorOsPermissionMonitor.DetectionResult(
+                isRestricted = false,
+                source = ColorOsPermissionMonitor.Source.NON_COLOROS,
+                rawProp = "",
+                shouldRemind = false,
+            )
+        )
+
+        coVerify(exactly = 0) { sessionLogger.appendToFileOnly(any()) }
+        coVerify(exactly = 0) { sessionLogger.appendAndWait(any(), any()) }
     }
 
     companion object {

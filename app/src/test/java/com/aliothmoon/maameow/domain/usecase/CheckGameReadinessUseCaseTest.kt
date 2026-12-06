@@ -17,14 +17,20 @@ class CheckGameReadinessUseCaseTest {
 
     private val achievementReporter = mockk<AchievementReporter>(relaxed = true)
 
-    private fun appSettings(mode: RunMode) = mockk<AppSettingsManager> {
+    private fun appSettings(
+        mode: RunMode,
+        skipColorOsPermissionMonitorWarning: Boolean = false,
+    ) = mockk<AppSettingsManager> {
         every { runMode } returns MutableStateFlow(mode)
+        every { this@mockk.skipColorOsPermissionMonitorWarning } returns
+            MutableStateFlow(skipColorOsPermissionMonitorWarning)
     }
 
     private fun useCase(
         aliveStatus: Int = AppAliveStatus.ALIVE,
         onBackgroundDisplay: Boolean? = null,
         runMode: RunMode = RunMode.BACKGROUND,
+        skipColorOsPermissionMonitorWarning: Boolean = false,
         isPackageInstalled: suspend (String) -> Boolean = { true },
         isEyeProtectionEnabled: () -> Boolean = { false },
         isSmartResolutionEnabled: suspend () -> Boolean = { false },
@@ -32,7 +38,7 @@ class CheckGameReadinessUseCaseTest {
         isColorOsPermissionMonitorEnabled: suspend () -> Boolean = { false },
     ) = CheckGameReadinessUseCase(
         appAliveChecker = FakeAppAliveChecker(aliveStatus, onBackgroundDisplay),
-        appSettings = appSettings(runMode),
+        appSettings = appSettings(runMode, skipColorOsPermissionMonitorWarning),
         achievementReporter = achievementReporter,
         isPackageInstalled = isPackageInstalled,
         isEyeProtectionEnabled = isEyeProtectionEnabled,
@@ -44,7 +50,8 @@ class CheckGameReadinessUseCaseTest {
     private fun context(
         mode: TaskStartMode = TaskStartMode.MANUAL,
         acks: Set<TaskStartAcknowledgement> = emptySet(),
-    ) = TaskStartContext(mode, acks)
+        willMuteGame: Boolean = false,
+    ) = TaskStartContext(mode = mode, acknowledgements = acks, willMuteGame = willMuteGame)
 
     @Test
     fun gameDead_manual_requiresConfirmation() = runBlocking {
@@ -295,12 +302,12 @@ class CheckGameReadinessUseCaseTest {
     }
 
     @Test
-    fun colorOsPermissionMonitor_manual_requiresConfirmationInBothModes() = runBlocking {
+    fun colorOsPermissionMonitor_manualWithMute_requiresConfirmationInBothModes() = runBlocking {
         for (mode in RunMode.entries) {
             val result = useCase(
                 runMode = mode,
                 isColorOsPermissionMonitorEnabled = { true },
-            )("Official", false, context())
+            )("Official", false, context(willMuteGame = true))
 
             assertEquals(
                 GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED),
@@ -310,11 +317,40 @@ class CheckGameReadinessUseCaseTest {
     }
 
     @Test
-    fun colorOsPermissionMonitor_scheduled_autoReady() = runBlocking {
+    fun colorOsPermissionMonitor_manualWithoutMute_skippedWithoutProbing() = runBlocking {
+        var probed = false
+        val result = useCase(
+            isColorOsPermissionMonitorEnabled = {
+                probed = true
+                true
+            },
+        )("Official", false, context(willMuteGame = false))
+
+        assertEquals(GameReadiness.Ready(gameAliveBeforeStart = true), result)
+        assertEquals(false, probed)
+    }
+
+    @Test
+    fun colorOsPermissionMonitor_manualWithMuteButDontRemindEnabled_skippedWithoutProbing() = runBlocking {
+        var probed = false
+        val result = useCase(
+            skipColorOsPermissionMonitorWarning = true,
+            isColorOsPermissionMonitorEnabled = {
+                probed = true
+                true
+            },
+        )("Official", false, context(willMuteGame = true))
+
+        assertEquals(GameReadiness.Ready(gameAliveBeforeStart = true), result)
+        assertEquals(false, probed)
+    }
+
+    @Test
+    fun colorOsPermissionMonitor_scheduledWithMute_autoReady() = runBlocking {
         val result = useCase(isColorOsPermissionMonitorEnabled = { true })(
             "Official",
             false,
-            context(TaskStartMode.SCHEDULED)
+            context(TaskStartMode.SCHEDULED, willMuteGame = true)
         )
 
         assertEquals(GameReadiness.Ready(gameAliveBeforeStart = true), result)
@@ -328,7 +364,10 @@ class CheckGameReadinessUseCaseTest {
         )(
             "Official",
             false,
-            context(acks = setOf(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED))
+            context(
+                acks = setOf(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED),
+                willMuteGame = true,
+            )
         )
 
         assertEquals(

@@ -334,6 +334,15 @@ class AppSettingsManager internal constructor(
         }
     }
 
+    val skipColorOsPermissionMonitorWarning: StateFlow<Boolean> =
+        setting { it.skipColorOsPermissionMonitorWarning.toBooleanStrictOrNull() ?: false }
+
+    suspend fun setSkipColorOsPermissionMonitorWarning(skip: Boolean) {
+        with(AppSettingsSchema) {
+            context.dataStore.edit { it[skipColorOsPermissionMonitorWarning] = skip.toString() }
+        }
+    }
+
     // 任务结束时关闭应用
     val closeAppOnTaskEnd: StateFlow<Boolean> = setting { it.closeAppOnTaskEnd.toBooleanStrictOrNull() ?: false }
 

@@ -79,6 +79,7 @@ data class TaskStartContext(
     },
     /** 定时触发唤醒前是否熄屏；非定时触发为 null */
     val coldWake: Boolean? = null,
+    val willMuteGame: Boolean = false,
 ) {
     fun acknowledged(acknowledgement: TaskStartAcknowledgement): TaskStartContext {
         return copy(acknowledgements = acknowledgements + acknowledgement)

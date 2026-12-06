@@ -116,7 +116,9 @@ class CheckGameReadinessUseCase(
             asks(TaskStartAcknowledgement.ADB_INPUT_RESTRICTED, isAdbInputRestricted) ->
                 GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.ADB_INPUT_RESTRICTED)
 
-            asks(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED, isColorOsPermissionMonitorEnabled) ->
+            context.willMuteGame
+                    && !appSettings.skipColorOsPermissionMonitorWarning.value
+                    && asks(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED, isColorOsPermissionMonitorEnabled) ->
                 GameReadiness.RequiresConfirmation(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED)
 
             appSettings.runMode.value == RunMode.BACKGROUND

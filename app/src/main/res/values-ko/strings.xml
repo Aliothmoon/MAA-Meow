@@ -254,6 +254,7 @@
     <string name="common_confirm">확인</string>
     <string name="common_cancel">취소</string>
     <string name="common_later">나중에</string>
+    <string name="common_dont_remind_again">다시 알리지 않기</string>
     <string name="common_restart_now">지금 재시작</string>
     <string name="common_restart_later">나중에</string>
     <string name="common_confirm_restart">재시작</string>
@@ -782,6 +783,7 @@
     <string name="dialog_mute_game_title">게임을 음소거하시겠습니까?</string>
     <string name="dialog_mute_game_message">이 기능은 시스템 API를 사용하므로 일부 기기에서는 작동하지 않거나 소리가 자동으로 복원되지 않을 수 있습니다.\n음량 버튼으로 미디어 음량을 0으로 낮추는 방법이 더 확실합니다.</string>
     <string name="dialog_mute_game_confirm">그래도 음소거</string>
+    <string name="dialog_mute_game_coloros_warning">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 시스템이 게임 음소거를 차단할 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꾼 뒤 Disable system optimization을 켜고 다시 원래 언어로 돌아오세요.</string>
     <string name="dialog_hardware_screen_off_title">「화면 전원 끄기」를 켜시겠습니까?</string>
     <string name="dialog_hardware_screen_off_message">켜면 「화면 꺼짐 모드」를 탭할 때 화면 보호기 대신 화면 전원을 끕니다. 휴대폰과 작업은 그대로 실행되며 전력 소모가 더 적습니다\n\n켜기 전에 확인하세요:\n• 사용 중에는 MaaMeow가 포그라운드에 있는 동안 기기를 깨어 있는 상태로 유지하여 자동 잠금으로 작업이 중단되지 않게 합니다\n• 화면이 꺼진 뒤에는 전원 버튼을 두 번 눌러 깨워야 합니다: 먼저 잠금 화면이 켜지고, 그다음 잠금 해제합니다\n• 이 옵션을 끄면 화면 보호기 시계가 표시되어 작업 진행 상황과 배터리를 언제든 확인할 수 있습니다\n• 일부 기기에서는 호환성 문제로 작동하지 않을 수 있으니 켠 후 정상적으로 작동하는지 직접 확인해 주세요</string>
     <string name="dialog_hardware_screen_off_confirm">알겠습니다, 켜기</string>
@@ -2033,7 +2035,7 @@
     <string name="task_start_warning_game_not_installed">현재 클라이언트 종류에 해당하는 게임 패키지가 감지되지 않았습니다. 「로그인」의 클라이언트 종류 설정이 올바른지 확인하세요. 그래도 시작하시겠습니까?</string>
     <string name="task_start_warning_eye_protection_enabled">기기에 눈 보호/야간 모드가 켜져 있어 이미지 색상 인식 정확도에 영향을 줄 수 있습니다. 그래도 시작하시겠습니까?</string>
     <string name="task_start_warning_adb_input_restricted">「USB 디버깅(보안 설정)」이 꺼져 있어 시스템이 MaaMeow의 터치 입력을 차단합니다. 개발자 옵션에서 켜 주세요(적용되지 않으면 휴대폰을 재부팅하세요). 그래도 시작하시겠습니까?</string>
-    <string name="task_start_warning_coloros_permission_monitor">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 시스템이 MaaMeow의 권한 부여 및 제어 작업을 차단할 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꾼 뒤 Disable system optimization을 켜고 다시 원래 언어로 돌아오세요. 그래도 시작하시겠습니까?</string>
+    <string name="task_start_warning_coloros_permission_monitor">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 「게임 시작 시 음소거」가 켜진 경우 시스템이 게임 음소거를 차단할 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꾼 뒤 Disable system optimization을 켜고 다시 원래 언어로 돌아오세요. 그래도 시작하시겠습니까?</string>
     <string name="task_start_enable_adb_input_with_root">Root로 켜기</string>
     <string name="task_start_fix_open_developer_settings">개발자 옵션 열기</string>
     <string name="task_start_fix_open_display_settings">디스플레이 설정 열기</string>
@@ -2073,7 +2075,7 @@
     <string name="task_start_device_memory_unavailable">기기 메모리: 읽기 실패</string>
     <string name="task_start_eye_protection_warning_log">기기가 눈 보호/야간 모드(%1$s) 상태입니다. 이미지 인식에 영향을 줄 수 있으니 직접 꺼 주세요</string>
     <string name="task_start_adb_input_restricted_warning_log">「USB 디버깅(보안 설정)」이 꺼져 있어 시스템이 터치 입력을 차단합니다. 개발자 옵션에서 켜 주세요(적용되지 않으면 휴대폰을 재부팅하세요)</string>
-    <string name="task_start_coloros_permission_monitor_warning_log">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 시스템이 권한 부여 및 제어 작업을 차단할 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꿔 Disable system optimization을 켠 뒤 다시 돌아오세요</string>
+    <string name="task_start_coloros_permission_monitor_warning_log">「권한 모니터링 사용 안 함」(최신 ColorOS에서는 「시스템 최적화 사용 안 함」)이 꺼져 있어 실행 중 게임 음소거가 시스템에 의해 차단될 수 있습니다. 개발자 옵션에서 켜 주세요. 보이지 않으면 시스템 언어를 임시로 영어로 바꿔 Disable system optimization을 켠 뒤 다시 돌아오세요</string>
     <string name="task_start_smart_resolution_warning_log">시스템의 「스마트 해상도」가 켜져 있어 백그라운드 모드에서 인식 오류가 발생합니다. 시스템 디스플레이 설정에서 직접 꺼 주세요</string>
     <string name="task_start_virtual_display_compat_warning_log">현재 시스템에 백그라운드 가상 디스플레이에 필요한 권한이 없어 호환 모드로 생성했습니다. 화면이 꺼지거나 잠기면 작업이 일시 중지되며, 실행 중 메인 화면이 입력 포커스를 잃을 수 있습니다</string>
     <string name="task_start_virtual_display_group0_warning_log">가상 디스플레이가 독립 디스플레이 그룹을 얻지 못했습니다(메인 그룹 0). 화면이 꺼지거나 잠기면 작업이 일시 중지되므로 실행 중 화면을 켜 두거나 하드웨어 화면 끄기를 사용하세요</string>

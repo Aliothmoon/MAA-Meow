@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.data.preferences
 
 import com.aliothmoon.maameow.data.notification.NotificationSettings
+import com.aliothmoon.maameow.data.preferences.ConfigBackupManager.Companion.sanitized
 import com.aliothmoon.maameow.domain.models.AppSettings
 import com.aliothmoon.maameow.utils.InputTooLargeException
 import com.aliothmoon.maameow.utils.readTextAtMost
@@ -115,6 +116,20 @@ class ConfigBackupManagerTest {
         assertEquals("true", merged.operBoxAssistEnabled)
         // 其余设置仍以备份为准
         assertEquals("FOREGROUND", merged.runMode)
+    }
+
+    @Test
+    fun colorOsWarningSkip_isExcludedFromExportAndPreservedOnImport() {
+        val exported = AppSettings(skipColorOsPermissionMonitorWarning = "true").sanitized()
+        assertEquals("false", exported.skipColorOsPermissionMonitorWarning)
+
+        val keptTrue = AppSettings(skipColorOsPermissionMonitorWarning = "false")
+            .withLocalBackupFields(AppSettings(skipColorOsPermissionMonitorWarning = "true"))
+        assertEquals("true", keptTrue.skipColorOsPermissionMonitorWarning)
+
+        val keptFalse = AppSettings(skipColorOsPermissionMonitorWarning = "true")
+            .withLocalBackupFields(AppSettings(skipColorOsPermissionMonitorWarning = "false"))
+        assertEquals("false", keptFalse.skipColorOsPermissionMonitorWarning)
     }
 
     @Test

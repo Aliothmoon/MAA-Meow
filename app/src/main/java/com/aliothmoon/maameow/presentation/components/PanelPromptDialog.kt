@@ -4,18 +4,40 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.manager.MiuiAdbInputEnabler
 import com.aliothmoon.maameow.presentation.view.panel.PanelDialogConfirmAction
@@ -36,9 +58,19 @@ fun PanelPromptDialog(
     dialog: PanelDialogUiState?,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    onConfirmWithDontRemind: (() -> Unit)? = null,
 ) {
     val onFix = rememberFixAction(dialog, onConfirm, onDismiss)
     if (dialog == null) return
+
+    var dontRemindChecked by remember(dialog) { mutableStateOf(false) }
+    val handleConfirm: () -> Unit = {
+        if (dialog.dontRemindText != null && dontRemindChecked && onConfirmWithDontRemind != null) {
+            onConfirmWithDontRemind()
+        } else {
+            onConfirm()
+        }
+    }
 
     val tint = when (dialog.type) {
         PanelDialogType.SUCCESS -> MaterialTheme.colorScheme.primary
@@ -48,12 +80,14 @@ fun PanelPromptDialog(
     val confirmText = dialog.confirmText.asString().ifBlank { stringResource(R.string.common_confirm) }
     val fix = dialog.fixAction
     val cancelText = stringResource(R.string.common_cancel)
+    val messageText = dialog.message.asString()
+    val dontRemindLabel = dialog.dontRemindText?.asString()?.takeIf { it.isNotBlank() }
     // 没有修复动作的启动警告：取消做主按钮，仍然启动降为文字按钮，免得顺手点掉
     val cancelFirst = fix == null && dialog.confirmAction == PanelDialogConfirmAction.CONFIRM_PENDING_START
     AdaptiveTaskPromptDialog(
         visible = true,
         title = dialog.title.asString(),
-        message = AnnotatedString(dialog.message.asString()),
+        message = if (dontRemindLabel == null) AnnotatedString(messageText) else null,
         onDismissRequest = onDismiss,
         icon = if (dialog.type == PanelDialogType.SUCCESS) Icons.Filled.CheckCircle else Icons.Filled.Warning,
         iconTint = tint,
@@ -66,7 +100,7 @@ fun PanelPromptDialog(
         onConfirm = when {
             fix != null -> onFix
             cancelFirst -> onDismiss
-            else -> onConfirm
+            else -> handleConfirm
         },
         neutralText = if (fix != null) cancelText else null,
         onNeutralClick = onDismiss,
@@ -75,8 +109,63 @@ fun PanelPromptDialog(
         } else {
             dialog.dismissText.asString().ifBlank { stringResource(R.string.common_close) }
         },
-        onDismissClick = if (fix != null || cancelFirst) onConfirm else null,
+        onDismissClick = if (fix != null || cancelFirst) handleConfirm else null,
+        content = dontRemindLabel?.let { label ->
+            {
+                DialogMessageWithDontRemind(
+                    message = messageText,
+                    checked = dontRemindChecked,
+                    onCheckedChange = { dontRemindChecked = it },
+                    label = label,
+                )
+            }
+        },
     )
+}
+
+@Composable
+internal fun DialogMessageWithDontRemind(
+    message: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    label: String,
+) {
+    Column {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Start,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .toggleable(
+                    value = checked,
+                    role = Role.Checkbox,
+                    onValueChange = onCheckedChange,
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompositionLocalProvider(
+                LocalMinimumInteractiveComponentSize provides Dp.Unspecified,
+            ) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
 
 /** Root 开启：执行中连点只算一次，跑完时弹窗已换成别的就不再替它确认；跳设置：跳完关弹窗 */
@@ -97,7 +186,7 @@ private fun rememberFixAction(
             val origin = currentDialog ?: return@fix
             val action = origin.fixAction ?: return@fix
             action.settingsAction?.let {
-                openSettings(context, it)
+                openSystemSettings(context, it)
                 currentOnDismiss()
                 return@fix
             }
@@ -124,7 +213,7 @@ private fun rememberFixAction(
 }
 
 /** 悬浮窗里也能跳，打不开就退到设置首页 */
-private fun openSettings(context: Context, action: String) {
+internal fun openSystemSettings(context: Context, action: String) {
     runCatching { context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         .recoverCatching {
             context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

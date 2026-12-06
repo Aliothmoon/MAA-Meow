@@ -1045,23 +1045,7 @@ class MaaCompositionService(
             )
             Timber.w("adb input restricted at runtime (persist.security.adbinput!=1)")
         }
-        val colorOsMonitor = ColorOsPermissionMonitorProbe.detect()
-        if (colorOsMonitor.source != ColorOsPermissionMonitor.Source.NON_COLOROS) {
-            sessionLogger.appendToFileOnly(
-                "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} remind=${colorOsMonitor.shouldRemind} source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
-            )
-            if (colorOsMonitor.shouldRemind) {
-                sessionLogger.appendAndWait(
-                    context.getString(R.string.task_start_coloros_permission_monitor_warning_log),
-                    LogLevel.WARNING
-                )
-                Timber.w(
-                    "coloros permission monitor restricted at runtime (source=%s, prop=%s)",
-                    colorOsMonitor.source,
-                    colorOsMonitor.rawProp,
-                )
-            }
-        }
+        logColorOsPermissionMonitorStatus(ColorOsPermissionMonitorProbe.detect())
 
         return withContext(Dispatchers.IO) {
             // 上一轮的标记不能吞掉这一轮的失败上报
@@ -1165,6 +1149,29 @@ class MaaCompositionService(
         }.toString()
     }
 
+
+    internal suspend fun logColorOsPermissionMonitorStatus(
+        colorOsMonitor: ColorOsPermissionMonitor.DetectionResult,
+    ) {
+        if (colorOsMonitor.source == ColorOsPermissionMonitor.Source.NON_COLOROS) return
+        val skippedWarning = appSettings.skipColorOsPermissionMonitorWarning.value
+        val muteActive = gameMuteCoordinator.isMuted.value
+        sessionLogger.appendToFileOnly(
+            "[Env] coloros_permission_monitor restricted=${colorOsMonitor.isRestricted} remind=${colorOsMonitor.shouldRemind} skipped=$skippedWarning muted=$muteActive source=${colorOsMonitor.source} prop=${colorOsMonitor.rawProp}"
+        )
+        if (colorOsMonitor.shouldRemind && muteActive) {
+            sessionLogger.appendAndWait(
+                context.getString(R.string.task_start_coloros_permission_monitor_warning_log),
+                LogLevel.WARNING,
+            )
+            Timber.w(
+                "coloros permission monitor restricted at runtime with mute active (skipped=%s, source=%s, prop=%s)",
+                skippedWarning,
+                colorOsMonitor.source,
+                colorOsMonitor.rawProp,
+            )
+        }
+    }
 
     private fun fetchDeviceMemoryInfo(): String {
         return try {

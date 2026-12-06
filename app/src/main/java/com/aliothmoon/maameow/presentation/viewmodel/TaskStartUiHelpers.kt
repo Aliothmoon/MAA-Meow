@@ -49,6 +49,7 @@ internal fun Context.createStartBlockedDialog(message: UiText): PanelDialogUiSta
 internal fun Context.createStartWarningDialog(
     message: UiText,
     fixAction: PanelDialogFixAction? = null,
+    dontRemindText: UiText? = null,
 ): PanelDialogUiState {
     return PanelDialogUiState(
         type = PanelDialogType.WARNING,
@@ -58,6 +59,7 @@ internal fun Context.createStartWarningDialog(
         dismissText = uiTextOf(R.string.common_cancel),
         confirmAction = PanelDialogConfirmAction.CONFIRM_PENDING_START,
         fixAction = fixAction,
+        dontRemindText = dontRemindText,
     )
 }
 
@@ -65,9 +67,17 @@ internal fun Context.createStartWarningDialog(
     acknowledgement: TaskStartAcknowledgement,
     message: UiText = acknowledgement.message,
 ): PanelDialogUiState = createStartWarningDialog(
-    message,
-    startWarningFix(acknowledgement, RemoteAccessCoordinator.configuredBackend()),
+    message = message,
+    fixAction = startWarningFix(acknowledgement, RemoteAccessCoordinator.configuredBackend()),
+    dontRemindText = startWarningDontRemind(acknowledgement),
 )
+
+internal fun startWarningDontRemind(acknowledgement: TaskStartAcknowledgement): UiText? =
+    if (acknowledgement == TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED) {
+        uiTextOf(R.string.common_dont_remind_again)
+    } else {
+        null
+    }
 
 /** 能就地解决的前置检查给出修复动作，鼓励先改掉再启动 */
 internal fun startWarningFix(

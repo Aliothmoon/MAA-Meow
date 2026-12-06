@@ -1,8 +1,10 @@
 package com.aliothmoon.maameow.presentation.viewmodel
 
+import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.usecase.TaskStartAcknowledgement
 import com.aliothmoon.maameow.presentation.view.panel.PanelDialogFixAction
+import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,5 +48,17 @@ class StartWarningFixTest {
     fun gameWarnings_haveNoFix() {
         assertNull(startWarningFix(TaskStartAcknowledgement.GAME_NOT_RUNNING_WITHOUT_WAKE_UP, RemoteBackend.ROOT))
         assertNull(startWarningFix(TaskStartAcknowledgement.GAME_NOT_INSTALLED, RemoteBackend.ROOT))
+    }
+
+    @Test
+    fun onlyColorOsPermissionMonitor_offersDontRemind() {
+        assertEquals(
+            uiTextOf(R.string.common_dont_remind_again),
+            startWarningDontRemind(TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED),
+        )
+        for (ack in TaskStartAcknowledgement.entries) {
+            if (ack == TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED) continue
+            assertNull(startWarningDontRemind(ack))
+        }
     }
 }

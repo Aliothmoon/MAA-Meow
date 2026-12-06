@@ -32,6 +32,7 @@ import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.domain.state.isIdle
 import com.aliothmoon.maameow.domain.usecase.PrepareTaskStartUseCase
+import com.aliothmoon.maameow.domain.usecase.TaskStartAcknowledgement
 import com.aliothmoon.maameow.domain.usecase.TaskStartContext
 import com.aliothmoon.maameow.domain.usecase.TaskStartDecision
 import com.aliothmoon.maameow.domain.usecase.TaskStartMode
@@ -190,6 +191,7 @@ class BackgroundTaskViewModel(
 
     private data class PendingStart(
         val context: TaskStartContext,
+        val acknowledgement: TaskStartAcknowledgement,
     )
 
     init {
@@ -671,7 +673,10 @@ class BackgroundTaskViewModel(
         val plan = when (
             val decision = prepareTaskStart(
                 chain = chainState.chain.value,
-                context = context.copy(profileId = runProfileId),
+                context = context.copy(
+                    profileId = runProfileId,
+                    willMuteGame = appSettingsManager.muteOnGameLaunch.value,
+                ),
             )
         ) {
             is TaskStartDecision.Ready -> {
@@ -688,7 +693,10 @@ class BackgroundTaskViewModel(
             }
 
             is TaskStartDecision.RequiresConfirmation -> {
-                pendingStart = PendingStart(context.acknowledged(decision.acknowledgement))
+                pendingStart = PendingStart(
+                    context = context.acknowledged(decision.acknowledgement),
+                    acknowledgement = decision.acknowledgement,
+                )
                 val message = decision.message
                 showDialog(application.createStartWarningDialog(decision.acknowledgement, message))
                 return message
@@ -802,7 +810,7 @@ class BackgroundTaskViewModel(
         _state.update { it.copy(dialog = null) }
     }
 
-    fun onDialogConfirm() {
+    fun onDialogConfirm(dontRemind: Boolean = false) {
         when (state.value.dialog?.confirmAction) {
             PanelDialogConfirmAction.DISMISS_ONLY -> {
                 onDialogDismiss()
@@ -813,7 +821,17 @@ class BackgroundTaskViewModel(
                 _state.update { it.copy(dialog = null) }
                 pendingStart = null
                 if (pending != null) {
-                    launchManualStart(pending.context)
+                    viewModelScope.launch {
+                        if (dontRemind
+                            && pending.acknowledgement == TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED
+                        ) {
+                            appSettingsManager.setSkipColorOsPermissionMonitorWarning(true)
+                        }
+                        val message = startTasksInternal(context = pending.context)
+                        if (message != null && state.value.dialog == null) {
+                            showStartFailedDialog(message)
+                        }
+                    }
                 }
             }
 

@@ -5,6 +5,7 @@
     <string name="common_confirm">Confirm</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_later">Later</string>
+    <string name="common_dont_remind_again">Don\'t remind again</string>
     <string name="common_restart_now">Restart Now</string>
     <string name="common_restart_later">Later</string>
     <string name="common_confirm_restart">Confirm Restart</string>
@@ -528,6 +529,7 @@
     <string name="dialog_mute_game_title">Mute the game?</string>
     <string name="dialog_mute_game_message">This relies on system APIs and may not work or may fail to restore audio on some devices.\nA more reliable option is to set media volume to 0 with the volume keys.</string>
     <string name="dialog_mute_game_confirm">Mute anyway</string>
+    <string name="dialog_mute_game_coloros_warning">“Disable permission monitoring” (renamed “Disable system optimization” on newer ColorOS) is off, so the system may block game muting. Please enable it in Developer options; if it is hidden, switch the system language to English temporarily, turn on “Disable system optimization”, then switch back.</string>
     <string name="dialog_hardware_screen_off_title">Turn off display power?</string>
     <string name="dialog_hardware_screen_off_message">When enabled, tapping “Screen Off” turns off the display power instead of showing the screen saver. The phone and tasks keep running with lower power use\n\nBefore enabling, note:\n• While enabled, MaaMeow keeps the system awake when it is in the foreground, so auto-lock does not interrupt tasks\n• After the display is off, press the power button twice to wake it: the lock screen lights up first, then unlock\n• With this off, a screen saver clock is shown so you can check task progress and battery at any time\n• It may not work on some devices due to compatibility issues. After enabling, check that it works as expected</string>
     <string name="dialog_hardware_screen_off_confirm">Got it, enable</string>
@@ -1996,7 +1998,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="task_start_warning_game_not_installed">The game package for the current client type was not detected. Check the client type in Wake Up. Start anyway?</string>
     <string name="task_start_warning_eye_protection_enabled">Eye comfort / night mode is enabled, which may affect color recognition accuracy. Start anyway?</string>
     <string name="task_start_warning_adb_input_restricted">“USB debugging (Security settings)” is off, so the system blocks MaaMeow\'s touch input. Please enable it in Developer options (reboot if it does not take effect). Start anyway?</string>
-    <string name="task_start_warning_coloros_permission_monitor">“Disable permission monitoring” (renamed “Disable system optimization” on newer ColorOS) is off, so the system may block MaaMeow\'s permission and control operations. Please enable it in Developer options; if it is hidden, switch the system language to English temporarily, turn on “Disable system optimization”, then switch back. Start anyway?</string>
+    <string name="task_start_warning_coloros_permission_monitor">“Disable permission monitoring” (renamed “Disable system optimization” on newer ColorOS) is off, so the system may block game muting when “Mute game on launch” is enabled. Please enable it in Developer options; if it is hidden, switch the system language to English temporarily, turn on “Disable system optimization”, then switch back. Start anyway?</string>
     <string name="task_start_enable_adb_input_with_root">Enable with Root</string>
     <string name="task_start_fix_open_developer_settings">Open Developer options</string>
     <string name="task_start_fix_open_display_settings">Open display settings</string>
@@ -2036,7 +2038,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="task_start_device_memory_unavailable">Device memory: unavailable</string>
     <string name="task_start_eye_protection_warning_log">Eye comfort / night mode is active (%1$s), which may affect normal image recognition. Please turn it off manually</string>
     <string name="task_start_adb_input_restricted_warning_log">“USB debugging (Security settings)” is off, so the system blocks touch input. Please enable it in Developer options (reboot if it does not take effect)</string>
-    <string name="task_start_coloros_permission_monitor_warning_log">“Disable permission monitoring” (renamed “Disable system optimization” on newer ColorOS) is off, so the system may block permission and control operations. Please enable it in Developer options; if hidden, switch the system language to English temporarily, turn on “Disable system optimization”, then switch back</string>
+    <string name="task_start_coloros_permission_monitor_warning_log">“Disable permission monitoring” (renamed “Disable system optimization” on newer ColorOS) is off, so runtime game muting may be blocked by the system. Please enable it in Developer options; if hidden, switch the system language to English temporarily, turn on “Disable system optimization”, then switch back</string>
     <string name="task_start_smart_resolution_warning_log">System “Smart resolution” is enabled, which breaks recognition in background mode. Please turn it off manually in the system display settings</string>
     <string name="task_start_virtual_display_compat_warning_log">This system lacks the permissions a background virtual display needs, so it was created in compatibility mode: tasks pause while the screen is off or locked, and the main screen may lose input focus during the run</string>
     <string name="task_start_virtual_display_group0_warning_log">The virtual display could not obtain an independent display group (landed in main group 0): tasks will pause while the screen is off or locked. Keep the screen awake or use hardware screen-off during runs</string>

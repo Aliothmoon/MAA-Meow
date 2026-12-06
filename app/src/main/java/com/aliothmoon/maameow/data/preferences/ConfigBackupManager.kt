@@ -74,12 +74,7 @@ class ConfigBackupManager(
         // 游戏包名跟着本机装的版本走，也不随备份变
         val localSettings = appSettingsManager.settings.first()
         appSettingsManager.setSettings(
-            backup.appSettings.normalizedForImport().withLocalCredentials(localSettings).copy(
-                customBackgroundEnabled = localSettings.customBackgroundEnabled,
-                customBackgroundToken = localSettings.customBackgroundToken,
-                telemetryEnabled = localSettings.telemetryEnabled,
-                gamePackages = localSettings.gamePackages,
-            )
+            backup.appSettings.normalizedForImport().withLocalBackupFields(localSettings)
         )
         notificationSettingsManager.updateSettings(backup.notificationSettings.reapplyWebhookPresetIfBlank())
         taskChainState.importProfiles(backup.taskProfiles, backup.activeProfileId)
@@ -102,7 +97,7 @@ class ConfigBackupManager(
          * 自定义背景与实况图标对应本机 filesDir 下的图片文件，在其他设备上不存在；
          * 自定义游戏包名取决于本机装的游戏版本
          */
-        private fun AppSettings.sanitized() = copy(
+        internal fun AppSettings.sanitized() = copy(
             mirrorChyanCdk = "",
             mirrorChyanCdkExpiresAt = "0",
             wakeCredential = "",
@@ -113,6 +108,7 @@ class ConfigBackupManager(
             customBackgroundEnabled = "false",
             customBackgroundToken = "",
             gamePackages = "",
+            skipColorOsPermissionMonitorWarning = "false",
         ).withoutCustomTrackerIcon()
 
         /**
@@ -164,6 +160,15 @@ internal fun AppSettings.withLocalCredentials(local: AppSettings) = copy(
     operBoxUseYituliuApi = local.operBoxUseYituliuApi,
     operBoxAssistEnabled = local.operBoxAssistEnabled,
 )
+
+internal fun AppSettings.withLocalBackupFields(local: AppSettings) =
+    withLocalCredentials(local).copy(
+        customBackgroundEnabled = local.customBackgroundEnabled,
+        customBackgroundToken = local.customBackgroundToken,
+        telemetryEnabled = local.telemetryEnabled,
+        gamePackages = local.gamePackages,
+        skipColorOsPermissionMonitorWarning = local.skipColorOsPermissionMonitorWarning,
+    )
 
 // 导出脱敏：凭证清空，识别类字段（userId/chatId 等）保留
 internal fun NotificationSettings.sanitizedForExport() = copy(

@@ -254,6 +254,7 @@
     <string name="common_confirm">确定</string>
     <string name="common_cancel">取消</string>
     <string name="common_later">稍后</string>
+    <string name="common_dont_remind_again">不再提醒</string>
     <string name="common_restart_now">立即重启</string>
     <string name="common_restart_later">稍后重启</string>
     <string name="common_confirm_restart">确认重启</string>
@@ -797,6 +798,7 @@
     <string name="dialog_mute_game_title">确认关闭游戏声音？</string>
     <string name="dialog_mute_game_message">该功能依赖系统接口，部分机型可能无效或无法自动恢复声音。\n更稳妥的做法是直接用音量键把媒体音量调到 0。</string>
     <string name="dialog_mute_game_confirm">仍要静音</string>
+    <string name="dialog_mute_game_coloros_warning">检测到当前设备未开启「禁止权限监控」（新版称「禁用系统优化」），系统可能会拦截游戏静音操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。</string>
     <string name="dialog_hardware_screen_off_title">开启「关闭屏幕电源」？</string>
     <string name="dialog_hardware_screen_off_message">开启后，点击「熄屏挂机」将关闭屏幕电源，不再显示屏保。手机与任务照常运行，耗电更低\n\n开启前请了解：\n• 启用期间 MaaMeow 在前台时保持系统唤醒，避免自动锁屏中断任务\n• 屏幕关闭后需按两次电源键唤醒：先亮起锁屏，再解锁\n• 关闭此项则显示屏保时钟，可随时查看任务进度与电量\n• 部分设备因兼容性原因可能不生效，开启后请自行确认是否正常工作</string>
     <string name="dialog_hardware_screen_off_confirm">我已了解，开启</string>
@@ -2053,7 +2055,7 @@
     <string name="task_start_warning_game_not_installed">未检测到当前客户端类型对应的游戏安装包，请检查「开始唤醒」中的客户端类型设置是否正确。是否仍要启动？</string>
     <string name="task_start_warning_eye_protection_enabled">检测到设备已开启护眼/夜光模式，可能会影响图像色彩识别准确度。是否仍然启动？</string>
     <string name="task_start_warning_adb_input_restricted">检测到未开启「USB 调试（安全设置）」，系统会拦截 MaaMeow 的触控输入。请在开发者选项中开启（未生效可重启手机）。是否仍然启动？</string>
-    <string name="task_start_warning_coloros_permission_monitor">检测到未开启「禁止权限监控」（新版称「禁用系统优化」），系统可能会拦截 MaaMeow 的授权与控制操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。是否仍然启动？</string>
+    <string name="task_start_warning_coloros_permission_monitor">检测到未开启「禁止权限监控」（新版称「禁用系统优化」），开启「启动游戏时关闭游戏声音」时系统可能会拦截游戏静音操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。是否仍然启动？</string>
     <string name="task_start_enable_adb_input_with_root">用 Root 开启</string>
     <string name="task_start_fix_open_developer_settings">打开开发者选项</string>
     <string name="task_start_fix_open_display_settings">打开显示设置</string>
@@ -2093,7 +2095,7 @@
     <string name="task_start_device_memory_unavailable">设备内存: 读取失败</string>
     <string name="task_start_eye_protection_warning_log">设备当前处于护眼/夜光模式 (%1$s)，可能影响正常图像识别，请手动关闭</string>
     <string name="task_start_adb_input_restricted_warning_log">未开启「USB 调试（安全设置）」，系统会拦截触控输入，请在开发者选项中开启（未生效可重启手机）</string>
-    <string name="task_start_coloros_permission_monitor_warning_log">未开启「禁止权限监控」（新版称「禁用系统优化」），系统可能会拦截授权与控制操作。请在开发者选项中开启；若找不到，可临时将系统语言切为英文开启 Disable system optimization 后再切回中文</string>
+    <string name="task_start_coloros_permission_monitor_warning_log">未开启「禁止权限监控」（新版称「禁用系统优化」），运行时静音可能会被系统拦截。请在开发者选项中开启；若找不到，可临时将系统语言切为英文开启 Disable system optimization 后再切回中文</string>
     <string name="task_start_smart_resolution_warning_log">系统已开启「智能分辨率」，后台模式下会导致识别出错，请在系统显示设置中手动关闭</string>
     <string name="task_start_virtual_display_compat_warning_log">当前系统缺少后台虚拟屏所需权限，已改用兼容方式创建：熄屏或锁屏时任务会暂停，运行期间主屏可能失去输入焦点</string>
     <string name="task_start_virtual_display_group0_warning_log">当前虚拟屏未能获得独立显示组（落入主屏组 0）：熄屏或锁屏时任务会暂停，运行期间请保持屏幕常亮或使用硬件熄屏</string>
