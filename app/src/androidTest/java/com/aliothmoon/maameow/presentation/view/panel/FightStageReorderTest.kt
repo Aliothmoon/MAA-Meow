@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
@@ -33,7 +34,7 @@ class FightStageReorderTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun longPressMovesTheExistingSelectionRowOnceOnRelease() {
+    fun handleDragMovesTheExistingSelectionRowOnceOnRelease() {
         val original = listOf("TEST-PRIMARY", "TEST-BACKUP", "TEST-LAST")
         var config by mutableStateOf(
             FightConfig(stage1 = original.first(), alternateStages = original.drop(1), useAlternateStage = true)
@@ -62,12 +63,13 @@ class FightStageReorderTest {
             hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
         )[0].performScrollToNode(lastStage)
         val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
-        val start = composeRule.onNode(lastStage).fetchSemanticsNode().boundsInRoot.center - origin
+        val lastBounds = composeRule.onNode(lastStage).fetchSemanticsNode().boundsInRoot
         val target = composeRule.onNode(primaryStage).fetchSemanticsNode().boundsInRoot.center - origin
 
         list.performTouchInput {
+            // 把手在行首，宽 32dp
+            val start = Offset(lastBounds.left + 16.dp.toPx(), lastBounds.center.y) - origin
             down(start)
-            moveTo(start, delayMillis = viewConfiguration.longPressTimeoutMillis + 50)
             repeat(12) { step ->
                 moveTo(start + (target - start) * ((step + 1) / 12f), delayMillis = 32)
             }

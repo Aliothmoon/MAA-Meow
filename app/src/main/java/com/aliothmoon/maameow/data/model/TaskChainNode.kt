@@ -17,14 +17,8 @@ data class TaskChainNode(
             return copy(config = edited)
         }
 
-        // A panel edit may carry the pre-reorder values for fields the user did not touch.
-        return copy(config = edited.copy(
-            stage1 = if (edited.stage1 == original.stage1) current.stage1 else edited.stage1,
-            alternateStages = if (edited.alternateStages == original.alternateStages) {
-                current.alternateStages
-            } else {
-                edited.alternateStages
-            },
-        ))
+        // 关卡整体没改才沿用当前顺序，逐字段拼会丢关卡
+        if (edited.stageOrder() != original.stageOrder()) return copy(config = edited)
+        return copy(config = edited.copy(stage1 = current.stage1, alternateStages = current.alternateStages))
     }
 }

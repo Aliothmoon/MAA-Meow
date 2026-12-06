@@ -3,8 +3,13 @@ package com.aliothmoon.maameow.presentation.view.panel.fight
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,6 +30,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,14 +42,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -55,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.StageResetMode
+import com.aliothmoon.maameow.data.model.moveStage
 import com.aliothmoon.maameow.data.model.stageOrder
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.resource.ActivityManager
@@ -85,6 +99,7 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableColumn
+import sh.calvin.reorderable.ReorderableListItemScope
 
 
 @Composable
@@ -583,7 +598,12 @@ private fun GroupedStageSelectionSection(
     var tipExpanded by remember { mutableStateOf(false) }
     val inputFocus = LocalInputFocusManager.current
     val stages = if (config.useAlternateStage) config.stageOrder() else listOf(config.stage1)
-    val move = onStageMove?.takeIf { stages.any { it != config.stage1 } }
+    val move = onStageMove?.takeIf { config.useAlternateStage && stages.size > 1 }
+    // 拖完顺序没变或写入被拒时列表不会重建，库留下的位移要靠换 key 清掉
+    var reorderReset by remember { mutableIntStateOf(0) }
+    var collapseSignal by remember { mutableIntStateOf(0) }
+    val expandedRows = remember { mutableStateMapOf<Int, Unit>() }
+    val stageRowShape = RoundedCornerShape(6.dp)
 
     // 扁平的关卡代码列表（用于输入框模式）
     val stageCodes = remember(stageGroups) {
@@ -623,8 +643,7 @@ private fun GroupedStageSelectionSection(
         val executing = executingStage ?: return@remember false
         // 执行关卡为常驻关卡时，其后配置的备选关卡永远不会被选中
         if (!activityManager.isPermanentStage(executing)) return@remember false
-        val candidates = (listOf(config.stage1) + config.alternateStages)
-            .filter { it.isNotEmpty() }
+        val candidates = config.stageOrder().filter { it.isNotEmpty() }
         candidates.indexOf(executing) in 0 until candidates.lastIndex
     }
 
@@ -708,12 +727,15 @@ private fun GroupedStageSelectionSection(
             }
         }
 
-        ReorderableColumn(
-            list = stages,
-            onSettle = { from, to -> move?.invoke(stages, from, to) },
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) { index, stage, _ ->
-            key(index, stage) {
+        key(reorderReset) {
+            ReorderableColumn(
+                list = stages,
+                onSettle = { from, to ->
+                    if (config.moveStage(stages, from, to) == config) reorderReset++
+                    else move?.invoke(stages, from, to)
+                },
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { index, stage, isDragging ->
                 ReorderableItem {
                     val primary = index == 0
                     val label = if (primary) stringResource(R.string.panel_fight_primary_stage_label)
@@ -733,59 +755,63 @@ private fun GroupedStageSelectionSection(
                             onConfigChange(config.copy(alternateStages = alternates))
                         }
                     }
-                    val dragModifier = if (move != null) {
-                        val name = stageDisplayName(config.resolveAnnihilation(stage), stageGroups)
-                        val up = stringResource(R.string.panel_fight_stage_reorder_move_up, label, name)
-                        val down = stringResource(R.string.panel_fight_stage_reorder_move_down, label, name)
-                        Modifier
-                            .longPressDraggableHandle(onDragStarted = { inputFocus.clear() })
-                            .semantics {
-                                customActions = buildList {
-                                    if (index > 0) {
-                                        add(CustomAccessibilityAction(up) {
-                                            move(stages, index, index - 1)
-                                            true
-                                        })
-                                    }
-                                    if (index < stages.lastIndex) {
-                                        add(CustomAccessibilityAction(down) {
-                                            move(stages, index, index + 1)
-                                            true
-                                        })
-                                    }
-                                }
-                            }
-                    } else null
-
-                    if (config.customStageCode) {
-                        StageRow(
-                            onRemove = onRemove,
-                            modifier = dragModifier ?: Modifier,
-                            showDragIndicator = dragModifier != null,
-                        ) {
-                            StageInputField(
-                                value = stage,
-                                onValueChange = onSelect,
-                                label = label,
-                                placeholder = stringResource(
-                                    if (primary) R.string.panel_fight_primary_stage_placeholder
-                                    else R.string.panel_fight_alternate_stage_placeholder
-                                ),
-                                stageCodes = stageCodes,
-                                modifier = Modifier.weight(1f),
+                    val dragHandle: (@Composable () -> Unit)? = move?.let { m ->
+                        {
+                            val name = stageDisplayName(config.resolveAnnihilation(stage), stageGroups)
+                            val up = stringResource(R.string.panel_fight_stage_reorder_move_up, label, name)
+                            val down = stringResource(R.string.panel_fight_stage_reorder_move_down, label, name)
+                            StageDragHandle(
+                                // 上方有展开行时只收起不拖，免得行脱离手指
+                                enabled = expandedRows.keys.none { it < index },
+                                moveUp = if (index > 0) up to { m(stages, index, index - 1) } else null,
+                                moveDown = if (index < stages.lastIndex) down to { m(stages, index, index + 1) } else null,
+                                onPress = {
+                                    // 拖动前提交输入，否则列表重建打断拖动
+                                    if (config.customStageCode) inputFocus.clear()
+                                    if (expandedRows.isNotEmpty()) collapseSignal++
+                                },
                             )
                         }
-                    } else {
-                        GroupedStageButtonGroup(
-                            label = label,
-                            selectedValue = stage,
-                            stageGroups = stageGroups,
-                            onItemSelected = onSelect,
-                            resolveStage = config::resolveAnnihilation,
-                            onRemove = onRemove,
-                            guided = primary,
-                            dragModifier = dragModifier,
-                        )
+                    }
+
+                    Box(
+                        if (isDragging) {
+                            Modifier
+                                .shadow(4.dp, stageRowShape)
+                                .clip(stageRowShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        } else Modifier
+                    ) {
+                        if (config.customStageCode) {
+                            StageRow(onRemove = onRemove, dragHandle = dragHandle) {
+                                StageInputField(
+                                    value = stage,
+                                    onValueChange = onSelect,
+                                    label = label,
+                                    placeholder = stringResource(
+                                        if (primary) R.string.panel_fight_primary_stage_placeholder
+                                        else R.string.panel_fight_alternate_stage_placeholder
+                                    ),
+                                    stageCodes = stageCodes,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        } else {
+                            GroupedStageButtonGroup(
+                                label = label,
+                                selectedValue = stage,
+                                stageGroups = stageGroups,
+                                onItemSelected = onSelect,
+                                resolveStage = config::resolveAnnihilation,
+                                onRemove = onRemove,
+                                guided = primary,
+                                dragHandle = dragHandle,
+                                collapseSignal = collapseSignal,
+                                onExpandedChange = { open ->
+                                    if (open) expandedRows[index] = Unit else expandedRows.remove(index)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -799,6 +825,42 @@ private fun GroupedStageSelectionSection(
         }
 
     }
+}
+
+/** 只有把手能拖，吃掉轻点不触发整行展开 */
+@Composable
+private fun ReorderableListItemScope.StageDragHandle(
+    enabled: Boolean,
+    moveUp: Pair<String, () -> Unit>?,
+    moveDown: Pair<String, () -> Unit>?,
+    onPress: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    val currentOnPress by rememberUpdatedState(onPress)
+    Icon(
+        Icons.Default.DragIndicator,
+        contentDescription = stringResource(R.string.panel_mall_drag_reorder),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .size(32.dp)
+            .semantics {
+                customActions = listOfNotNull(moveUp, moveDown).map { (label, action) ->
+                    CustomAccessibilityAction(label) { action(); true }
+                }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    currentOnPress()
+                    waitForUpOrCancellation()?.consume()
+                }
+            }
+            .draggableHandle(
+                enabled = enabled,
+                onDragStarted = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+            )
+            .padding(6.dp),
+    )
 }
 
 /**

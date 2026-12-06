@@ -49,4 +49,14 @@ class FightStageOrderTest {
         val selected = expected.copy(stage1 = "CE-6")
         assertEquals(selected, updated.withConfigEdit(selected, expected).config)
     }
+
+    @Test
+    fun staleStageEditAfterReorderDoesNotMixOldAndNewOrder() {
+        val original = FightConfig(stage1 = "A", alternateStages = listOf("B", "C"), useAlternateStage = true)
+        val reordered = original.moveStage(original.stageOrder(), 2, 0)
+        val node = TaskChainNode(id = "fight", name = "Fight", config = reordered)
+
+        val removedB = original.copy(alternateStages = listOf("C"))
+        assertEquals(removedB, node.withConfigEdit(removedB, original).config)
+    }
 }

@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
@@ -24,9 +22,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.resource.StageAliasMapper
@@ -117,9 +119,18 @@ internal fun GroupedStageButtonGroup(
     guided: Boolean = false,
     /** 展开选关列表前清除当前输入焦点并收起软键盘，避免抽屉场景键盘遮挡展开内容与下方输入框 */
     clearFocusOnExpand: Boolean = false,
-    dragModifier: Modifier? = null,
+    dragHandle: (@Composable () -> Unit)? = null,
+    /** 变化时收起 */
+    collapseSignal: Int = 0,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(collapseSignal) { if (collapseSignal != 0) expanded = false }
+    val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
+    DisposableEffect(expanded) {
+        currentOnExpandedChange?.invoke(expanded)
+        onDispose { if (expanded) currentOnExpandedChange?.invoke(false) }
+    }
     val focusManager = LocalFocusManager.current
     val hostView = LocalView.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -133,7 +144,7 @@ internal fun GroupedStageButtonGroup(
     ) {
         // 折叠标题行
         Row(
-            modifier = (dragModifier ?: Modifier)
+            modifier = Modifier
                 .fillMaxWidth()
                 .guideHighlight(guideKey != null && !expanded, corner = 4.dp)
                 .clip(RoundedCornerShape(4.dp))
@@ -147,13 +158,15 @@ internal fun GroupedStageButtonGroup(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (dragModifier != null) StageDragIndicator()
+            dragHandle?.invoke()
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.weight(1f))
             StageBadge(text = selectedDisplay)
             Icon(
                 imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -271,31 +284,20 @@ private fun StagePill(
 @Composable
 internal fun StageRow(
     onRemove: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-    showDragIndicator: Boolean = false,
+    dragHandle: (@Composable () -> Unit)? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (showDragIndicator) StageDragIndicator()
+        dragHandle?.invoke()
         content()
         if (onRemove != null) {
             CollapsibleRowTrailing(onRemove)
         }
     }
-}
-
-@Composable
-private fun StageDragIndicator() {
-    Icon(
-        imageVector = Icons.Default.DragIndicator,
-        contentDescription = null,
-        modifier = Modifier.size(16.dp),
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable
