@@ -157,7 +157,7 @@ class UnifiedStateDispatcherPreloadTest {
     )
 
     companion object {
-        private const val SETTLE_MS = 300L
+        private const val SETTLE_MS = 100L
         private const val TIMEOUT_MS = 3_000L
 
         @JvmStatic

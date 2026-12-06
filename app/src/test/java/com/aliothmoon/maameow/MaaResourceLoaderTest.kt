@@ -579,7 +579,6 @@ class MaaResourceLoaderTest {
     }
 
     private class Env(
-        val rootDir: File,
         val loader: MaaResourceLoader,
         val coreSession: CoreSession,
         val gamePackages: MutableStateFlow<Map<String, String>>,
@@ -602,174 +601,177 @@ class MaaResourceLoaderTest {
         hasCoreLog: Boolean = true,
         block: suspend (Env) -> Unit,
     ) {
-        val rootDir = Files.createTempDirectory("maa-resource-loader-test").toFile()
-        try {
-            val syncRoot = File(rootDir, "internal/sync").apply { mkdirs() }
-            val syncRes = File(syncRoot, "resource").apply { mkdirs() }
+        val resourceReady = AtomicBoolean(true)
+        val gamePackagesFlow = MutableStateFlow(gamePackages)
+        val pathConfig = mockk<MaaPathConfig> {
+            every { this@mockk.rootDir } returns tempRoot.absolutePath
+            every { internalMaaDir } returns File(tempRoot, "internal_maa").apply { mkdirs() }
+            every { debugDir } returns File(tempRoot, "debug").absolutePath
+            every { syncRootDir } returns syncRoot
+            every { syncResourceDir } returns syncRes
+            every { overridesDir } returns File(tempRoot, "overrides").absolutePath
+            every { gamePackageDir } returns File(tempRoot, "game_package").absolutePath
+            every { ensureDirectories() } returns true
+            every { ensureOverridesTemplate() } returns true
+        }
+        val appSettings = mockk<AppSettingsManager> {
+            every { debugMode } returns MutableStateFlow(false)
+            every { language } returns MutableStateFlow(appLanguage)
+            every { displayLanguage } returns ResourceDataManager.displayLanguageCode(appLanguage)
+            every { forceFullscreenOnVirtualDisplay } returns MutableStateFlow(false)
+            every { tasksOverrideEnabled } returns MutableStateFlow(false)
+            every { this@mockk.gamePackages } returns gamePackagesFlow
+        }
+        val chainState = mockk<TaskChainState> {
+            every { clientType } returns "Official"
+        }
+        val hotUpdateRevision = MutableStateFlow(0)
+        val hotUpdate = mockk<HotUpdateGate> { every { coreRevision } returns hotUpdateRevision }
+        val resourceRevision = MutableStateFlow(0)
+        val fileSystem = mockk<MaaFileSystem> {
+            every { revision } returns resourceRevision
+            every { isReady() } answers { resourceReady.get() }
+            every { overlayPackPath() } returns null
+            every { readUtf8("config.json") } returns BASE_CONFIG
+            every { list(match { it.startsWith("global/") }) } returns listOf(
+                MaaFileSystem.DirEntry("tasks.json", isDir = false)
+            )
+        }
+        val loadedDirs = mutableListOf<String>()
+        val coreConnectFails = AtomicBoolean(false)
+
+        fun newCore(): MaaCoreService {
+            val binder = mockk<IBinder>()
+            return mockk<MaaCoreService> {
+                every { asBinder() } returns binder
+                every { pid() } returns 4321
+                every {
+                    mountLayers(any(), any())
+                } returns true
+                every { SetUserDir(any()) } returns true
+                justRun { setLogMinPriority(any()) }
+                every { LoadResource(any()) } answers {
+                    loadedDirs += firstArg<String>()
+                    true
+                }
+            }
+        }
+        var activeCore: MaaCoreService? = newCore()
+        var localOutputs = false
+        val coreSession = mockk<CoreSession> {
+            every { getOrNull() } answers { activeCore }
+            every { this@mockk.localOutputs } answers { localOutputs }
+            every { this@mockk.localOutputs = any() } answers { localOutputs = firstArg() }
+            justRun { attachLocalCoreLog() }
+            coEvery { ensureConnected() } answers {
+                if (coreConnectFails.get()) error("worker connect failed")
+                activeCore ?: newCore().also { activeCore = it }
+            }
+            coEvery { restartProcess() } answers {
+                activeCore = null
+            }
+        }
+
+        fun plan(client: String, packages: Map<String, String>, overrides: Boolean): CoreMountPlanner.Plan {
+            val global = client.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
+            return CoreMountPlanner.Plan(
+                emptyList(),
+                CoreLayout.layers(
+                    globalClient = global,
+                    hasGamePackage = packages.isNotEmpty(),
+                    hotUpdateFiles = CoreLayout.listFiles(syncRes),
+                    hasGlobalBase = global != null,
+                    hasOverrides = overrides,
+                ),
+                hasCoreLog = hasCoreLog,
+            )
+        }
+        val mountPlanner = mockk<CoreMountPlanner> {
+            every { build(any(), any(), any()) } answers { plan(firstArg(), secondArg(), thirdArg()) }
+            every { buildHotUpdate(any(), any(), any()) } answers { plan(firstArg(), secondArg(), thirdArg()) }
+        }
+
+        val elevatedAlive = AtomicBoolean(false)
+        fun newService(): RemoteService = mockk<RemoteService> {
+            every { asBinder() } returns mockk<IBinder> { every { pingBinder() } answers { elevatedAlive.get() } }
+            every { pid() } returns 1234
+            justRun { setup() }
+            justRun { setForceFullscreenOnVirtualDisplay(any()) }
+        }
+        var service = newService()
+
+        val serviceState = MutableStateFlow<RemoteServiceManager.ServiceState>(
+            RemoteServiceManager.ServiceState.Connected(service)
+        )
+        clearMocks(RemoteServiceManager)
+        every { RemoteServiceManager.state } returns serviceState
+        every { RemoteServiceManager.unbind() } answers {
+            serviceState.value = RemoteServiceManager.ServiceState.Disconnected
+        }
+        every { RemoteServiceManager.getInstanceOrNull() } answers {
+            (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
+        }
+        coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any()) } coAnswers {
+            serviceState.value = RemoteServiceManager.ServiceState.Connected(service)
+            secondArg<suspend (RemoteService) -> Result<Unit>>().invoke(service)
+        }
+
+        block(
+            Env(
+                loader = MaaResourceLoader(
+                    pathConfig = pathConfig,
+                    appSettings = appSettings,
+                    chainState = chainState,
+                    hotUpdate = hotUpdate,
+                    fileSystem = fileSystem,
+                    coreSession = coreSession,
+                    mountPlanner = mountPlanner,
+                ),
+                coreSession = coreSession,
+                gamePackages = gamePackagesFlow,
+                loadedDirs = loadedDirs,
+                hotUpdateRevision = hotUpdateRevision,
+                resourceRevision = resourceRevision,
+                resourceReady = resourceReady,
+                coreConnectFails = coreConnectFails,
+                elevatedAlive = elevatedAlive,
+                localOutputs = { localOutputs },
+                serviceState = serviceState,
+                replaceService = {
+                    service = newService()
+                    serviceState.value = RemoteServiceManager.ServiceState.Connected(service)
+                    service
+                },
+                currentService = { service },
+            )
+        )
+    }
+
+    companion object {
+        private lateinit var tempRoot: File
+        private lateinit var syncRoot: File
+        private lateinit var syncRes: File
+
+        // 桩与只读资源树整类建一次，withEnv 里清桩
+        @JvmStatic
+        @BeforeClass
+        fun setUpClass() {
+            mockkObject(RemoteServiceManager)
+            tempRoot = Files.createTempDirectory("maa-resource-loader-test").toFile()
+            syncRoot = File(tempRoot, "internal/sync")
+            syncRes = File(syncRoot, "resource")
             File(syncRes, "tasks/tasks.json").apply { parentFile!!.mkdirs() }.writeText("{}")
             listOf("YoStarJP", "YoStarEN").forEach {
                 File(syncRes, "global/$it/resource/tasks/tasks.json").apply { parentFile!!.mkdirs() }.writeText("{}")
             }
-
-            val resourceReady = AtomicBoolean(true)
-            val gamePackagesFlow = MutableStateFlow(gamePackages)
-            val pathConfig = mockk<MaaPathConfig> {
-                every { this@mockk.rootDir } returns rootDir.absolutePath
-                every { internalMaaDir } returns File(rootDir, "internal_maa").apply { mkdirs() }
-                every { debugDir } returns File(rootDir, "debug").absolutePath
-                every { syncRootDir } returns syncRoot
-                every { syncResourceDir } returns syncRes
-                every { overridesDir } returns File(rootDir, "overrides").absolutePath
-                every { gamePackageDir } returns File(rootDir, "game_package").absolutePath
-                every { ensureDirectories() } returns true
-                every { ensureOverridesTemplate() } returns true
-            }
-            val appSettings = mockk<AppSettingsManager> {
-                every { debugMode } returns MutableStateFlow(false)
-                every { language } returns MutableStateFlow(appLanguage)
-                every { displayLanguage } returns ResourceDataManager.displayLanguageCode(appLanguage)
-                every { forceFullscreenOnVirtualDisplay } returns MutableStateFlow(false)
-                every { tasksOverrideEnabled } returns MutableStateFlow(false)
-                every { this@mockk.gamePackages } returns gamePackagesFlow
-            }
-            val chainState = mockk<TaskChainState> {
-                every { clientType } returns "Official"
-            }
-            val hotUpdateRevision = MutableStateFlow(0)
-            val hotUpdate = mockk<HotUpdateGate> { every { coreRevision } returns hotUpdateRevision }
-            val resourceRevision = MutableStateFlow(0)
-            val fileSystem = mockk<MaaFileSystem> {
-                every { revision } returns resourceRevision
-                every { isReady() } answers { resourceReady.get() }
-                every { overlayPackPath() } returns null
-                every { readUtf8("config.json") } returns BASE_CONFIG
-                every { list(match { it.startsWith("global/") }) } returns listOf(
-                    MaaFileSystem.DirEntry("tasks.json", isDir = false)
-                )
-            }
-            val loadedDirs = mutableListOf<String>()
-            val coreConnectFails = AtomicBoolean(false)
-
-            fun newCore(): MaaCoreService {
-                val binder = mockk<IBinder>()
-                return mockk<MaaCoreService> {
-                    every { asBinder() } returns binder
-                    every { pid() } returns 4321
-                    every {
-                        mountLayers(any(), any())
-                    } returns true
-                    every { SetUserDir(any()) } returns true
-                    justRun { setLogMinPriority(any()) }
-                    every { LoadResource(any()) } answers {
-                        loadedDirs += firstArg<String>()
-                        true
-                    }
-                }
-            }
-            var activeCore: MaaCoreService? = newCore()
-            var localOutputs = false
-            val coreSession = mockk<CoreSession> {
-                every { getOrNull() } answers { activeCore }
-                every { this@mockk.localOutputs } answers { localOutputs }
-                every { this@mockk.localOutputs = any() } answers { localOutputs = firstArg() }
-                justRun { attachLocalCoreLog() }
-                coEvery { ensureConnected() } answers {
-                    if (coreConnectFails.get()) error("worker connect failed")
-                    activeCore ?: newCore().also { activeCore = it }
-                }
-                coEvery { restartProcess() } answers {
-                    activeCore = null
-                }
-            }
-
-            fun plan(client: String, packages: Map<String, String>, overrides: Boolean): CoreMountPlanner.Plan {
-                val global = client.takeIf { ClientResourceProfile.of(it).isNotEmpty() }
-                return CoreMountPlanner.Plan(
-                    emptyList(),
-                    CoreLayout.layers(
-                        globalClient = global,
-                        hasGamePackage = packages.isNotEmpty(),
-                        hotUpdateFiles = CoreLayout.listFiles(syncRes),
-                        hasGlobalBase = global != null,
-                        hasOverrides = overrides,
-                    ),
-                    hasCoreLog = hasCoreLog,
-                )
-            }
-            val mountPlanner = mockk<CoreMountPlanner> {
-                every { build(any(), any(), any()) } answers { plan(firstArg(), secondArg(), thirdArg()) }
-                every { buildHotUpdate(any(), any(), any()) } answers { plan(firstArg(), secondArg(), thirdArg()) }
-            }
-
-            val elevatedAlive = AtomicBoolean(false)
-            fun newService(): RemoteService = mockk<RemoteService> {
-                every { asBinder() } returns mockk<IBinder> { every { pingBinder() } answers { elevatedAlive.get() } }
-                every { pid() } returns 1234
-                justRun { setup() }
-                justRun { setForceFullscreenOnVirtualDisplay(any()) }
-            }
-            var service = newService()
-
-            val serviceState = MutableStateFlow<RemoteServiceManager.ServiceState>(
-                RemoteServiceManager.ServiceState.Connected(service)
-            )
-            clearMocks(RemoteServiceManager)
-            every { RemoteServiceManager.state } returns serviceState
-            every { RemoteServiceManager.unbind() } answers {
-                serviceState.value = RemoteServiceManager.ServiceState.Disconnected
-            }
-            every { RemoteServiceManager.getInstanceOrNull() } answers {
-                (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
-            }
-            coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any()) } coAnswers {
-                serviceState.value = RemoteServiceManager.ServiceState.Connected(service)
-                secondArg<suspend (RemoteService) -> Result<Unit>>().invoke(service)
-            }
-
-            block(
-                Env(
-                    rootDir = rootDir,
-                    loader = MaaResourceLoader(
-                        pathConfig = pathConfig,
-                        appSettings = appSettings,
-                        chainState = chainState,
-                        hotUpdate = hotUpdate,
-                        fileSystem = fileSystem,
-                        coreSession = coreSession,
-                        mountPlanner = mountPlanner,
-                    ),
-                    coreSession = coreSession,
-                    gamePackages = gamePackagesFlow,
-                    loadedDirs = loadedDirs,
-                    hotUpdateRevision = hotUpdateRevision,
-                    resourceRevision = resourceRevision,
-                    resourceReady = resourceReady,
-                    coreConnectFails = coreConnectFails,
-                    elevatedAlive = elevatedAlive,
-                    localOutputs = { localOutputs },
-                    serviceState = serviceState,
-                    replaceService = {
-                        service = newService()
-                        serviceState.value = RemoteServiceManager.ServiceState.Connected(service)
-                        service
-                    },
-                    currentService = { service },
-                )
-            )
-        } finally {
-            rootDir.deleteRecursively()
         }
-    }
-
-    companion object {
-        // 整类只挂一次，withEnv 里清桩
-        @JvmStatic
-        @BeforeClass
-        fun mockObjects() = mockkObject(RemoteServiceManager)
 
         @JvmStatic
         @AfterClass
-        fun unmockObjects() = unmockkObject(RemoteServiceManager)
+        fun tearDownClass() {
+            unmockkObject(RemoteServiceManager)
+            tempRoot.deleteRecursively()
+        }
 
         val BASE_CONFIG = """
             {
