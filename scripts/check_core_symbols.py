@@ -23,6 +23,8 @@ NDK_VERSION = "29.0.14206865"
 
 # 与 vfs_hooks.cpp 的 IsTargetCaller 一致
 TARGET_LIBS = ["libMaaCore.so", "libMaaUtils.so", "libonnxruntime.so", "libopencv_world4.so"]
+# 仅在 libMaaCore.so 动态依赖或 jniLibs 实际存在时校验（未独立分发时跳过）
+OPTIONAL_LIBS = {"libonnxruntime.so"}
 NDK_TRIPLES = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
 
 PATH_SYMS = {
@@ -92,6 +94,13 @@ def undefined_symbols(readelf: Path, so: Path) -> set[str]:
     return syms
 
 
+def needed_libs(readelf: Path, so: Path) -> set[str]:
+    if not so.is_file():
+        return set()
+    out = subprocess.run([str(readelf), "-d", "-W", str(so)], capture_output=True, text=True, check=True).stdout
+    return set(re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", out))
+
+
 def hooked_symbols() -> set[str]:
     return set(re.findall(r'H\("([^"]+)"', HOOKS_SRC.read_text(encoding="utf-8")))
 
@@ -111,11 +120,15 @@ def main() -> int:
     abis = [args.abi] if args.abi else [d.name for d in sorted(JNILIBS.iterdir()) if d.name in NDK_TRIPLES]
     failed = False
     for abi in abis:
+        core_needed = needed_libs(readelf, JNILIBS / abi / "libMaaCore.so")
         libs = [JNILIBS / abi / name for name in TARGET_LIBS]
         libs.append(ndk / "toolchains" / "llvm" / "prebuilt" / host_tag() / "sysroot" / "usr" / "lib"
                     / NDK_TRIPLES[abi] / "libc++_shared.so")
         for so in libs:
             if not so.is_file():
+                if so.name in OPTIONAL_LIBS and so.name not in core_needed:
+                    print(f"[{abi}] {so.name}: 未随当前 MaaCore 分发，跳过")
+                    continue
                 print(f"[{abi}] 缺少 {so.name}，先运行 setup_maa_core.py")
                 failed = True
                 continue
