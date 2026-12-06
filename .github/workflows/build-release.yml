@@ -97,10 +97,13 @@ jobs:
           fi
 
       - name: Print MAA Resource version
-        run: cat app/src/main/assets/MaaSync/MaaResource/version.json
+        run: cat app/maa-resources/version.json
 
       - name: Print MaaFramework control unit version
         run: python scripts/print_maafw_version.py
+
+      - name: Check MaaCore file symbols against worker hooks
+        run: python scripts/check_core_symbols.py
 
       - name: Disable KleidiCV SVE2 dispatch
         if: matrix.nosve

@@ -17,7 +17,6 @@
 #include <condition_variable>
 #include <mutex>
 #include <pthread.h>
-#include <queue>
 #include <thread>
 
 static PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC eglGetNativeClientBufferANDROID = nullptr;
@@ -38,7 +37,8 @@ struct EGLState {
 };
 
 static constexpr int64_t kDefaultPreviewMinIntervalMs = 16;
-static std::atomic<int64_t> g_previewMinIntervalNs{kDefaultPreviewMinIntervalMs * 1000LL * 1000LL};
+static constexpr int64_t kDefaultPreviewMinIntervalNs = kDefaultPreviewMinIntervalMs * 1000LL * 1000LL;
+static std::atomic<int64_t> g_previewMinIntervalNs{kDefaultPreviewMinIntervalNs};
 
 static const char *VERTEX_SHADER = R"(
 attribute vec4 vPosition;
@@ -65,27 +65,20 @@ static std::atomic<bool> g_hasPreview{false};
 
 static EGLState g_eglState;
 static std::thread g_renderThread;
-static std::queue<AImage *> g_renderQueue;
+static ImagePtr g_pendingImage;
 static std::mutex g_renderMutex;
 static std::condition_variable g_renderCv;
 static std::atomic<bool> g_renderThreadRunning{false};
 static ANativeWindow *g_pendingWindow = nullptr;
 static bool g_pendingDetach = false;
 static bool g_pendingBlank = false;
-static std::atomic<int64_t> g_lastDispatchNs{0};
+static uint64_t g_intervalEpoch = 0;
 
 static GLuint LoadShader(GLenum type, const char *source) {
     GLuint shader = glCreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
     glCompileShader(shader);
     return shader;
-}
-
-static void DrainPreviewQueueLocked() {
-    while (!g_renderQueue.empty()) {
-        AImage_delete(g_renderQueue.front());
-        g_renderQueue.pop();
-    }
 }
 
 /** display 是进程级单例，eglTerminate 会把它整个作废，下一次 eglInitialize 得把驱动重新拉起来 */
@@ -302,19 +295,39 @@ static void RenderBlank() {
 static void RenderLoop() {
     pthread_setname_np(pthread_self(), "maa-preview");
     ANativeWindow *window = nullptr;
+    bool hasRendered = false;
+    std::chrono::steady_clock::time_point lastRenderTime{};
 
     while (g_renderThreadRunning.load(std::memory_order_acquire)) {
-        AImage *image = nullptr;
+        ImagePtr image;
         ANativeWindow *nextWindow = nullptr;
         bool detach = false;
         bool blank = false;
         {
             std::unique_lock<std::mutex> lock(g_renderMutex);
-            g_renderCv.wait(lock, [] {
+            auto hasControlEvent = [] {
                 return !g_renderThreadRunning.load(std::memory_order_acquire) ||
-                       !g_renderQueue.empty() || g_pendingWindow != nullptr || g_pendingDetach ||
-                       g_pendingBlank;
-            });
+                       g_pendingWindow != nullptr || g_pendingDetach || g_pendingBlank;
+            };
+            for (;;) {
+                g_renderCv.wait(lock, [&] {
+                    return hasControlEvent() || g_pendingImage != nullptr;
+                });
+                if (hasControlEvent() || !hasRendered) {
+                    break;
+                }
+                const auto minInterval = std::chrono::nanoseconds(
+                        g_previewMinIntervalNs.load(std::memory_order_relaxed));
+                const auto deadline = lastRenderTime + minInterval;
+                if (std::chrono::steady_clock::now() >= deadline) {
+                    break;
+                }
+                const uint64_t epoch = g_intervalEpoch;
+                g_renderCv.wait_until(lock, deadline, [&] {
+                    return hasControlEvent() || g_pendingImage == nullptr ||
+                           g_intervalEpoch != epoch;
+                });
+            }
 
             if (!g_renderThreadRunning.load(std::memory_order_acquire)) {
                 break;
@@ -326,11 +339,7 @@ static void RenderLoop() {
             g_pendingWindow = nullptr;
             blank = g_pendingBlank;
             g_pendingBlank = false;
-
-            if (!g_renderQueue.empty()) {
-                image = g_renderQueue.front();
-                g_renderQueue.pop();
-            }
+            image = std::move(g_pendingImage);
         }
 
         // EGL 只在这条线程上动
@@ -340,6 +349,7 @@ static void RenderLoop() {
                 ANativeWindow_release(window);
                 window = nullptr;
             }
+            hasRendered = false;
         }
         if (nextWindow) {
             window = nextWindow;
@@ -355,10 +365,11 @@ static void RenderLoop() {
         }
         if (image) {
             AHardwareBuffer *hb = nullptr;
-            if (AImage_getHardwareBuffer(image, &hb) == AMEDIA_OK && hb) {
+            if (AImage_getHardwareBuffer(image.get(), &hb) == AMEDIA_OK && hb) {
+                lastRenderTime = std::chrono::steady_clock::now();
+                hasRendered = true;
                 RenderPreview(hb);
             }
-            AImage_delete(image);
         }
     }
 
@@ -383,12 +394,13 @@ void SetPreviewSurface(JNIEnv *env, jobject jSurface) {
         }
     }
 
-    g_lastDispatchNs.store(0, std::memory_order_relaxed);
     g_hasPreview.store(window != nullptr, std::memory_order_release);
 
     {
+        // drained 须在解锁后、join 前析构
+        ImagePtr drained;
         std::lock_guard<std::mutex> queueLock(g_renderMutex);
-        DrainPreviewQueueLocked();
+        drained = std::move(g_pendingImage);
         if (g_pendingWindow) {
             ANativeWindow_release(g_pendingWindow);
         }
@@ -406,6 +418,20 @@ void SetPreviewSurface(JNIEnv *env, jobject jSurface) {
     g_renderCv.notify_all();
 }
 
+void SetPreviewMinIntervalMs(int intervalMs) {
+    const int64_t clampedMs =
+            intervalMs < kDefaultPreviewMinIntervalMs ? kDefaultPreviewMinIntervalMs : intervalMs;
+    const int64_t nextNs = clampedMs * 1000LL * 1000LL;
+    const int64_t prevNs = g_previewMinIntervalNs.exchange(nextNs, std::memory_order_relaxed);
+    if (nextNs < prevNs) {
+        {
+            std::lock_guard<std::mutex> lock(g_renderMutex);
+            g_intervalEpoch++;
+        }
+        g_renderCv.notify_one();
+    }
+}
+
 void ShutdownPreview(JNIEnv *env) {
     // 不走 SetPreviewSurface(nullptr)：它会让渲染线程先拆窗口，收摊那一帧黑屏就没处画了
     std::lock_guard<std::mutex> lock(g_previewMutex);
@@ -413,9 +439,10 @@ void ShutdownPreview(JNIEnv *env) {
     g_hasPreview.store(false, std::memory_order_release);
     bool wasRunning;
     {
-        // 停止标志在锁里改：渲染线程在同一把锁下判条件，锁外改会卡进它「判完还没睡下」的缝里丢通知
+        // drained 在解锁后、join 前析构；锁内改停止标志防丢通知
+        ImagePtr drained;
         std::lock_guard<std::mutex> queueLock(g_renderMutex);
-        DrainPreviewQueueLocked();
+        drained = std::move(g_pendingImage);
         if (g_pendingWindow) {
             ANativeWindow_release(g_pendingWindow);
             g_pendingWindow = nullptr;
@@ -431,51 +458,31 @@ void ShutdownPreview(JNIEnv *env) {
     }
 }
 
-void SetPreviewMinIntervalMs(int intervalMs) {
-    // 下限保持 60 FPS 的 16ms，PiP 等场景只放宽不收紧
-    const int64_t ms = intervalMs < kDefaultPreviewMinIntervalMs ? kDefaultPreviewMinIntervalMs : intervalMs;
-    g_previewMinIntervalNs.store(ms * 1000LL * 1000LL, std::memory_order_relaxed);
-}
-
-bool IsPreviewEnabled() {
-    return g_hasPreview.load(std::memory_order_acquire);
-}
-
-bool DispatchPreview(AImage *image) {
+void DispatchPreview(const ImagePtr &image) {
     if (!image || !g_hasPreview.load(std::memory_order_acquire)) {
-        return false;
+        return;
     }
 
-    const int64_t nowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-    const int64_t prevNs = g_lastDispatchNs.load(std::memory_order_relaxed);
-    if (prevNs != 0 && (nowNs - prevNs) < g_previewMinIntervalNs.load(std::memory_order_relaxed)) {
-        return false;
-    }
-    g_lastDispatchNs.store(nowNs, std::memory_order_relaxed);
-
-    AImage *imageToDelete = nullptr;
+    bool shouldNotify = false;
     {
+        ImagePtr stale;
         std::lock_guard<std::mutex> lock(g_renderMutex);
         if (!g_hasPreview.load(std::memory_order_acquire)) {
-            return false;
+            return;
         }
-        if (!g_renderQueue.empty()) {
-            imageToDelete = g_renderQueue.front();
-            g_renderQueue.pop();
-        }
-        g_renderQueue.push(image);
+        shouldNotify = (g_pendingImage == nullptr);
+        stale = std::move(g_pendingImage);
+        g_pendingImage = image;
     }
-    if (imageToDelete) {
-        AImage_delete(imageToDelete);
+    if (shouldNotify) {
+        g_renderCv.notify_one();
     }
-    g_renderCv.notify_one();
-    return true;
 }
 
 void DrainPreviewQueue() {
+    ImagePtr drained;
     std::lock_guard<std::mutex> lock(g_renderMutex);
-    DrainPreviewQueueLocked();
+    drained = std::move(g_pendingImage);
 }
 
 void BlankPreview(int64_t expectedFrameCount) {
@@ -483,14 +490,15 @@ void BlankPreview(int64_t expectedFrameCount) {
         return;
     }
     {
+        ImagePtr drained;
         std::lock_guard<std::mutex> lock(g_renderMutex);
-        // 采集线程先写帧缓冲（帧计数 +1）再往这里入队：计数变了就是来过真帧，
+        // 采集线程先公开帧号再往这里入队：计数变了就是来过真帧，
         // 它要么已在队里要么正等这把锁，再清队列画黑屏会把它盖掉
         if (GetFrameCount() != expectedFrameCount) {
             return;
         }
         // 还排着的图画的是同一份残影，留着会在黑屏之后又画回来
-        DrainPreviewQueueLocked();
+        drained = std::move(g_pendingImage);
         g_pendingBlank = true;
     }
     g_renderCv.notify_one();

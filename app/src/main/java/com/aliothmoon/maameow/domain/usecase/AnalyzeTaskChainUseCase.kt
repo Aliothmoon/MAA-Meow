@@ -21,6 +21,7 @@ import com.aliothmoon.maameow.domain.models.PlanSideTask
 import com.aliothmoon.maameow.domain.models.ReportOptions
 import com.aliothmoon.maameow.domain.service.FightDropsRefresher
 import com.aliothmoon.maameow.domain.service.GameMetadataGate
+import com.aliothmoon.maameow.domain.service.MaaVfs
 import com.aliothmoon.maameow.maa.task.MaaTaskParams
 import com.aliothmoon.maameow.maa.task.MaaTaskType
 import com.aliothmoon.maameow.domain.models.TaskFallbackChain
@@ -39,7 +40,7 @@ class AnalyzeTaskChainUseCase(
     private val dropsRefresher: FightDropsRefresher,
     private val appSettingsManager: AppSettingsManager,
     private val metadataGate: GameMetadataGate,
-    private val relocatePath: (String) -> String = { it },
+    private val vfs: MaaVfs,
     private val awaitHotUpdate: suspend (clientType: String) -> Unit = {},
 ) {
     /**
@@ -114,7 +115,7 @@ class AnalyzeTaskChainUseCase(
                 logSink = log,
                 report = report,
                 operBoxUseYituliuApi = appSettingsManager.operBoxUseYituliuApi.value,
-                relocatePath = relocatePath,
+                vfs = vfs,
                 profileId = runProfileId,
             )
             val expandedNode = node.config.toTaskParams(ctx).mapIndexed { index, task ->

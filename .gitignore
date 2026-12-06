@@ -32,10 +32,11 @@ __pycache__/
 *.iml
 .idea/
 
-# MaaResource
+# MaaResource (build input for MaaResourcePackPlugin -> maa_base.pak)
+/app/maa-resources/
+# main 分支的解压式资源目录，切分支后残留
 /app/src/main/assets/MaaSync
 /app/src/main/jniLibs/*/*.so
-!/app/src/main/jniLibs/*/libjnidispatch.so
 
 # MAA Core download cache
 .maa-cache/
@@ -51,3 +52,5 @@ __pycache__/
 .pi/
 tmp.txt
 .cache/
+
+.tmp/

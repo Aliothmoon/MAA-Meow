@@ -12,18 +12,23 @@ import com.aliothmoon.maameow.schedule.model.ScheduleType
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import io.mockk.EqMatcher
 import io.mockk.OfTypeMatcher
+import io.mockk.clearConstructorMockk
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.spyk
-import io.mockk.unmockkAll
+import io.mockk.unmockkConstructor
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.BeforeClass
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.ZoneId
@@ -45,13 +50,35 @@ class ScheduleAlarmManagerTest {
         intervalMinutes = 60,
     )
 
+    // 清在 @After：下个用例构造字段时已是干净状态，与原先 unmockkAll 一致
     @After
-    fun tearDown() = unmockkAll()
+    fun tearDown() {
+        unmockkStatic(ZonedDateTime::class)
+        clearStaticMockk(SystemClock::class, PendingIntent::class)
+        clearConstructorMockk(Intent::class, AlarmManager.AlarmClockInfo::class)
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() {
+            mockkStatic(SystemClock::class, PendingIntent::class)
+            mockkConstructor(Intent::class, AlarmManager.AlarmClockInfo::class)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() {
+            unmockkStatic(SystemClock::class, PendingIntent::class)
+            unmockkConstructor(Intent::class, AlarmManager.AlarmClockInfo::class)
+        }
+    }
 
     @Test
     fun fixedTimeInNextMinuteRegistersAtScheduledTime() {
         val now = ZonedDateTime.of(2026, 9, 9, 12, 0, 45, 0, ZoneId.systemDefault())
         val scheduled = now.plusMinutes(1).withSecond(0)
+        // 整类挂会让 JDK 私有静态方法走不通，只在本用例挂
         mockkStatic(ZonedDateTime::class)
         every { ZonedDateTime.now(any<ZoneId>()) } returns now
         val scheduledTime = scheduled.toInstant().toEpochMilli()
@@ -188,7 +215,6 @@ class ScheduleAlarmManagerTest {
     @Test
     fun rearmingOverAnUnfiredSlotQueuesItAsMissed() {
         val armed = usePrefs("schedule_armed")
-        mockkStatic(SystemClock::class)
         every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
         prepareRegistration()
         val hourly = strategy.copy(startTimeMs = System.currentTimeMillis() - 7_200_000L)
@@ -280,7 +306,6 @@ class ScheduleAlarmManagerTest {
         }
         val armed = prefs.getOrPut("schedule_armed") { FakePrefs() }
         val fired = prefs.getOrPut("schedule_fired") { FakePrefs() }
-        mockkStatic(SystemClock::class)
         every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
         prepareRegistration()
 
@@ -375,19 +400,16 @@ class ScheduleAlarmManagerTest {
     private fun prepareRegistration(triggerTime: Long? = null) {
         every { alarms.canScheduleExact() } returns true
         every { alarms.useAlarmClock } returns true
-        mockkConstructor(Intent::class)
         every { anyConstructed<Intent>().setClassName(any<Context>(), any()) } answers { self as Intent }
         every { anyConstructed<Intent>().setClass(any<Context>(), MainActivity::class.java) } answers { self as Intent }
         every { anyConstructed<Intent>().setFlags(any()) } answers { self as Intent }
         every { anyConstructed<Intent>().putExtra(any<String>(), any<String>()) } answers { self as Intent }
         every { anyConstructed<Intent>().putExtra(any<String>(), any<Long>()) } answers { self as Intent }
         every { anyConstructed<Intent>().putExtra(any<String>(), any<Int>()) } answers { self as Intent }
-        mockkStatic(PendingIntent::class)
         every { PendingIntent.getBroadcast(any(), any(), any(), any()) } answers {
             slots.getOrPut(secondArg()) { mockk(relaxed = true) }
         }
         every { PendingIntent.getActivity(any(), any(), any(), any()) } returns mockk()
-        mockkConstructor(AlarmManager.AlarmClockInfo::class)
         if (triggerTime != null) {
             every {
                 constructedWith<AlarmManager.AlarmClockInfo>(

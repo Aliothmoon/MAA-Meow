@@ -1,44 +1,72 @@
 #include "bridge_frame_buffer.h"
+#include "bridge_shm.h"
 
 #include <android/bitmap.h>
+#include <android/sharedmem.h>
 
 #include <atomic>
 #include <chrono>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <mutex>
+#include <sys/mman.h>
 #include <thread>
+#include <unistd.h>
 
 #if defined(__ARM_NEON)
-
 #include <arm_neon.h>
-
 #endif
 
-static FrameBuffer g_buffers[FRAME_BUFFER_COUNT] = {};
-static std::atomic<int> g_buffer_states[FRAME_BUFFER_COUNT] = {
-        FRAME_STATE_FREE, FRAME_STATE_FREE, FRAME_STATE_FREE
-};
-static std::atomic<int> g_reader_counts[FRAME_BUFFER_COUNT] = {0, 0, 0};
-static std::atomic<FrameBuffer *> g_read_buffer{nullptr};
-static std::atomic<int64_t> g_frame_count{0};
-static std::atomic<bool> g_frame_buffers_initialized{false};
-// ReleaseFrameBuffers 正在等的槽位，-1 为没在等
-static std::atomic<int> g_release_slot{-1};
-// 写者有两个：采集线程与 BlankFrame。CommitWriteBuffer 先放开状态再发布，两步之间
-// 另一个写者能把这块刚写好的缓冲抢去改写，所以写者之间串行；读者不拿这把锁
-static std::mutex g_write_mutex;
+namespace {
 
-static void ProcessFrameDataV2(
+struct ShmSession {
+    int epoch = 0;
+    int width = 0;
+    int height = 0;
+    int stride = 0;
+    size_t slot_size = 0;
+    bridge_shm::ShmMappedBuffers mem{};
+};
+
+// 锁顺序恒定：g_lifecycle_mutex -> g_write_mutex -> g_ctrl_ptr_mutex
+std::mutex g_lifecycle_mutex;
+std::mutex g_write_mutex;
+std::mutex g_ctrl_ptr_mutex;
+ShmSession g_shm{};
+std::atomic<bridge_shm::BridgeCtrlPage *> g_active_ctrl{nullptr};
+std::atomic<int> g_epoch_counter{0};
+std::atomic<bool> g_frame_buffers_initialized{false};
+std::atomic<int> g_local_reader_counts[bridge_shm::kSlotCount] = {0, 0, 0};
+std::atomic<int> g_release_slot{-1};
+std::atomic<int64_t> g_last_frame_count{0};
+
+// JNI 通知句柄（SHM 建好/销毁时推给 RemoteServiceImpl，再经 ctrl 交给 worker）
+JavaVM *g_jvm = nullptr;
+jclass g_bridge_cls = nullptr;
+jmethodID g_on_shm_changed = nullptr;
+jmethodID g_on_shm_detached = nullptr;
+
+uint64_t GetSessionNonce() {
+    static const uint64_t nonce = []() {
+        uint64_t v = 0;
+        arc4random_buf(&v, sizeof(v));
+        return v != 0 ? v : 1u;
+    }();
+    return nonce;
+}
+
+void ProcessFrameDataV2(
         const uint8_t *__restrict src,
         uint8_t *__restrict dst_bgr,
         int width,
         int height,
-        int src_stride) {
+        size_t src_stride) {
     for (int y = 0; y < height; ++y) {
         const uint8_t *s = src + static_cast<size_t>(y) * src_stride;
-        uint8_t *d3 = dst_bgr + y * width * 3;
+        uint8_t *d3 = dst_bgr + static_cast<size_t>(y) * width * 3;
         int x = 0;
 
 #if defined(__ARM_NEON)
@@ -73,310 +101,61 @@ static void ProcessFrameDataV2(
     }
 }
 
-static int GetBufferIndex(FrameBuffer *buf) {
-    return buf->index;
-}
-
-static void ReleaseBuffer(FrameBuffer *buf) {
-    if (!buf) {
-        return;
-    }
-    if (buf->bgr_data) {
-        free(buf->bgr_data);
-        buf->bgr_data = nullptr;
-    }
-    buf->width = 0;
-    buf->height = 0;
-    buf->bgr_size = 0;
-    buf->frame_count = 0;
-}
-
-static void MarkBufferFree(FrameBuffer *buf) {
-    int idx = GetBufferIndex(buf);
-    if (idx >= 0) {
-        g_buffer_states[idx].store(FRAME_STATE_FREE, std::memory_order_release);
+void NotifyShmChanged(int pixels_fd, int ctrl_fd) {
+    if (!g_jvm || !g_bridge_cls || !g_on_shm_changed) return;
+    ScopedJniEnv jni(g_jvm);
+    if (!jni.env) return;
+    int pfd = fcntl(pixels_fd, F_DUPFD_CLOEXEC, 0);
+    int cfd = fcntl(ctrl_fd, F_DUPFD_CLOEXEC, 0);
+    if (pfd >= 0 && cfd >= 0) {
+        jni.env->CallStaticVoidMethod(g_bridge_cls, g_on_shm_changed, pfd, cfd);
+        CheckJNIException(jni.env, "NativeBridgeLib.onShmChanged");
+    } else {
+        if (pfd >= 0) close(pfd);
+        if (cfd >= 0) close(cfd);
     }
 }
 
-// 缓冲正在拆时不发布，返回 false
-static bool CommitWriteBuffer(FrameBuffer *buf) {
-    int idx = GetBufferIndex(buf);
-    if (idx < 0) {
-        return false;
-    }
-    g_buffer_states[idx].store(FRAME_STATE_FREE, std::memory_order_release);
-    if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-        return false;
-    }
-    g_read_buffer.store(buf, std::memory_order_release);
-    return true;
+void NotifyShmDetached(int epoch) {
+    if (!g_jvm || !g_bridge_cls || !g_on_shm_detached) return;
+    ScopedJniEnv jni(g_jvm);
+    if (!jni.env) return;
+    jni.env->CallStaticVoidMethod(g_bridge_cls, g_on_shm_detached, epoch);
+    CheckJNIException(jni.env, "NativeBridgeLib.onShmDetached");
 }
 
-static FrameBuffer *AcquireWriteBuffer() {
-    if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-        return nullptr;
+int PickFreeWriteSlotLocked() {
+    auto *ctrl = g_shm.mem.ctrl;
+    if (!ctrl || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
+        return -1;
     }
-
-    FrameBuffer *currentReadBuffer = g_read_buffer.load(std::memory_order_acquire);
-    for (int i = 0; i < FRAME_BUFFER_COUNT; ++i) {
-        FrameBuffer *candidate = &g_buffers[i];
-        if (candidate == currentReadBuffer ||
-            g_reader_counts[i].load(std::memory_order_acquire) > 0) {
-            continue;
-        }
-
-        int expected = FRAME_STATE_FREE;
-        if (!g_buffer_states[i].compare_exchange_strong(expected, FRAME_STATE_WRITING,
-                                                        std::memory_order_acq_rel)) {
-            continue;
-        }
-
-        if (g_reader_counts[i].load(std::memory_order_acquire) > 0 ||
-            g_read_buffer.load(std::memory_order_acquire) == candidate ||
-            !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-            g_buffer_states[i].store(FRAME_STATE_FREE, std::memory_order_release);
-            continue;
-        }
-        return candidate;
+    const int32_t latest = ctrl->latest_slot.load(std::memory_order_seq_cst);
+    const int32_t pinned = ctrl->pinned_slot.load(std::memory_order_seq_cst);
+    for (int i = 0; i < bridge_shm::kSlotCount; ++i) {
+        if (i == latest || i == pinned) continue;
+        if (g_local_reader_counts[i].load(std::memory_order_acquire) > 0) continue;
+        return i;
     }
-    return nullptr;
+    return -1;
 }
 
-static constexpr int WRITE_BUFFER_ATTEMPTS = 20;
-static constexpr auto WRITE_BUFFER_RETRY_INTERVAL = std::chrono::microseconds(500);
-
-// 两块非当前缓冲都被读者占着时等一等：应用退出前的最后一帧丢了就没有下一帧来补
-static FrameBuffer *AcquireWriteBufferPatiently() {
-    for (int attempt = 0; attempt < WRITE_BUFFER_ATTEMPTS; ++attempt) {
-        if (FrameBuffer *buf = AcquireWriteBuffer()) {
-            return buf;
-        }
-        if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-            return nullptr;
-        }
-        std::this_thread::sleep_for(WRITE_BUFFER_RETRY_INTERVAL);
+int AcquireWriteSlotPatientlyLocked() {
+    constexpr int kAttempts = 20;
+    for (int a = 0; a < kAttempts; ++a) {
+        int slot = PickFreeWriteSlotLocked();
+        if (slot >= 0) return slot;
+        if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) return -1;
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
     }
-    return nullptr;
+    return -1;
 }
 
-static const FrameBuffer *LockCurrentFrame() {
-    if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-        return nullptr;
-    }
-
-    for (int attempt = 0; attempt < 3; ++attempt) {
-        FrameBuffer *frame = g_read_buffer.load(std::memory_order_acquire);
-        if (!frame || frame->frame_count == 0) {
-            return nullptr;
-        }
-
-        int idx = GetBufferIndex(frame);
-        if (idx < 0) {
-            return nullptr;
-        }
-
-        g_reader_counts[idx].fetch_add(1, std::memory_order_acquire);
-        if (g_read_buffer.load(std::memory_order_acquire) != frame ||
-            !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-            g_reader_counts[idx].fetch_sub(1, std::memory_order_release);
-            continue;
-        }
-
-        if (g_buffer_states[idx].load(std::memory_order_acquire) == FRAME_STATE_WRITING) {
-            bool ready = false;
-            for (int spin = 0; spin < 500; ++spin) {
-                if (g_buffer_states[idx].load(std::memory_order_acquire) != FRAME_STATE_WRITING) {
-                    ready = true;
-                    break;
-                }
-            }
-            if (!ready) {
-                g_reader_counts[idx].fetch_sub(1, std::memory_order_release);
-                return nullptr;
-            }
-        }
-
-        return frame;
-    }
-    return nullptr;
+void DestroyShmResourcesLocked() {
+    g_shm.mem.UnmapAndClose();
+    g_shm = ShmSession{};
 }
 
-static void UnlockFrame(const FrameBuffer *frame) {
-    if (!frame) {
-        return;
-    }
-
-    int idx = GetBufferIndex(const_cast<FrameBuffer *>(frame));
-    if (idx >= 0) {
-        g_reader_counts[idx].fetch_sub(1, std::memory_order_release);
-    }
-}
-
-// 0 被 LockCurrentFrame 当成无效帧，黑帧要能被读到就得另取一个值
-static constexpr int64_t BLANK_FRAME_COUNT = -1;
-
-void InitFrameBuffers(int width, int height) {
-    if (g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-        ReleaseFrameBuffers();
-    }
-
-    const size_t bgrSize = static_cast<size_t>(width) * height * 3;
-    for (int i = 0; i < FRAME_BUFFER_COUNT; ++i) {
-        FrameBuffer &buf = g_buffers[i];
-        ReleaseBuffer(&buf);
-        if (posix_memalign(reinterpret_cast<void **>(&buf.bgr_data), 64, bgrSize) != 0) {
-            LOGE("InitFrameBuffers: posix_memalign failed at index=%d", i);
-            for (int j = 0; j <= i; ++j) {
-                ReleaseBuffer(&g_buffers[j]);
-                g_buffer_states[j].store(FRAME_STATE_FREE, std::memory_order_release);
-                g_reader_counts[j].store(0, std::memory_order_release);
-            }
-            g_read_buffer.store(nullptr, std::memory_order_release);
-            g_frame_count.store(0, std::memory_order_release);
-            return;
-        }
-
-        buf.index = i;
-        buf.width = width;
-        buf.height = height;
-        buf.bgr_size = bgrSize;
-        buf.frame_count = 0;
-        g_buffer_states[i].store(FRAME_STATE_FREE, std::memory_order_release);
-        g_reader_counts[i].store(0, std::memory_order_release);
-    }
-
-    g_read_buffer.store(nullptr, std::memory_order_release);
-    g_frame_count.store(0, std::memory_order_release);
-    g_frame_buffers_initialized.store(true, std::memory_order_release);
-    LOGI("InitFrameBuffers: Success %dx%d", width, height);
-}
-
-void ReleaseFrameBuffers() {
-    g_frame_buffers_initialized.store(false, std::memory_order_release);
-    g_read_buffer.store(nullptr, std::memory_order_release);
-
-    for (int i = 0; i < FRAME_BUFFER_COUNT; ++i) {
-        g_release_slot.store(i, std::memory_order_release);
-        while (g_buffer_states[i].load(std::memory_order_acquire) == FRAME_STATE_WRITING ||
-               g_reader_counts[i].load(std::memory_order_acquire) > 0) {
-            std::this_thread::yield();
-        }
-
-        ReleaseBuffer(&g_buffers[i]);
-        g_buffer_states[i].store(FRAME_STATE_FREE, std::memory_order_release);
-        g_reader_counts[i].store(0, std::memory_order_release);
-    }
-    g_release_slot.store(-1, std::memory_order_release);
-
-    g_read_buffer.store(nullptr, std::memory_order_release);
-    g_frame_count.store(0, std::memory_order_release);
-}
-
-std::string DescribeFrameBufferRelease() {
-    const int slot = g_release_slot.load(std::memory_order_acquire);
-    if (slot < 0 || slot >= FRAME_BUFFER_COUNT) {
-        return {};
-    }
-    char buf[96];
-    snprintf(buf, sizeof(buf), "slot=%d state=%d readers=%d", slot,
-             g_buffer_states[slot].load(std::memory_order_acquire),
-             g_reader_counts[slot].load(std::memory_order_acquire));
-    return buf;
-}
-
-bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer) {
-    if (!buffer || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-        return false;
-    }
-
-    std::lock_guard<std::mutex> lock(g_write_mutex);
-    FrameBuffer *target = AcquireWriteBufferPatiently();
-    if (!target) {
-        return false;
-    }
-
-    void *srcAddr = nullptr;
-    if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr,
-                             &srcAddr) != 0) {
-        MarkBufferFree(target);
-        return false;
-    }
-
-    AHardwareBuffer_Desc desc;
-    AHardwareBuffer_describe(buffer, &desc);
-    ProcessFrameDataV2(static_cast<uint8_t *>(srcAddr), target->bgr_data, target->width,
-                       target->height, static_cast<int>(desc.stride) * 4);
-    AHardwareBuffer_unlock(buffer, nullptr);
-
-    target->frame_count = g_frame_count.fetch_add(1, std::memory_order_acq_rel) + 1;
-    return CommitWriteBuffer(target);
-}
-
-int64_t GetFrameCount() {
-    return g_frame_count.load(std::memory_order_acquire);
-}
-
-bool BlankFrame(int64_t expectedFrameCount) {
-    if (!g_frame_buffers_initialized.load(std::memory_order_acquire)) {
-        return false;
-    }
-
-    std::lock_guard<std::mutex> lock(g_write_mutex);
-    // 调用方下结论之后来过真帧：那一帧才是屏上现在的样子，盖成黑帧它又不再重绘就一直黑下去
-    if (g_frame_count.load(std::memory_order_acquire) != expectedFrameCount) {
-        return false;
-    }
-
-    // 还没出过帧就没有残影可换
-    const FrameBuffer *current = LockCurrentFrame();
-    if (!current) {
-        return false;
-    }
-    const bool alreadyBlank = current->frame_count == BLANK_FRAME_COUNT;
-    UnlockFrame(current);
-    if (alreadyBlank) {
-        return false;
-    }
-
-    FrameBuffer *blank = AcquireWriteBufferPatiently();
-    if (!blank) {
-        return false;
-    }
-    // 不动 g_frame_count：awaitFirstFrame 与帧率估算都拿它当「来过真帧」
-    memset(blank->bgr_data, 0, blank->bgr_size);
-    blank->frame_count = BLANK_FRAME_COUNT;
-    return CommitWriteBuffer(blank);
-}
-
-BRIDGE_API FrameInfo GetLockedPixels() {
-    FrameInfo result = {0};
-    const FrameBuffer *frame = LockCurrentFrame();
-    if (!frame) {
-        return result;
-    }
-
-    if (!frame->bgr_data) {
-        UnlockFrame(frame);
-        return result;
-    }
-
-    result.width = frame->width;
-    result.height = frame->height;
-    result.stride = frame->width * 3;
-    result.length = static_cast<uint32_t>(frame->bgr_size);
-    result.data = frame->bgr_data;
-    result.frame_ref = const_cast<FrameBuffer *>(frame);
-    return result;
-}
-
-BRIDGE_API int UnlockPixels(FrameInfo info) {
-    if (info.frame_ref) {
-        UnlockFrame(reinterpret_cast<const FrameBuffer *>(info.frame_ref));
-    }
-    return 0;
-}
-
-static jobject BuildArgb8888BitmapFromBgr(JNIEnv *env, const uint8_t *bgr, int width, int height) {
+jobject BuildArgb8888BitmapFromBgr(JNIEnv *env, const uint8_t *bgr, int width, int height) {
     jclass bitmapClass = env->FindClass("android/graphics/Bitmap");
     jclass configClass = env->FindClass("android/graphics/Bitmap$Config");
     if (!bitmapClass || !configClass) {
@@ -402,18 +181,13 @@ static jobject BuildArgb8888BitmapFromBgr(JNIEnv *env, const uint8_t *bgr, int w
 
     jobject bitmap = env->CallStaticObjectMethod(bitmapClass, createBitmapMethod, width, height,
                                                  argb8888Config);
-    if (env->ExceptionCheck()) {
-        // createBitmap 可能因 OOM 抛异常，清除后按失败处理
+    if (env->ExceptionCheck() || !bitmap) {
         env->ExceptionClear();
-        return nullptr;
-    }
-    if (!bitmap) {
         return nullptr;
     }
 
     void *pixels = nullptr;
-    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS ||
-        !pixels) {
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS || !pixels) {
         return nullptr;
     }
 
@@ -423,42 +197,345 @@ static jobject BuildArgb8888BitmapFromBgr(JNIEnv *env, const uint8_t *bgr, int w
         return nullptr;
     }
 
-    uint8_t *dst = static_cast<uint8_t *>(pixels);
+    auto *dst = static_cast<uint8_t *>(pixels);
     const uint8_t *src = bgr;
+    const size_t srcRowBytes = static_cast<size_t>(width) * 3;
     for (int y = 0; y < height; ++y) {
+        const uint8_t *s = src + static_cast<size_t>(y) * srcRowBytes;
+        uint8_t *d = dst + static_cast<size_t>(y) * info.stride;
         for (int x = 0; x < width; ++x) {
-            dst[x * 4 + 0] = src[x * 3 + 2];
-            dst[x * 4 + 1] = src[x * 3 + 1];
-            dst[x * 4 + 2] = src[x * 3 + 0];
-            dst[x * 4 + 3] = 255;
+            d[0] = s[2];
+            d[1] = s[1];
+            d[2] = s[0];
+            d[3] = 255;
+            s += 3;
+            d += 4;
         }
-        dst += info.stride;
-        src += static_cast<size_t>(width) * 3;
     }
+
     AndroidBitmap_unlockPixels(env, bitmap);
     return bitmap;
 }
 
+} // namespace
+
+void InitShmNotifier(JavaVM *vm, JNIEnv *env, jclass nativeBridgeClass) {
+    g_jvm = vm;
+    g_bridge_cls = static_cast<jclass>(env->NewGlobalRef(nativeBridgeClass));
+    g_on_shm_changed = env->GetStaticMethodID(nativeBridgeClass, "onShmChanged", "(II)V");
+    g_on_shm_detached = env->GetStaticMethodID(nativeBridgeClass, "onShmDetached", "(I)V");
+    if (CheckJNIException(env, "InitShmNotifier")) {
+        g_on_shm_changed = nullptr;
+        g_on_shm_detached = nullptr;
+    }
+}
+
+void ReleaseShmNotifier(JNIEnv *env) {
+    std::lock_guard lifecycle_lock(g_lifecycle_mutex);
+    g_on_shm_changed = nullptr;
+    g_on_shm_detached = nullptr;
+    if (g_bridge_cls && env) {
+        env->DeleteGlobalRef(g_bridge_cls);
+    }
+    g_bridge_cls = nullptr;
+    g_jvm = nullptr;
+}
+
+void ClearRemotePinnedSlot() {
+    std::lock_guard lock(g_ctrl_ptr_mutex);
+    if (auto *ctrl = g_active_ctrl.load(std::memory_order_acquire)) {
+        ctrl->pinned_slot.store(-1, std::memory_order_seq_cst);
+    }
+}
+
+void PushCurrentShm() {
+    int pfd = -1;
+    int cfd = -1;
+    {
+        std::lock_guard lock(g_write_mutex);
+        if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
+            g_shm.mem.pixels_fd < 0 || g_shm.mem.ctrl_fd < 0) {
+            return;
+        }
+        pfd = fcntl(g_shm.mem.pixels_fd, F_DUPFD_CLOEXEC, 0);
+        cfd = fcntl(g_shm.mem.ctrl_fd, F_DUPFD_CLOEXEC, 0);
+    }
+    if (pfd >= 0 && cfd >= 0) {
+        NotifyShmChanged(pfd, cfd);
+    }
+    if (pfd >= 0) close(pfd);
+    if (cfd >= 0) close(cfd);
+}
+
+namespace {
+
+void ReleaseFrameBuffersLifecycleLocked() {
+    int detachedEpoch = -1;
+    {
+        std::lock_guard lock(g_write_mutex);
+        if (!g_frame_buffers_initialized.load(std::memory_order_acquire) && g_shm.mem.pixels_fd < 0) {
+            return;
+        }
+        g_frame_buffers_initialized.store(false, std::memory_order_release);
+        detachedEpoch = g_shm.epoch;
+        if (g_shm.mem.ctrl) {
+            g_shm.mem.ctrl->active.store(0, std::memory_order_release);
+        }
+
+        // 等本进程局部读结束（如截图编码）；worker 持有独立只读 fd 与映射，无需睡眠等待 pinned_slot
+        for (int i = 0; i < bridge_shm::kSlotCount; ++i) {
+            g_release_slot.store(i, std::memory_order_release);
+            while (g_local_reader_counts[i].load(std::memory_order_acquire) > 0) {
+                std::this_thread::yield();
+            }
+        }
+
+        // munmap 前清空 g_active_ctrl，确保 ClearRemotePinnedSlot 不会访问已解除映射的控制页
+        {
+            std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
+            g_active_ctrl.store(nullptr, std::memory_order_release);
+        }
+
+        g_release_slot.store(-1, std::memory_order_release);
+        DestroyShmResourcesLocked();
+        g_last_frame_count.store(0, std::memory_order_release);
+    }
+
+    if (detachedEpoch > 0) {
+        NotifyShmDetached(detachedEpoch);
+    }
+}
+
+} // namespace
+
+void InitFrameBuffers(int width, int height) {
+    if (width <= 0 || height <= 0 || width > INT_MAX / 3) {
+        LOGE("InitFrameBuffers: invalid dimensions %dx%d", width, height);
+        return;
+    }
+    const size_t stride = static_cast<size_t>(width) * 3u;
+    const size_t heightSz = static_cast<size_t>(height);
+    if (heightSz > SIZE_MAX / stride) {
+        LOGE("InitFrameBuffers: rawBgr overflow %dx%d", width, height);
+        return;
+    }
+    const size_t rawBgr = stride * heightSz;
+    if (rawBgr > static_cast<size_t>(INT_MAX) - 63u) {
+        LOGE("InitFrameBuffers: slotSize overflow %dx%d raw=%zu", width, height, rawBgr);
+        return;
+    }
+    const size_t slotSize = bridge_shm::AlignSlotSize64(rawBgr);
+    if (slotSize > SIZE_MAX / bridge_shm::kSlotCount) {
+        LOGE("InitFrameBuffers: pixelsTotal overflow slot=%zu", slotSize);
+        return;
+    }
+    const size_t pixelsTotal = slotSize * bridge_shm::kSlotCount;
+
+    std::lock_guard lifecycle_lock(g_lifecycle_mutex);
+    ReleaseFrameBuffersLifecycleLocked();
+
+    // worker 与本进程同为 shell 域，本地分配即可映射
+    const int pixelsFd = ASharedMemory_create("maameow_fb_px", pixelsTotal);
+    if (pixelsFd < 0) {
+        LOGE("InitFrameBuffers: ASharedMemory_create(pixels, %zu) failed errno=%d", pixelsTotal, errno);
+        return;
+    }
+    const int ctrlFd = ASharedMemory_create("maameow_fb_ctrl", bridge_shm::kCtrlPageSize);
+    if (ctrlFd < 0) {
+        LOGE("InitFrameBuffers: ASharedMemory_create(ctrl) failed errno=%d", errno);
+        close(pixelsFd);
+        return;
+    }
+
+    bridge_shm::ShmMappedBuffers mapped{};
+    if (!bridge_shm::MapShmPair(pixelsFd, pixelsTotal, true, ctrlFd, &mapped)) {
+        LOGE("InitFrameBuffers: MapShmPair failed errno=%d", errno);
+        return;
+    }
+
+    const int epoch = g_epoch_counter.fetch_add(1, std::memory_order_acq_rel) + 1;
+    auto *ctrl = mapped.ctrl;
+    bridge_shm::InitCtrlHeader(
+            ctrl,
+            static_cast<uint32_t>(epoch),
+            static_cast<uint32_t>(width),
+            static_cast<uint32_t>(height),
+            static_cast<uint32_t>(stride),
+            static_cast<uint32_t>(slotSize),
+            GetSessionNonce());
+    for (int i = 0; i < bridge_shm::kSlotCount; ++i) {
+        g_local_reader_counts[i].store(0, std::memory_order_relaxed);
+    }
+    ctrl->active.store(1, std::memory_order_release);
+
+    int notifyPixelsFd = -1;
+    int notifyCtrlFd = -1;
+    {
+        std::lock_guard lock(g_write_mutex);
+        g_shm.epoch = epoch;
+        g_shm.width = width;
+        g_shm.height = height;
+        g_shm.stride = static_cast<int>(stride);
+        g_shm.slot_size = slotSize;
+            g_shm.mem = mapped;
+        {
+            std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
+            g_active_ctrl.store(ctrl, std::memory_order_release);
+        }
+        g_last_frame_count.store(0, std::memory_order_release);
+        g_frame_buffers_initialized.store(true, std::memory_order_release);
+
+        // 持锁期间立刻 dup 独立 fd 供通知使用，避免释放锁后与销毁竞态
+        notifyPixelsFd = fcntl(mapped.pixels_fd, F_DUPFD_CLOEXEC, 0);
+        notifyCtrlFd = fcntl(mapped.ctrl_fd, F_DUPFD_CLOEXEC, 0);
+    }
+
+    LOGI("InitFrameBuffers: SHM ready epoch=%d %dx%d slot=%zu total=%zu",
+         epoch, width, height, slotSize, pixelsTotal);
+    if (notifyPixelsFd >= 0 && notifyCtrlFd >= 0) {
+        NotifyShmChanged(notifyPixelsFd, notifyCtrlFd);
+    } else {
+        LOGE("InitFrameBuffers: dup notify fds failed");
+    }
+    if (notifyPixelsFd >= 0) close(notifyPixelsFd);
+    if (notifyCtrlFd >= 0) close(notifyCtrlFd);
+}
+
+void ReleaseFrameBuffers() {
+    std::lock_guard lifecycle_lock(g_lifecycle_mutex);
+    ReleaseFrameBuffersLifecycleLocked();
+}
+
+std::string DescribeFrameBufferRelease() {
+    const int slot = g_release_slot.load(std::memory_order_acquire);
+    if (slot < 0 || slot >= bridge_shm::kSlotCount) {
+        return {};
+    }
+    char buf[96];
+    snprintf(buf, sizeof(buf), "slot=%d local_readers=%d", slot,
+             g_local_reader_counts[slot].load(std::memory_order_acquire));
+    return buf;
+}
+
+void PublishArrivedFrame(int64_t frameId) {
+    if (frameId <= 0) {
+        return;
+    }
+    std::lock_guard ctrl_lock(g_ctrl_ptr_mutex);
+    if (auto *ctrl = g_active_ctrl.load(std::memory_order_acquire)) {
+        ctrl->frame_count.store(frameId, std::memory_order_release);
+        g_last_frame_count.store(frameId, std::memory_order_release);
+    }
+}
+
+bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId) {
+    if (!buffer || frameId <= 0 || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
+        return false;
+    }
+
+    std::lock_guard lock(g_write_mutex);
+    if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
+        !g_shm.mem.ctrl || !g_shm.mem.pixels_base) {
+        return false;
+    }
+    if (g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire) >= frameId) {
+        return true;
+    }
+    AHardwareBuffer_Desc desc{};
+    AHardwareBuffer_describe(buffer, &desc);
+    if (desc.width < static_cast<uint32_t>(g_shm.width) ||
+        desc.height < static_cast<uint32_t>(g_shm.height) ||
+        desc.stride < desc.width ||
+        desc.stride > static_cast<uint32_t>(SIZE_MAX / 4u)) {
+        LOGW("WriteHardwareBufferToFrame: buffer desc mismatch %ux%u stride=%u vs shm %dx%d",
+             desc.width, desc.height, desc.stride, g_shm.width, g_shm.height);
+        return false;
+    }
+
+    const int slot = AcquireWriteSlotPatientlyLocked();
+    if (slot < 0) {
+        return false;
+    }
+
+    void *srcAddr = nullptr;
+    if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &srcAddr) != 0) {
+        return false;
+    }
+    if (!srcAddr) {
+        AHardwareBuffer_unlock(buffer, nullptr);
+        return false;
+    }
+    uint8_t *dst = g_shm.mem.pixels_base + static_cast<size_t>(slot) * g_shm.slot_size;
+    ProcessFrameDataV2(static_cast<uint8_t *>(srcAddr), dst, g_shm.width, g_shm.height,
+                       static_cast<size_t>(desc.stride) * 4u);
+    AHardwareBuffer_unlock(buffer, nullptr);
+
+    g_shm.mem.ctrl->slot_frame[slot].store(frameId, std::memory_order_release);
+    g_shm.mem.ctrl->latest_slot.store(slot, std::memory_order_seq_cst);
+    g_shm.mem.ctrl->published_frame.store(frameId, std::memory_order_release);
+    return true;
+}
+
+int64_t GetFrameCount() {
+    return g_last_frame_count.load(std::memory_order_acquire);
+}
+
+bool BlankFrame(int64_t expectedFrameCount) {
+    if (expectedFrameCount <= 0 || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
+        return false;
+    }
+
+    std::lock_guard lock(g_write_mutex);
+    if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
+        !g_shm.mem.ctrl || !g_shm.mem.pixels_base) {
+        return false;
+    }
+    if (g_shm.mem.ctrl->frame_count.load(std::memory_order_acquire) != expectedFrameCount ||
+        g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire) > expectedFrameCount) {
+        return false;
+    }
+    const int32_t cur = g_shm.mem.ctrl->latest_slot.load(std::memory_order_acquire);
+    if (cur >= 0 && cur < bridge_shm::kSlotCount &&
+        g_shm.mem.ctrl->slot_frame[cur].load(std::memory_order_acquire) == bridge_shm::kBlankFrameCount &&
+        g_shm.mem.ctrl->published_frame.load(std::memory_order_acquire) >= expectedFrameCount) {
+        return false;
+    }
+
+    const int slot = AcquireWriteSlotPatientlyLocked();
+    if (slot < 0) {
+        return false;
+    }
+    uint8_t *dst = g_shm.mem.pixels_base + static_cast<size_t>(slot) * g_shm.slot_size;
+    std::memset(dst, 0, static_cast<size_t>(g_shm.width) * g_shm.height * 3);
+    g_shm.mem.ctrl->slot_frame[slot].store(bridge_shm::kBlankFrameCount, std::memory_order_release);
+    g_shm.mem.ctrl->latest_slot.store(slot, std::memory_order_seq_cst);
+    g_shm.mem.ctrl->published_frame.store(expectedFrameCount, std::memory_order_release);
+    return true;
+}
+
 jobject CreateFrameBufferBitmap(JNIEnv *env) {
-    FrameInfo frame = GetLockedPixels();
-    if (!frame.data || frame.width == 0 || frame.height == 0 || frame.length == 0) {
-        UnlockPixels(frame);
-        return nullptr;
+    int slot = -1;
+    int width = 0;
+    int height = 0;
+    const uint8_t *bgr = nullptr;
+    {
+        std::lock_guard lock(g_write_mutex);
+        if (!g_frame_buffers_initialized.load(std::memory_order_acquire) ||
+            !g_shm.mem.ctrl || !g_shm.mem.pixels_base) {
+            return nullptr;
+        }
+        slot = g_shm.mem.ctrl->latest_slot.load(std::memory_order_acquire);
+        if (slot < 0 || slot >= bridge_shm::kSlotCount ||
+            g_shm.mem.ctrl->slot_frame[slot].load(std::memory_order_acquire) == 0) {
+            return nullptr;
+        }
+        g_local_reader_counts[slot].fetch_add(1, std::memory_order_acquire);
+        width = g_shm.width;
+        height = g_shm.height;
+        bgr = g_shm.mem.pixels_base + static_cast<size_t>(slot) * g_shm.slot_size;
     }
 
-    // 拷出 BGR 数据后立即解锁，把持锁时间压到一次 memcpy，避免和采集 / MAA core 抢缓冲区
-    auto *bgrCopy = static_cast<uint8_t *>(malloc(frame.length));
-    if (!bgrCopy) {
-        UnlockPixels(frame);
-        return nullptr;
-    }
-    memcpy(bgrCopy, frame.data, frame.length);
-    const int width = static_cast<int>(frame.width);
-    const int height = static_cast<int>(frame.height);
-    UnlockPixels(frame);
-
-    // 此时已不持有帧锁，bitmap 分配/转换不再阻塞采集
-    jobject bitmap = BuildArgb8888BitmapFromBgr(env, bgrCopy, width, height);
-    free(bgrCopy);
+    jobject bitmap = BuildArgb8888BitmapFromBgr(env, bgr, width, height);
+    g_local_reader_counts[slot].fetch_sub(1, std::memory_order_release);
     return bitmap;
 }

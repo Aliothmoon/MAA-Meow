@@ -3,7 +3,7 @@
 """
 MAA Core Download & Deploy Script
 Download prebuilt MAA Core artifacts from GitHub Release,
-deploy resources to assets and shared libraries to jniLibs.
+deploy resources to app/maa-resources (packed into maa_base.pak at build time) and shared libraries to jniLibs.
 
 usage:
     python scripts/setup_maa_core.py                    # download latest release and deploy
@@ -12,7 +12,7 @@ usage:
     python scripts/setup_maa_core.py --maafw-tag v5.13.0-beta.5  # override the MaaFramework control unit (default: DEFAULT_MAAFW_TAG)
     python scripts/setup_maa_core.py --maafw-tag ""              # keep the control unit bundled by MAA
 
-Note: target directories (assets/MaaSync/MaaResource and jniLibs/<abi>/<MAA *.so>)
+Note: target directories (app/maa-resources and jniLibs/<abi>/<MAA *.so>)
 are always cleaned before deploy to avoid stale files from previous versions.
 """
 
@@ -67,7 +67,7 @@ MAAFW_ASSET_ARCH = {"arm64-v8a": "aarch64", "x86_64": "x86_64"}
 DEFAULT_MAAFW_TAG = "v5.15.0"
 
 # Target paths (relative to project root)
-ASSETS_RESOURCE_DIR = "app/src/main/assets/MaaSync/MaaResource"
+RESOURCE_INPUT_DIR = "app/maa-resources"
 JNILIBS_DIR = "app/src/main/jniLibs"
 CACHE_DIR = ".maa-cache"
 VERSION_FILE = ".maaversion"
@@ -191,13 +191,13 @@ def find_android_assets(assets: list) -> dict:
 
 
 def extract_and_deploy(tarball: Path, abi: str, project_root: Path):
-    assets_dir = project_root / ASSETS_RESOURCE_DIR
+    assets_dir = project_root / RESOURCE_INPUT_DIR
     jnilib_dir = project_root / JNILIBS_DIR / abi
 
     if jnilib_dir.exists():
-        # Only delete MAA-related .so files, keep libjnidispatch.so etc.
+        # jniLibs only holds MAA's prebuilt .so files (JNA's libjnidispatch.so is no longer used)
         for f in jnilib_dir.iterdir():
-            if f.suffix == ".so" and f.name != "libjnidispatch.so":
+            if f.suffix == ".so":
                 f.unlink()
                 print(f"    [DELETE] {abi}/{f.name}")
 
@@ -427,7 +427,7 @@ def main():
         sys.exit(1)
 
     # 下载和选包都成功后才清旧资源，失败时保留上一次的完整部署
-    assets_dir = project_root / ASSETS_RESOURCE_DIR
+    assets_dir = project_root / RESOURCE_INPUT_DIR
     if assets_dir.exists():
         print(f"[DELETE] Cleaning resource dir: {assets_dir}")
         shutil.rmtree(assets_dir)
@@ -456,7 +456,7 @@ def main():
         if jnilib_dir.exists():
             so_files = [f.name for f in jnilib_dir.iterdir() if f.suffix == ".so"]
             print(f"  {abi}/: {', '.join(sorted(so_files))}")
-    assets_dir = project_root / ASSETS_RESOURCE_DIR
+    assets_dir = project_root / RESOURCE_INPUT_DIR
     if assets_dir.exists():
         file_count = sum(1 for f in assets_dir.rglob("*") if f.is_file())
         total_size = sum(f.stat().st_size for f in assets_dir.rglob("*") if f.is_file())

@@ -94,7 +94,7 @@ internal object TelemetryMissed {
     }.getOrDefault("unknown")
 
 
-    private fun isSwipeClean(desc: String): Boolean {
+    internal fun isSwipeClean(desc: String): Boolean {
         if (desc.isEmpty()) return false
         val lower = desc.lowercase(Locale.ROOT)
         return SWIPE_CLEAN_MARKERS.any { it in lower }

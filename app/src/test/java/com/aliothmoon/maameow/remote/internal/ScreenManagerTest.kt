@@ -2,15 +2,18 @@ package com.aliothmoon.maameow.remote.internal
 
 import com.aliothmoon.maameow.remote.recovery.RecoveryJournalStore
 import com.aliothmoon.maameow.third.Ln
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -26,7 +29,7 @@ class ScreenManagerTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Ln::class)
+        clearStaticMockk(Ln::class)
         every { Ln.i(any()) } just runs
         every { Ln.w(any()) } just runs
         every { Ln.e(any()) } just runs
@@ -41,7 +44,6 @@ class ScreenManagerTest {
         ScreenManager.clearForcedDisplaySize()
         ScreenManager.ops = defaultOps
         RecoveryJournalStore.deactivate()
-        unmockkStatic(Ln::class)
     }
 
     @Test
@@ -76,5 +78,16 @@ class ScreenManagerTest {
 
         override fun setForcedDisplaySize(width: Int, height: Int): Boolean = setResult
         override fun clearForcedDisplaySize(): Boolean = clearResult
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class)
     }
 }

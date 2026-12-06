@@ -28,6 +28,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.presentation.LocalFloatingWindowContext
 import com.aliothmoon.maameow.presentation.ProvideInputFocusManager
@@ -38,8 +40,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import org.koin.core.context.GlobalContext
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 @RunWith(AndroidJUnit4::class)
 class CoreCharSelectorCursorTest {
@@ -97,15 +100,31 @@ class CoreCharSelectorCursorTest {
 
     private fun showSelector(floating: Boolean = false) {
         val isolatedContext = object : ContextWrapper(context) {
+            override fun getFilesDir(): File = files.root
             override fun getExternalFilesDir(type: String?): File = files.root
         }
-        val paths = MaaPathConfig(isolatedContext, GlobalContext.get().get())
-        File(paths.resourceDir, "roguelike/cursor-test/recruitment.json").apply {
-            parentFile!!.mkdirs()
-            writeText("""{"priority":[{"opers":[{"name":"丰川祥子","is_start":true},{"name":"W","is_start":true}]}]}""")
+        val paths = MaaPathConfig(isolatedContext)
+        val zip = File(files.root, "cursor_test.zip")
+        ZipOutputStream(zip.outputStream()).use { zos ->
+            val entries = listOf(
+                "MaaResource-main/resource/version.json" to """{"last_updated":"9999-12-31 23:59:59.000"}""",
+                "MaaResource-main/resource/battle_data.json" to """{"chars":{"char_001":{"name":"丰川祥子","profession":"GUARD","rarity":6},"char_002":{"name":"W","profession":"SNIPER","rarity":6}}}""",
+                "MaaResource-main/resource/roguelike/cursor-test/recruitment.json" to """{"priority":[{"opers":[{"name":"丰川祥子","is_start":true},{"name":"W","is_start":true}]}]}""",
+            )
+            for ((name, content) in entries) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray())
+                zos.closeEntry()
+            }
         }
-        val resources = ResourceDataManager(paths)
-        runBlocking { resources.load() }
+        runBlocking {
+            val repacker = ResourcePackRepacker()
+            val staged = repacker.stageFromZip(zip, paths.overlayPackFile).getOrThrow()
+            repacker.commitStagedPack(staged.stagedFile, paths.overlayPackFile, staged.result)
+        }
+        val resources = MaaFileSystem(isolatedContext, paths).use { source ->
+            ResourceDataManager(source).also { runBlocking { it.load() } }
+        }
         var value by mutableStateOf("")
         composeRule.setContent {
             MaterialTheme {

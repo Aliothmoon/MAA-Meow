@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.manager
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.clearMocks
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import kotlinx.coroutines.TimeoutCancellationException
@@ -12,11 +13,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import java.util.concurrent.TimeoutException
 
@@ -25,17 +27,9 @@ class RemoteServiceManagerConnectTest {
 
     @Before
     fun setUp() {
-        // RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
-        mockkObject(ShizukuManager, RootManager)
-        every { ShizukuManager.isAvailable() } returns true
-        every { ShizukuManager.isGranted() } returns true
-        every { RootManager.isAvailable() } returns false
-        every { RootManager.isGranted() } returns false
-        mockkObject(RemoteServiceManager)
+        clearMocks(ShizukuManager, RootManager, RemoteServiceManager)
+        stubBackends()
     }
-
-    @After
-    fun tearDown() = unmockkAll()
 
     @Test
     fun connected_returnsNull() = runBlocking {
@@ -92,5 +86,27 @@ class RemoteServiceManagerConnectTest {
     @Test
     fun shortCause_fallsBackToClassName() {
         assertEquals("IllegalStateException", RemoteServiceManager.shortCause(IllegalStateException()))
+    }
+
+    companion object {
+        private fun stubBackends() {
+            every { ShizukuManager.isAvailable() } returns true
+            every { ShizukuManager.isGranted() } returns true
+            every { RootManager.isAvailable() } returns false
+            every { RootManager.isGranted() } returns false
+        }
+
+        // object mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次；RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
+        @JvmStatic
+        @BeforeClass
+        fun mockObjects() {
+            mockkObject(ShizukuManager, RootManager)
+            stubBackends()
+            mockkObject(RemoteServiceManager)
+        }
+
+        @JvmStatic
+        @AfterClass
+        fun unmockObjects() = unmockkAll()
     }
 }

@@ -1,16 +1,18 @@
 package com.aliothmoon.maameow.remote.internal
 
 import com.aliothmoon.maameow.third.Ln
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 
 class VirtualDisplayManagerTest {
@@ -22,12 +24,9 @@ class VirtualDisplayManagerTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Ln::class)
+        clearStaticMockk(Ln::class)
         every { Ln.w(any()) } just runs
     }
-
-    @After
-    fun tearDown() = unmockkStatic(Ln::class)
 
     private fun combined(sdkInt: Int) =
         VirtualDisplayManager.flagTiers(sdkInt).map { tier -> tier.fold(0, Int::or) }
@@ -112,5 +111,16 @@ class VirtualDisplayManagerTest {
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals(listOf(1), tried)
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(Ln::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(Ln::class)
     }
 }

@@ -69,6 +69,28 @@ class HotUpdateSyncTest {
     }
 
     @Test
+    fun guiOnlyChange_keepsCoreRevision() = runTest {
+        coEvery { api.fetch(MaaApi.STAGE_ACTIVITY_API) } returns changed
+        val sync = sync()
+
+        sync.refreshAsync("Official").await()
+
+        assertEquals(1, sync.revision.value)
+        assertEquals(0, sync.coreRevision.value)
+    }
+
+    @Test
+    fun resourceChange_bumpsCoreRevision() = runTest {
+        coEvery { api.fetch(MaaApi.getGlobalTasksApi("YoStarEN")) } returns changed
+        val sync = sync()
+
+        sync.refreshAsync("YoStarEN").await()
+
+        assertEquals(1, sync.revision.value)
+        assertEquals(1, sync.coreRevision.value)
+    }
+
+    @Test
     fun globalClient_alsoFetchesItsTasks() = runTest {
         sync().refreshAsync("YoStarJP").await()
 

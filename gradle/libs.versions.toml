@@ -30,7 +30,6 @@ datastore = "1.3.0"
 window = "1.5.1"
 
 # Third-party libraries
-jna = "5.18.1" # 5.19.x 只动了桌面平台绑定，Android 没收益
 fastjson2 = "2.0.66.android8"
 shizuku = "13.1.5"
 libsu = "6.0.0"
@@ -42,6 +41,8 @@ angusMail = "2.0.5"
 angusActivation = "2.0.3"
 jakartaActivationApi = "2.1.4"
 sentry = "8.66.0"
+bytehook = "1.1.2"
+shadowhook = "2.0.1"
 
 # GitHub libraries
 composeMarkdown = "0.7.3"
@@ -96,7 +97,6 @@ koin-androidx-compose = { group = "io.insert-koin", name = "koin-androidx-compos
 koin-test = { group = "io.insert-koin", name = "koin-test", version.ref = "koin" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-window = { group = "androidx.window", name = "window", version.ref = "window" }
-jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 fastjson2 = { group = "com.alibaba.fastjson2", name = "fastjson2", version.ref = "fastjson2" }
 device-compat = { group = "com.github.getActivity", name = "DeviceCompat", version.ref = "deviceCompat" }
 kotlinpoet = { module = "com.squareup:kotlinpoet", version.ref = "kotlinpoet" }
@@ -114,6 +114,9 @@ angus-mail = { group = "org.eclipse.angus", name = "jakarta.mail", version.ref =
 angus-activation = { group = "org.eclipse.angus", name = "angus-activation", version.ref = "angusActivation" }
 jakarta-activation-api = { group = "jakarta.activation", name = "jakarta.activation-api", version.ref = "jakartaActivationApi" }
 sentry-android-core = { group = "io.sentry", name = "sentry-android-core", version.ref = "sentry" }
+bytehook = { group = "com.bytedance", name = "bytehook", version.ref = "bytehook" }
+shadowhook = { group = "com.bytedance.android", name = "shadowhook", version.ref = "shadowhook" }
+android-gradle-api = { module = "com.android.tools.build:gradle-api", version.ref = "agp" }
 compose-markdown = { group = "com.github.jeziellago", name = "compose-markdown", version.ref = "composeMarkdown" }
 reorderable = { group = "sh.calvin.reorderable", name = "reorderable", version.ref = "reorderable" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }

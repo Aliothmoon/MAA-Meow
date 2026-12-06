@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.preferences
 
+import com.aliothmoon.maameow.data.migration.LegacyResourcePath
 import android.content.Context
 import android.content.res.Configuration
 import androidx.datastore.core.DataStore
@@ -226,12 +227,12 @@ class TaskChainState(
                 val prefs = context.store.data.first()
                 val storedActiveId = prefs[ACTIVE_PROFILE_KEY]
 
-                val decodedProfiles = prefs[PROFILES_KEY]?.let {
+                val rawProfiles = prefs[PROFILES_KEY]?.let {
                     runCatching { json.decodeFromString<List<TaskProfile>>(it) }.onFailure { e ->
                         Timber.e(e, "TaskChainState decodeFromString error")
                     }.getOrNull()
-                }?.migrated()
-                val storedProfiles = decodedProfiles?.let { adoptReclamation(it, storedActiveId) }
+                }
+                val storedProfiles = rawProfiles?.migrated()?.let { adoptReclamation(it, storedActiveId) }
 
                 val needsDefaultProfile = storedProfiles.isNullOrEmpty()
 
@@ -245,9 +246,9 @@ class TaskChainState(
                 val activeProfile =
                     profiles.firstOrNull { it.id == storedActiveId } ?: profiles.first()
 
-                // 迁出生息演算会换成新列表
+                // 迁移改写（旧路径、生息演算迁出等）要落盘，按内容比较
                 val needsSync = needsDefaultProfile || storedActiveId != activeProfile.id ||
-                        storedProfiles !== decodedProfiles
+                        storedProfiles != rawProfiles
 
                 locked {
                     profileListRecreated = needsDefaultProfile
@@ -715,7 +716,17 @@ class TaskChainState(
     /** 旧配置迁移与取值校正，两个解码入口（DataStore 载入与导入备份）共用 */
     private fun List<TaskProfile>.migrated(): List<TaskProfile> = map { profile ->
         profile.copy(
-            chain = profile.chain.map { it.copy(config = it.config.migrate()) },
+            chain = profile.chain.map { node ->
+                val config = node.config.migrate()
+                // 旧版存的外置 Maa/resource/ 预设路径一次性改写为 VFS 路径
+                node.copy(
+                    config = if (config is InfrastConfig) {
+                        config.copy(customInfrastFile = LegacyResourcePath.rewrite(config.customInfrastFile))
+                    } else {
+                        config
+                    },
+                )
+            },
             // 手改的备份可能越界，界面显示与实际生效须一致
             runDurationLimitMinutes = profile.runDurationLimitMinutes
                 ?.coerceIn(RunDurationLimit.MIN_MINUTES, RunDurationLimit.MAX_MINUTES),

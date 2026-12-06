@@ -15,17 +15,14 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.ConfigBackupManager
 import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.domain.models.AutoDownloadPolicy
-import com.aliothmoon.maameow.domain.models.CoreDataLocation
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.domain.notification.LiveUpdatePublisher
 import com.aliothmoon.maameow.domain.service.AchievementReporter
-import com.aliothmoon.maameow.domain.service.CoreDataPusher
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
-import com.aliothmoon.maameow.domain.service.ResourceInitService
+import com.aliothmoon.maameow.domain.service.update.UpdateService
 import com.aliothmoon.maameow.domain.state.isIdle
-import com.aliothmoon.maameow.domain.usecase.SwitchCoreDataLocationUseCase
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.utils.InputTooLargeException
@@ -62,14 +59,12 @@ class SettingsViewModel(
     private val appSettingsManager: AppSettingsManager,
     private val permissionManager: PermissionManager,
     private val configBackupManager: ConfigBackupManager,
+    private val updateService: UpdateService,
     private val resourceLoader: MaaResourceLoader,
     private val achievementReporter: AchievementReporter,
     private val backgroundImageStore: BackgroundImageStore,
-    private val coreDataPusher: CoreDataPusher,
-    private val switchCoreDataLocation: SwitchCoreDataLocationUseCase,
     private val compositionService: MaaCompositionService,
     private val livePublisher: LiveUpdatePublisher,
-    private val resourceInitService: ResourceInitService,
 ) : ViewModel() {
 
     // ========== 导入导出 ==========
@@ -189,63 +184,20 @@ class SettingsViewModel(
         }
     }
 
-    // ========== MaaCore 数据目录 ==========
+    // ========== 重置内置资源 ==========
 
-    val coreDataLocation: StateFlow<CoreDataLocation> = appSettingsManager.coreDataLocation
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), appSettingsManager.coreDataLocation.value)
-
-    private val _pendingCoreDataLocation = MutableStateFlow<CoreDataLocation?>(null)
-    val pendingCoreDataLocation: StateFlow<CoreDataLocation?> = _pendingCoreDataLocation.asStateFlow()
-
-    private val _showClearCoreDataDialog = MutableStateFlow(false)
-    val showClearCoreDataDialog: StateFlow<Boolean> = _showClearCoreDataDialog.asStateFlow()
-
-    fun requestCoreDataLocationChange(target: CoreDataLocation) {
-        if (target == appSettingsManager.coreDataLocation.value) return
-        _pendingCoreDataLocation.value = target
-    }
-
-    fun dismissCoreDataLocationChange() {
-        _pendingCoreDataLocation.value = null
-    }
-
-    fun confirmCoreDataLocationChange() {
-        val target = _pendingCoreDataLocation.value ?: return
-        _pendingCoreDataLocation.value = null
-        viewModelScope.launch { switchCoreDataLocation(target) }
-    }
-
-    private fun coreBusy(message: Int = R.string.settings_core_data_clear_busy): Boolean {
+    private fun coreBusy(message: Int): Boolean {
         if (compositionService.state.value.isIdle) return false
         _settingsMessage.value = uiTextOf(message)
         return true
     }
 
+    /** 清除普通资源更新叠加包，恢复为 APK 内置只读基线 */
     fun reInitializeResources() {
         if (coreBusy(R.string.settings_reinit_resource_busy)) return
-        viewModelScope.launch { resourceInitService.reInitialize() }
-    }
-
-    fun requestClearCoreData() {
-        if (coreBusy()) return
-        _showClearCoreDataDialog.value = true
-    }
-
-    fun dismissClearCoreData() {
-        _showClearCoreDataDialog.value = false
-    }
-
-    /** 清完断开提权进程，避免 core 继续引用已删的文件；下次连接重解 */
-    fun confirmClearCoreData() {
-        _showClearCoreDataDialog.value = false
-        // 对话框开着期间定时任务可能已启动
-        if (coreBusy()) return
         viewModelScope.launch {
-            val ok = coreDataPusher.clearRemote()
-            if (ok) RemoteServiceManager.unbind()
-            _settingsMessage.value = uiTextOf(
-                if (ok) R.string.settings_core_data_clear_done else R.string.settings_core_data_clear_failed
-            )
+            updateService.resetResourceOverlay()
+            _settingsMessage.value = uiTextOf(R.string.settings_reinit_resource_done)
         }
     }
 

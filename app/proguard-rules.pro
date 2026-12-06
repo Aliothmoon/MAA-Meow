@@ -4,32 +4,30 @@
 -renamesourcefileattribute SourceFile
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# JNI RegisterNatives
+# JNI RegisterNatives & native callbacks
 -keep class com.aliothmoon.maameow.bridge.NativeBridgeLib {
+    native <methods>;
+    private static void onShmChanged(int, int);
+    private static void onShmDetached(int);
+}
+-keep class com.aliothmoon.maameow.bridge.WorkerHostLib {
+    native <methods>;
+    private static void onEvent(int, byte[]);
+    private static boolean onTouch(int, int, int, int, int);
+    private static boolean onKey(int, int, int);
+    private static boolean onStartApp(java.lang.String, int, boolean);
+    private static void onWorkerExit(int, boolean, int, int);
+    private static void onDebugChanged();
+}
+-keep class com.aliothmoon.maameow.vfs.NativeVfsLib {
+    native <methods>;
+}
+-keep class com.aliothmoon.maameow.utils.log.NativeLogLib {
     native <methods>;
 }
 
-# libbridge FindClass + GetStaticMethodID
--keep class com.aliothmoon.maameow.maa.DriverClass {
-    public static boolean startApp(java.lang.String, int, boolean);
-    public static boolean touchDown(int, int, int, int);
-    public static boolean touchMove(int, int, int, int);
-    public static boolean touchUp(int, int, int, int);
-    public static boolean keyDown(int, int);
-    public static boolean keyUp(int, int);
-}
-
-# JNA：方法名即 C 符号；嵌套 Callback 整包留
--keep class com.aliothmoon.maameow.maa.** { *; }
-# libjnidispatch 只 FindClass 顶层；ptr/internal/win32 交给 R8
--keep class com.sun.jna.* { *; }
--keepclassmembers class * extends com.sun.jna.Structure { <fields>; }
--keepclassmembers class * implements com.sun.jna.Callback { <methods>; }
--dontwarn java.awt.**
-
 # Shizuku / Root 按类名拉起
 -keep class com.aliothmoon.maameow.remote.RemoteServiceImpl { <init>(); }
--keep class com.aliothmoon.maameow.remote.LogcatCaptureServiceImpl { <init>(); }
 -keep class com.aliothmoon.maameow.root.RemoteServiceStarter {
     public static void main(java.lang.String[]);
 }
@@ -37,6 +35,7 @@
     public static void main(java.lang.String[]);
 }
 -keep class com.aliothmoon.maameow.root.RootUserService { *; }
+-keep class com.aliothmoon.maameow.root.RemoteLogBootstrap { *; }
 -keep class com.aliothmoon.maameow.root.RootServiceBootstrapProvider { *; }
 
 # AIDL
@@ -44,14 +43,17 @@
 -keep class com.aliothmoon.maameow.RemoteService$Stub { *; }
 -keep class com.aliothmoon.maameow.MaaCoreService { *; }
 -keep class com.aliothmoon.maameow.MaaCoreService$Stub { *; }
--keep class com.aliothmoon.maameow.MaaCoreCallback { *; }
--keep class com.aliothmoon.maameow.MaaCoreCallback$Stub { *; }
--keep class com.aliothmoon.maameow.ILogcatService { *; }
--keep class com.aliothmoon.maameow.ILogcatService$Stub { *; }
+-keep class com.aliothmoon.maameow.ICoreHost { *; }
+-keep class com.aliothmoon.maameow.ICoreHost$Stub { *; }
+-keep class com.aliothmoon.maameow.ICoreEventCallback { *; }
+-keep class com.aliothmoon.maameow.ICoreEventCallback$Stub { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback { *; }
 -keep class com.aliothmoon.maameow.ITouchEventCallback$Stub { *; }
 -keep class com.aliothmoon.maameow.remote.PermissionGrantRequest { *; }
 -keep class com.aliothmoon.maameow.remote.PermissionStateInfo { *; }
+-keep class com.aliothmoon.maameow.remote.CoreEvent { *; }
+-keep class com.aliothmoon.maameow.remote.CoreMount { *; }
+-keep class com.aliothmoon.maameow.remote.DebugEntry { *; }
 
 -keepclasseswithmembernames class * {
     native <methods>;

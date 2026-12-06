@@ -1,69 +1,93 @@
 package com.aliothmoon.maameow.domain.service
 
+import android.os.DeadObjectException
 import android.os.IBinder
-import android.os.Process
 import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
-import com.aliothmoon.maameow.data.resource.HotUpdateSync
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
-import com.aliothmoon.maameow.manager.LogcatServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
-import com.aliothmoon.maameow.remote.ResourceFiles
-import com.aliothmoon.maameow.remote.SetupResult
-import com.aliothmoon.maameow.utils.JsonUtils
-import com.aliothmoon.maameow.utils.i18n.LocaleBootstrap.resolveSelectedLanguage
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
+import com.aliothmoon.maameow.remote.CoreMount
+import com.aliothmoon.maameow.utils.log.NativeLogLib
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 import timber.log.Timber
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.Duration.Companion.milliseconds
+import java.util.concurrent.atomic.AtomicInteger
 
 class MaaResourceLoader(
     private val pathConfig: MaaPathConfig,
     private val appSettings: AppSettingsManager,
     private val chainState: TaskChainState,
-    private val hotUpdateSync: HotUpdateSync,
-    private val resourceInitService: ResourceInitService,
-    private val coreDataPusher: CoreDataPusher,
+    private val hotUpdate: HotUpdateGate,
+    private val fileSystem: MaaFileSystem,
+    private val coreSession: CoreSession,
+    private val mountPlanner: CoreMountPlanner,
 ) {
-    // 换档重启期间抑制 reset()，主动解绑会触发 onServiceDisconnected
-    private val fullReloadInProgress = AtomicBoolean(false)
+    /**
+     * worker 内存资源态的签名：热更以外任一字段变化即重启 worker 从干净进程重装
+     * （同一路径下 MaaCore 不会重载 OCR / ONNX 模型，全球服资源也卸不掉）；只有热更变了走进程内重载
+     */
+    private data class CoreSignature(
+        val profile: String,
+        val resourceRev: Int,
+        val hotUpdateRev: Int,
+        val gamePackages: Map<String, String>,
+        val overridesEnabled: Boolean,
+        val overridesStamp: Long,
+        val invalidateSeq: Int,
+    ) {
+        fun sameExceptHotUpdate(other: CoreSignature?) = other != null && copy(hotUpdateRev = other.hotUpdateRev) == other
+    }
+
+    /** 用户改了 overrides 也要重启 worker 重新暂存；按路径、大小、修改时间粗算，目录里通常只有几个文件 */
+    private fun overridesStamp(): Long =
+        File(pathConfig.overridesDir, "resource").walkTopDown().filter { it.isFile }.sortedBy { it.path }
+            .fold(17L) { acc, f -> ((acc * 31 + f.path.hashCode()) * 31 + f.length()) * 31 + f.lastModified() }
+
+    private val restartingCore = AtomicBoolean(false)
+    private val invalidateCounter = AtomicInteger(0)
 
     private val loadMutex = Mutex()
 
-    /** 当前提权进程已加载资源的客户端，null = 该进程还没被任何资源档污染 */
+    /** 已接触过 LoadResource 的 worker 身份（中途失败也记为已污染） */
     @Volatile
-    private var loadedClientType: String? = null
+    private var loadedCoreBinder: IBinder? = null
 
-    /** Ready 对应的提权进程；Shizuku 重启后的重绑不经过 Died/Disconnected，只能靠它识别换了进程 */
+    /** [loadedCoreBinder] 已加载的资源签名；null = 不可复用 */
     @Volatile
-    private var loadedBinder: IBinder? = null
+    private var loadedSignature: CoreSignature? = null
 
-    /** 最近一次加载所用的（资源版本, 热更版本, 自定义包名） */
+    /** Ready 对应的特权服务进程 binder */
     @Volatile
-    private var loadedFiles: Triple<Int, Int, Map<String, String>>? = null
+    private var loadedRemoteBinder: IBinder? = null
 
-    private fun currentFiles() =
-        Triple(resourceInitService.revision.value, hotUpdateSync.revision.value, appSettings.gamePackages.value)
+    /** 最近一次失败时的资源版本，用于判定 permanent 失败后资源是否更新过 */
+    @Volatile
+    private var failedAtResourceRev: Int = -1
+
+    private fun currentSignature(clientType: String) = CoreSignature(
+        profile = ClientResourceProfile.of(clientType),
+        resourceRev = fileSystem.revision.value,
+        hotUpdateRev = hotUpdate.coreRevision.value,
+        gamePackages = appSettings.gamePackages.value,
+        overridesEnabled = appSettings.tasksOverrideEnabled.value,
+        overridesStamp = if (appSettings.tasksOverrideEnabled.value) overridesStamp() else 0L,
+        invalidateSeq = invalidateCounter.get(),
+    )
+
+    class RemoteServiceConnectException(cause: Throwable) : Exception(cause.message, cause)
 
     sealed class State {
         data object NotLoaded : State()
@@ -71,18 +95,11 @@ class MaaResourceLoader(
         data class Reloading(val message: String = "") : State()
         data object Ready : State()
 
-        /**
-         * @param permanent true = 资源文件缺失，重试无意义，需用户手动重新初始化；
-         *                  false = IPC/IO 临时失败，ensureLoaded() 可再次尝试加载。
-         * @param reason STORAGE_INACCESSIBLE = 提权进程读写不了 core 根目录，需切换数据目录（#227）
-         */
         data class Failed(
             val message: String,
             val permanent: Boolean = false,
-            val reason: FailReason = FailReason.GENERIC,
+            val cause: Throwable? = null,
         ) : State()
-
-        enum class FailReason { GENERIC, STORAGE_INACCESSIBLE }
     }
 
     private val _state = MutableStateFlow<State>(State.NotLoaded)
@@ -91,259 +108,300 @@ class MaaResourceLoader(
     suspend fun load(clientType: String = chainState.clientType): Result<Unit> =
         loadMutex.withLock { loadLocked(clientType) }
 
+    /**
+     * 唯一的 worker 装载入口：
+     * - 签名未变且同一 worker 存活时直接复用
+     * - 旧 worker 已被旧签名或半途失败污染时统一重启，消除热替换与 C++ TaskData 残留
+     */
+    private suspend fun ensureCoreLoadedLocked(
+        clientType: String,
+        sig: CoreSignature,
+    ): Pair<MaaCoreService?, String?> {
+        pathConfig.ensureDirectories()
+        val existing = coreSession.getOrNull()
+        if (existing != null && loadedCoreBinder === existing.asBinder() && loadedSignature == sig) {
+            Timber.i("MaaCore worker already loaded for %s, reusing", clientType)
+            return existing to null
+        }
+        if (existing != null && loadedCoreBinder === existing.asBinder() && sig.sameExceptHotUpdate(loadedSignature)) {
+            val err = reloadHotUpdateLocked(existing, clientType, sig)
+            if (err == null) return existing to null
+            Timber.w("in-process hot update reload failed (%s), restarting worker", err)
+        }
+
+        if (loadedCoreBinder != null) {
+            restartCoreProcessLocked()
+        }
+
+        val (maa, layers) = connectAndInitCoreLocked(clientType, sig)
+            ?: return null to "Failed to initialize MaaCore worker"
+        val minPrio = if (appSettings.debugMode.value) android.util.Log.VERBOSE else android.util.Log.WARN
+        runCatching { maa.setLogMinPriority(minPrio) }
+        runCatching { maa.setLogTzOffsetSeconds(NativeLogLib.currentTzOffsetSeconds()) }
+
+        // 下发 LoadResource 即视为污染，中途失败下次也会走重启
+        loadedCoreBinder = maa.asBinder()
+        loadedSignature = null
+
+        val err = loadCoreLayersLocked(maa, layers)
+        if (err != null) {
+            return maa to err
+        }
+        loadedSignature = sig
+        return maa to null
+    }
+
+    /** 拉起 worker、下发挂载表并设 UserDir；失败重启 worker 重试一次 */
+    private suspend fun connectAndInitCoreLocked(
+        clientType: String,
+        sig: CoreSignature,
+    ): Pair<MaaCoreService, List<String>>? {
+        repeat(2) { attempt ->
+            val maa = coreSession.ensureConnected()
+            val plan = mountPlanner.build(clientType, sig.gamePackages, sig.overridesEnabled)
+            val envOk = try {
+                mountOrLocalOutputs(maa, plan) && maa.SetUserDir(MaaVfsPaths.USER_DIR)
+            } catch (e: DeadObjectException) {
+                Timber.w(e, "elevated service died during worker init (attempt=%d)", attempt + 1)
+                false
+            } finally {
+                plan.mounts.forEach { runCatching { it.fd?.close() } }
+            }
+            if (envOk) return maa to plan.layers
+            if (attempt == 0) {
+                Timber.w("worker init failed, restarting worker and retrying once")
+                restartCoreProcessLocked()
+            }
+        }
+        return null
+    }
+
+    /**
+     * 输出 fd 被 SELinux 拒收时整笔调用失败、提权进程却还活着：去掉 FIXED 输出重挂，
+     * worker 的 asst.log、crash.log 经 LOCAL userdir 落本地，由 App 拉取
+     */
+    private fun mountOrLocalOutputs(maa: MaaCoreService, plan: CoreMountPlanner.Plan): Boolean {
+        // 挂完再切模式：中途翻成 false 会让槽位镜像拿旧槽覆盖外置 asst.log
+        return try {
+            maa.mountLayers(emptyArray(), plan.mounts.toTypedArray()).also {
+                if (!it) return@also
+                coreSession.localOutputs = false
+                if (!plan.hasCoreLog) coreSession.attachLocalCoreLog()
+            }
+        } catch (e: DeadObjectException) {
+            if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
+            Timber.w(e, "output fds rejected, worker writes outputs locally")
+            maa.mountLayers(emptyArray(), plan.mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
+                .also {
+                    if (!it) return@also
+                    coreSession.localOutputs = true
+                    coreSession.attachLocalCoreLog()
+                }
+        }
+    }
+
+    /**
+     * 热更进程内重载：替换 hot_update 节点后从第 1 层重跑，只重载变化层会让热更盖过覆盖层，被旧热更改过的任务也复原不了
+     * 任务运行中 worker 会拒绝挂载，由调用方退回重启
+     */
+    private fun reloadHotUpdateLocked(maa: MaaCoreService, clientType: String, sig: CoreSignature): String? {
+        val plan = mountPlanner.buildHotUpdate(clientType, sig.gamePackages, sig.overridesEnabled)
+        val mounted = try {
+            maa.mountLayers(arrayOf(MaaVfsPaths.HOT_UPDATE_ROOT), plan.mounts.toTypedArray())
+        } finally {
+            plan.mounts.forEach { runCatching { it.fd?.close() } }
+        }
+        if (!mounted) return "mount hot update failed"
+        loadedSignature = null
+        loadCoreLayersLocked(maa, plan.layers)?.let { return it }
+        loadedSignature = sig
+        Timber.i("Hot update reloaded in-process for %s", clientType)
+        return null
+    }
+
+    /** 层序决定覆盖优先级，由挂载表一并给出；base 与自定义包名失败不能放行 */
+    private fun loadCoreLayersLocked(maa: MaaCoreService, layers: List<String>): String? {
+        for (layer in layers) {
+            val ok = maa.LoadResource(layer)
+            if (ok) {
+                Timber.i("LoadResource succeeded: %s", layer)
+                continue
+            }
+            Timber.w("LoadResource failed: %s", layer)
+            when (layer) {
+                MaaVfsPaths.BASE_ROOT -> return "Failed to load main resource"
+                MaaVfsPaths.GAME_PACKAGE_ROOT -> return "Failed to load game package config"
+            }
+        }
+        return null
+    }
+
     private suspend fun loadLocked(clientType: String): Result<Unit> {
-        // MaaCore 的 TaskData 和函数内 static 在进程内不可回滚，日服写入的
-        // CharsNameOcrReplace.replaceFull 切回国服也删不掉，换资源档只能换进程
-        val previousClientType = loadedClientType
-        val restartNeeded = requiresServiceRestart(previousClientType, clientType)
+        val sig = currentSignature(clientType)
+        val existing = coreSession.getOrNull()
+        val restartNeeded = loadedCoreBinder != null &&
+            (existing == null || loadedCoreBinder !== existing.asBinder() || loadedSignature != sig)
 
         _state.value = if (restartNeeded) State.Reloading() else State.Loading()
-        val files = currentFiles()
-        loadedFiles = files
-        if (!pathConfig.isResourceReady) {
-            Timber.e("MaaResourceLoader.load() aborted: resource not ready (version.json missing or app version mismatch)")
-            _state.value = State.Failed("资源未就绪，请重新初始化", permanent = true)
-            return Result.failure(Exception("Resource not ready"))
+        if (!fileSystem.isReady()) {
+            failedAtResourceRev = sig.resourceRev
+            Timber.e("MaaResourceLoader.load() aborted: bundled maa_base.pak unavailable")
+            _state.value = State.Failed("Bundled resource pack unavailable", permanent = true)
+            return Result.failure(Exception("Resource pack unavailable"))
         }
-        Timber.i("MaaCore resources loading, client type=$clientType")
+        Timber.i("MaaCore resources loading, client type=%s restart=%s", clientType, restartNeeded)
 
+        var inCoreLoad = false
         return try {
-            if (restartNeeded) {
-                restartRemoteServiceForProfileSwitch(previousClientType, clientType)
-            }
-            // 下发 LoadResource 即视为污染，中途失败也不例外
-            loadedClientType = clientType
             useRemoteService { srv ->
-                val setupCode = srv.setup(pathConfig.coreRootDir, appSettings.debugMode.value)
-                if (setupCode != SetupResult.OK) {
-                    val desc = SetupResult.describe(setupCode)
-                    val msg = "Remote setup failed: $desc"
-                    Timber.e("%s userDir=%s", msg, pathConfig.coreRootDir)
-                    val inaccessible = setupCode == SetupResult.ERR_USER_DIR_INACCESSIBLE
-                    _state.value = State.Failed(
-                        message = msg,
-                        permanent = inaccessible,
-                        reason = if (inaccessible) State.FailReason.STORAGE_INACCESSIBLE
-                        else State.FailReason.GENERIC,
-                    )
-                    return@useRemoteService Result.failure(Exception(msg))
-                }
+                // 连上时已并行触发，这里幂等等它跑完，保证 Ready 之前特权侧已初始化
+                srv.setup()
                 srv.setForceFullscreenOnVirtualDisplay(appSettings.forceFullscreenOnVirtualDisplay.value)
-
-                if (appSettings.debugMode.value) {
-                    val appPid = Process.myPid()
-                    val servicePid = srv.pid()
-                    CoroutineScope(Dispatchers.IO).async {
-                        runCatching {
-                            LogcatServiceManager.bind()
-                            LogcatServiceManager.startCapture(
-                                appPid,
-                                servicePid,
-                                pathConfig.coreRootDir
-                            )
-                        }.onFailure { Timber.w(it, "LogcatService startCapture failed") }
-                    }
-                }
-
-                val maa = srv.maaCoreService
-                val isGlobal = ClientResourceProfile.of(clientType).isNotEmpty()
-
-                copyTasksJson(pathConfig.cacheResourceDir)
-                if (isGlobal) {
-                    copyTasksJson(pathConfig.globalCacheResourceDir(clientType).absolutePath)
-                }
-                // 先于投递写好，独立目录才能带上
-                val gamePackageDir = writeGamePackageLayer(files.third)
-
-                // 独立目录：投递热更包与用户文件
-                if (!coreDataPusher.prepare(srv)) {
-                    val msg = "Core data prepare failed"
-                    _state.value = State.Failed(msg)
-                    Timber.e(msg)
-                    return@useRemoteService Result.failure(Exception(msg))
-                }
-
-                if (!loadResIfExists(maa, pathConfig.rootDir)) {
-                    _state.value = State.Failed("Failed to load main resource")
-                    Timber.e("LoadResource failed: ${pathConfig.rootDir}")
-                    return@useRemoteService Result.failure(Exception("Failed to load main resource"))
-                }
-
-                // 紧跟主资源，后续层照常覆盖 options；失败不能放行，否则 core 拉起默认包
-                if (gamePackageDir != null && !loadResIfExists(maa, gamePackageDir)) {
-                    val msg = "Failed to load game package config"
+                inCoreLoad = true
+                val (maa, err) = ensureCoreLoadedLocked(clientType, sig)
+                if (err != null || maa == null) {
+                    val msg = err ?: "Failed to start MaaCore worker"
                     _state.value = State.Failed(msg)
                     return@useRemoteService Result.failure(Exception(msg))
                 }
 
-                val followUps = buildList {
-                    add(pathConfig.cacheDir)
-                    if (isGlobal) {
-                        pathConfig.globalResourceDir(clientType).parent?.let(::add)
-                        pathConfig.globalCacheResourceDir(clientType).parent?.let(::add)
-                    }
-                }
-
-                followUps.forEach { loadResIfExists(maa, it) }
-
-                if (appSettings.tasksOverrideEnabled.value) {
-                    loadResIfExists(maa, pathConfig.overridesDir)
-                }
-
-                loadedBinder = srv.asBinder()
+                loadedRemoteBinder = srv.asBinder()
                 _state.value = State.Ready
                 Result.success(Unit)
             }
+        } catch (e: TimeoutCancellationException) {
+            failLoad(e, inCoreLoad, "Resource loading timeout")
+        } catch (e: CancellationException) {
+            // 调用方被取消（如 viewModelScope），不能把 Loading 留给后来的等待者
+            if (_state.value is State.Loading || _state.value is State.Reloading) _state.value = State.NotLoaded
+            throw e
         } catch (e: Exception) {
-            Timber.e(e, "MaaResourceLoader error")
-            _state.value = State.Failed(e.message ?: "Resource loading exception")
-            Result.failure(e)
+            failLoad(e, inCoreLoad, "Resource loading exception")
         } finally {
-            // 抑制窗口内服务若真死了，那次 reset() 被吞了，这里补回来
-            val wasSuppressing = fullReloadInProgress.getAndSet(false)
-            if (wasSuppressing &&
-                RemoteServiceManager.state.value !is RemoteServiceManager.ServiceState.Connected
-            ) {
-                Timber.w("Service not connected after profile switch, dropping loaded state")
-                reset()
+            if (restartingCore.getAndSet(false)) {
+                when {
+                    coreSession.getOrNull() == null -> reset()
+                    RemoteServiceManager.state.value !is RemoteServiceManager.ServiceState.Connected ->
+                        onRemoteServiceDisconnected()
+                }
             }
         }
     }
 
-    /** 解绑即销毁旧进程，MaaCore 的进程级单例随之清零 */
-    private suspend fun restartRemoteServiceForProfileSwitch(from: String?, to: String) {
-        Timber.i("Client type changed (%s -> %s), restarting elevated service", from, to)
-        fullReloadInProgress.set(true)
-        loadedClientType = null
-        runCatching { RemoteServiceManager.unbind() }
-            .onFailure { Timber.w(it, "unbind before profile switch failed") }
-        withTimeoutOrNull(SERVICE_RESTART_TIMEOUT_MS.milliseconds) {
-            RemoteServiceManager.state.first { it !is RemoteServiceManager.ServiceState.Connected }
-        }
-        // destroy 是 oneway，给旧进程留点退出窗口
-        delay(SERVICE_RESTART_SETTLE_MS.milliseconds)
+    private fun failLoad(e: Exception, inCoreLoad: Boolean, fallbackMessage: String): Result<Unit> {
+        Timber.e(e, "MaaResourceLoader failed (inCoreLoad=%s)", inCoreLoad)
+        val failure = if (inCoreLoad) e else RemoteServiceConnectException(e)
+        _state.value = State.Failed(e.message ?: fallbackMessage, cause = failure)
+        return Result.failure(failure)
     }
 
-    /** 存在性按 App 侧目录判断：独立目录下内置资源、热更、用户文件两侧一致 */
-    private fun loadResIfExists(maa: MaaCoreService, parentDir: String): Boolean {
-        val resDir = File(parentDir, "resource")
-        if (!resDir.exists()) {
-            Timber.d("Resource directory not found, skipping: ${resDir.absolutePath}")
-            return true
+    /** 重启 worker 清空 C++ 进程级单例与旧挂载，虚拟屏与特权进程不动 */
+    private suspend fun restartCoreProcessLocked() {
+        Timber.i("Restarting MaaCore worker for clean resource reload")
+        restartingCore.set(true)
+        loadedSignature = null
+        try {
+            coreSession.restartProcess()
+        } catch (e: CancellationException) {
+            // 旧 worker 可能还活着，保留身份让下次加载继续重启，不能在它上面叠加载
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "restart MaaCore worker failed")
         }
-        val coreDir = pathConfig.toCorePath(parentDir)
-        return maa.LoadResource(coreDir).also { ok ->
-            if (ok) Timber.i("LoadResource succeeded: $coreDir")
-            else Timber.w("LoadResource failed: $coreDir")
-        }
+        loadedCoreBinder = null
     }
 
-    /** 资源档与已加载的不一致时重新加载，必要时连带重启进程 */
+    /** 资源签名与已加载的不一致时重新加载（由内部统一重启 worker） */
     suspend fun ensureLoaded(clientType: String = chainState.clientType): Result<Unit> {
         return when (val s = _state.value) {
             is State.Ready -> {
-                val current = RemoteServiceManager.getInstanceOrNull()
-                if (current != null && resetIfStale(current)) load(clientType)
-                else ensureProfile(clientType)
+                val currentRemote = RemoteServiceManager.getInstanceOrNull()
+                val currentCore = coreSession.getOrNull()
+                when {
+                    currentCore == null || loadedCoreBinder !== currentCore.asBinder() -> {
+                        reset()
+                        load(clientType)
+                    }
+                    currentRemote != null && resetIfStale(currentRemote) -> load(clientType)
+                    loadedSignature == currentSignature(clientType) -> Result.success(Unit)
+                    else -> {
+                        Timber.i("Core signature changed, reloading for %s", clientType)
+                        load(clientType)
+                    }
+                }
             }
 
-            is State.Failed -> if (s.permanent && loadedFiles == currentFiles()) {
-                // 资源缺失且文件没动过，重试无意义
+            is State.Failed -> if (s.permanent && failedAtResourceRev == fileSystem.revision.value) {
                 Result.failure(Exception(s.message))
             } else {
                 load(clientType)
             }
 
             is State.Loading, is State.Reloading -> {
-                // 等待当前加载结束，避免并发启动时误报失败
-                val terminal = _state.first { it is State.Ready || it is State.Failed }
-                if (terminal is State.Ready) ensureProfile(clientType)
-                else Result.failure(Exception((terminal as State.Failed).message))
+                // 等进行中的那次释放锁再看结果：StateFlow 会合并掉失败后紧跟的 reset，first {} 可能永远等不到终态
+                loadMutex.withLock { }
+                when (val after = _state.value) {
+                    is State.Ready -> ensureLoaded(clientType)
+                    is State.Failed -> Result.failure(after.cause ?: Exception(after.message))
+                    else -> load(clientType)
+                }
             }
 
             else -> load(clientType)
         }
     }
 
-    private suspend fun ensureProfile(clientType: String): Result<Unit> {
-        val loaded = loadedClientType
-        val sameProfile = loaded != null && ClientResourceProfile.of(loaded) == ClientResourceProfile.of(clientType)
-        if (sameProfile && loadedFiles == currentFiles()) {
-            return Result.success(Unit)
-        }
-        Timber.i("Loaded client %s (files %s) is stale for %s, reloading", loaded, loadedFiles, clientType)
-        return load(clientType)
+    /** 已完成资源加载的那个 worker；换过或没加载完返回 null，调用方不能拿新 worker 顶替 */
+    fun loadedCoreOrNull(): MaaCoreService? {
+        val core = coreSession.getOrNull() ?: return null
+        return core.takeIf { it.asBinder() === loadedCoreBinder && loadedSignature != null }
     }
 
-    /** 提权进程已消失，只有这条路径能清 [loadedClientType] */
+    /** worker 已消失时清零全部状态 */
     fun reset() {
-        if (fullReloadInProgress.get()) {
-            Timber.i("Skip resource reset while full reload is in progress")
+        if (restartingCore.get()) {
+            Timber.i("Skip resource reset while worker restart is in progress")
             return
         }
-        loadedClientType = null
-        loadedBinder = null
+        loadedCoreBinder = null
+        loadedSignature = null
+        loadedRemoteBinder = null
         _state.value = State.NotLoaded
     }
 
-    /** 已连上的不是加载资源的那个进程时作废 Ready，返回是否作废了 */
+    fun onCoreProcessDied() {
+        if (restartingCore.get() || coreSession.getOrNull() != null) {
+            Timber.i("Skip core-died fail mark while worker is restarting or already replaced")
+            return
+        }
+        loadedCoreBinder = null
+        loadedSignature = null
+        loadedRemoteBinder = null
+        _state.value = State.Failed("MaaCore worker died")
+    }
+
+    /** 特权断开时 worker 随之退出，清签名等下次重装 */
+    fun onRemoteServiceDisconnected() {
+        if (restartingCore.get()) return
+        loadedRemoteBinder = null
+        loadedSignature = null
+        _state.value = State.NotLoaded
+    }
+
+    /** 已连上的特权进程与加载时不一致时作废 Ready */
     fun resetIfStale(service: RemoteService): Boolean {
         if (_state.value !is State.Ready) return false
-        val loaded = loadedBinder
+        val loaded = loadedRemoteBinder
         if (loaded == null || loaded === service.asBinder()) return false
         Timber.w("Elevated service replaced since resources were loaded, dropping Ready")
-        reset()
+        onRemoteServiceDisconnected()
         return true
     }
 
-    /**
-     * 配置变了要重载，但进程还活着
-     * 必须保留 [loadedClientType]，清掉会让换客户端误判成无需重启
-     */
+    /** 覆盖文件或配置变更后标记签名失效，下次 ensureLoaded 自动重启 worker 干净重装 */
     fun invalidate() {
-        if (fullReloadInProgress.get()) {
-            Timber.i("Skip resource invalidate while full reload is in progress")
-            return
-        }
+        invalidateCounter.incrementAndGet()
+        if (restartingCore.get()) return
         _state.value = State.NotLoaded
-    }
-
-    private fun writeGamePackageLayer(overrides: Map<String, String>): String? {
-        val dir = File(pathConfig.rootDir, MaaFiles.GAME_PACKAGE_DIR)
-        if (overrides.isEmpty()) {
-            dir.deleteRecursively()
-            return null
-        }
-        val base = File(pathConfig.resourceDir, "config.json").readText()
-        File(dir, "resource/config.json").apply { parentFile?.mkdirs() }
-            .writeText(gamePackageConfig(base, overrides))
-        return dir.absolutePath
-    }
-
-    private fun copyTasksJson(resourcePath: String) {
-        if (!ResourceFiles.deriveTasksJson(File(resourcePath))) Timber.w("copyTasksJson failed: $resourcePath")
-    }
-
-    companion object {
-        private const val SERVICE_RESTART_TIMEOUT_MS = 5_000L
-        private const val SERVICE_RESTART_SETTLE_MS = 500L
-
-        /** 换档必须换进程，global 之间互切也算 */
-        internal fun requiresServiceRestart(loaded: String?, target: String): Boolean =
-            loaded != null && ClientResourceProfile.of(loaded) != ClientResourceProfile.of(target)
-
-        /**
-         * core 解析 config.json 时 version/options/packageName/connection 缺一不可，packageName 按客户端合并
-         * 照抄主配置只换 packageName，connection 主配置已加载过，清空
-         */
-        internal fun gamePackageConfig(base: String, overrides: Map<String, String>): String {
-            val config = JsonUtils.common.parseToJsonElement(base).jsonObject
-            return JsonObject(
-                config + mapOf(
-                    "packageName" to JsonObject(overrides.mapValues { JsonPrimitive(it.value) }),
-                    "connection" to JsonArray(emptyList()),
-                )
-            ).toString()
-        }
     }
 }

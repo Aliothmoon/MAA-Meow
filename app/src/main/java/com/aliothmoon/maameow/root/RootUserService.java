@@ -45,6 +45,9 @@ public final class RootUserService {
             setAppName(appName, userId);
 
             Context packageContext = createPackageContextAsUser(systemContext, parsed.packageName, userId);
+            ClassLoader packageClassLoader = packageContext.getClassLoader();
+            String nativeLibDir = packageContext.getApplicationInfo().nativeLibraryDir;
+            initEarlyNativeLog(packageClassLoader, nativeLibDir);
             Application application = null;
             try {
                 application = makeApplication(activityThread, packageContext);
@@ -56,9 +59,20 @@ public final class RootUserService {
             Context constructorContext = application != null ? application : packageContext;
             ClassLoader classLoader = constructorContext.getClassLoader();
             Class<?> serviceClass = classLoader.loadClass(parsed.className);
+            ClassLoader serviceClassLoader = serviceClass.getClassLoader();
+            if (serviceClassLoader != packageClassLoader) {
+                Ln.w(TAG + ": serviceClassLoader mismatch: service=" + serviceClassLoader
+                        + " package=" + packageClassLoader);
+            }
             IBinder service = instantiateService(serviceClass, constructorContext);
 
-            return new CreatedService(service, parsed.token, parsed.packageName, userId);
+            return new CreatedService(
+                    service,
+                    parsed.token,
+                    parsed.packageName,
+                    userId,
+                    serviceClassLoader != null ? serviceClassLoader : packageClassLoader
+            );
         } catch (Throwable tr) {
             Ln.e(String.format("%s: unable to start service %s/%s", TAG, parsed.packageName, parsed.className), tr);
             return null;
@@ -145,7 +159,28 @@ public final class RootUserService {
         }
     }
 
-    public record CreatedService(IBinder service, String token, String packageName, int userId) {
+    private static void initEarlyNativeLog(ClassLoader serviceClassLoader, String nativeLibDir) {
+        try {
+            Class<?> bridge = serviceClassLoader.loadClass(RemoteLogBootstrap.class.getName());
+            Method init = bridge.getMethod("initEarlyStderr", String.class);
+            boolean hooked = Boolean.TRUE.equals(init.invoke(null, nativeLibDir));
+            if (hooked) {
+                // liblog 钩子已全局生效，关掉 stderr 直写防重复
+                Ln.setEarlyBootStderr(false);
+                Ln.setNativeLogActive(true);
+            }
+        } catch (Throwable tr) {
+            System.err.println("[" + TAG + "] initEarlyNativeLog failed: " + tr);
+        }
+    }
+
+    public record CreatedService(
+            IBinder service,
+            String token,
+            String packageName,
+            int userId,
+            ClassLoader serviceClassLoader
+    ) {
     }
 
     private record ParsedArgs(String token, String packageName, String className, int uid,

@@ -5,13 +5,13 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -23,6 +23,8 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class TaskEndRegistryTest {
 
+    // 虚拟时钟：drive() 里给 StateFlow 留的窗口不再真睡
+    private val dispatcher = StandardTestDispatcher()
     private lateinit var scope: CoroutineScope
     private lateinit var composition: MaaCompositionService
     private lateinit var registry: TaskEndRegistry
@@ -36,7 +38,7 @@ class TaskEndRegistryTest {
 
     @Before
     fun setUp() {
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        scope = CoroutineScope(SupervisorJob() + dispatcher)
         state.value = MaaExecutionState.IDLE
         stopOrigin = MaaCompositionService.StopOrigin.USER
         emitted.clear()
@@ -64,7 +66,7 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun runningToIdle_isNatural() = runBlocking<Unit> {
+    fun runningToIdle_isNatural() = runTest(dispatcher) {
         registry.armOnce { pendingSeen.add(it) }
         drive(MaaExecutionState.STARTING, MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
         assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), emitted)
@@ -72,13 +74,13 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun runningToError_isNatural() = runBlocking<Unit> {
+    fun runningToError_isNatural() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING, MaaExecutionState.ERROR)
         assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), emitted)
     }
 
     @Test
-    fun userStop_isManual() = runBlocking<Unit> {
+    fun userStop_isManual() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING)
         // 运行中登记，避免 IDLE 下的补跑
         registry.armOnce { pendingSeen.add(it) }
@@ -89,7 +91,7 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun callbackStop_isAborted() = runBlocking<Unit> {
+    fun callbackStop_isAborted() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING)
         // 运行中登记，避免 IDLE 下的补跑
         registry.armOnce { pendingSeen.add(it) }
@@ -100,7 +102,7 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun callbackStopToError_isAborted() = runBlocking<Unit> {
+    fun callbackStopToError_isAborted() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING)
         stopOrigin = MaaCompositionService.StopOrigin.CALLBACK
         drive(MaaExecutionState.STOPPING, MaaExecutionState.ERROR)
@@ -108,7 +110,7 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun durationLimitStop_isDurationLimit() = runBlocking<Unit> {
+    fun durationLimitStop_isDurationLimit() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING)
         registry.armOnce { pendingSeen.add(it) }
         stopOrigin = MaaCompositionService.StopOrigin.RUN_DURATION_LIMIT
@@ -119,7 +121,7 @@ class TaskEndRegistryTest {
 
     /** 登记前就已手动停止：补跑须按手动停止，不能当自然结束 */
     @Test
-    fun armAfterManualStop_backfillsManual() = runBlocking<Unit> {
+    fun armAfterManualStop_backfillsManual() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING)
         stopOrigin = MaaCompositionService.StopOrigin.USER
         drive(MaaExecutionState.STOPPING, MaaExecutionState.IDLE)
@@ -129,7 +131,7 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun armAfterNaturalEnd_backfillsNatural() = runBlocking<Unit> {
+    fun armAfterNaturalEnd_backfillsNatural() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
         registry.armOnce { pendingSeen.add(it) }
         delay(300)
@@ -138,7 +140,7 @@ class TaskEndRegistryTest {
 
     /** 启动失败没有结束边沿，补跑照旧按自然结束 */
     @Test
-    fun armAfterStartFailure_backfillsNatural() = runBlocking<Unit> {
+    fun armAfterStartFailure_backfillsNatural() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING)
         stopOrigin = MaaCompositionService.StopOrigin.USER
         drive(MaaExecutionState.STOPPING, MaaExecutionState.IDLE)
@@ -149,20 +151,20 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun startingToIdle_emitsNothing() = runBlocking<Unit> {
+    fun startingToIdle_emitsNothing() = runTest(dispatcher) {
         drive(MaaExecutionState.STARTING, MaaExecutionState.IDLE)
         assertEquals(emptyList<TaskEndRegistry.Reason>(), emitted)
     }
 
     @Test
-    fun closeGameOn_naturalEnd_stopsVirtualDisplay() = runBlocking<Unit> {
+    fun closeGameOn_naturalEnd_stopsVirtualDisplay() = runTest(dispatcher) {
         TaskEndRegistry(composition, scope, closeGameOnEnd = { true }).start()
         drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
         coVerify(exactly = 1) { composition.stopVirtualDisplay() }
     }
 
     @Test
-    fun closeGameOn_manualStop_keepsGame() = runBlocking<Unit> {
+    fun closeGameOn_manualStop_keepsGame() = runTest(dispatcher) {
         TaskEndRegistry(composition, scope, closeGameOnEnd = { true }).start()
         stopOrigin = MaaCompositionService.StopOrigin.USER
         drive(MaaExecutionState.RUNNING, MaaExecutionState.STOPPING, MaaExecutionState.IDLE)
@@ -170,7 +172,7 @@ class TaskEndRegistryTest {
     }
 
     @Test
-    fun closeGameOff_naturalEnd_keepsGame() = runBlocking<Unit> {
+    fun closeGameOff_naturalEnd_keepsGame() = runTest(dispatcher) {
         drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
         coVerify(exactly = 0) { composition.stopVirtualDisplay() }
     }

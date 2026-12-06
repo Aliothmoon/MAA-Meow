@@ -5,7 +5,7 @@ import android.os.IBinder
 import android.os.Process
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.RemoteService
-import com.aliothmoon.maameow.remote.CoreDataDir
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.remote.recovery.RecoveryPaths
 import com.aliothmoon.maameow.remote.recovery.RecoveryRunner
 import com.aliothmoon.maameow.root.BootstrapRegistry
@@ -70,18 +70,14 @@ abstract class ProcessServiceConnectorBackend(
 
     private lateinit var appContext: Context
 
-    /** launcher 以 shell 身份写 --log-file，落 core 侧 debug/ */
-    private lateinit var debugDir: File
-
     /** 拉起进行中（binder 尚未回投） */
     val isConnecting: Boolean get() = activeLaunch?.job?.isActive == true
 
     private val processName: String
         get() = elevatedProcessName(appContext.packageName, processNameSuffix, appContext.applicationInfo.uid)
 
-    fun initialize(context: Context, debugDir: File) {
+    fun initialize(context: Context) {
         appContext = context.applicationContext
-        this.debugDir = debugDir
     }
 
     override fun connect(callbacks: RemoteServiceConnectorBackend.Callbacks) {
@@ -97,8 +93,6 @@ abstract class ProcessServiceConnectorBackend(
             // 整段包住：check(launcherFile) 等异常逃逸会让协程未捕获致崩溃
             val result = runCatching {
                 reapResidual()
-                // 先清旧日志，确保 dump 到的一定是本次启动的产物
-                logFile.delete()
                 val command = buildStartCommand(token, logFile)
                 ServiceBootLogger.event("${eventPrefix}_SPAWN_CALL", "token=$token")
                 val handle = spawner.spawn(command)
@@ -164,16 +158,17 @@ abstract class ProcessServiceConnectorBackend(
                 append(" --debug-name=").append(shellQuote(processName))
             }
         }
-        // 独立目录下 debug/ 在 /data/local/tmp，App 进程建不了，交给 shell
+        // 特权运行暂存目录在 /data/local/tmp/maameow_runtime*，由 shell 创建并修复属主
+        val runtimeDir = RemoteRuntimePaths.runtimeDirFor(appContext.packageName)
         val mkdir = "mkdir -p ${shellQuote(logFile.parentFile!!.absolutePath)} 2>/dev/null; "
+        val clearOldLog = "rm -f ${shellQuote(logFile.absolutePath)} 2>/dev/null; "
         val recoveryRepair = if (enableCrashRecovery) {
             val recoveryDir = RecoveryPaths.recoveryDir(appContext.packageName).absolutePath
             "${shellOwnershipRepairCommand(recoveryDir)}; "
         } else {
             ""
         }
-        // 上面 root 建出的目录归 0，降权后写不进去，连旧版建坏的一并修回
-        return mkdir + "${shellOwnershipRepairCommand(CoreDataDir.ROOT)}; " + recoveryRepair +
+        return mkdir + clearOldLog + "${shellOwnershipRepairCommand(runtimeDir)}; " + recoveryRepair +
                 spawner.wrapCommand(launcher.absolutePath, invocation)
     }
 
@@ -206,10 +201,8 @@ abstract class ProcessServiceConnectorBackend(
         spawner.forceKill(pids)
     }
 
-    protected open fun debugLogFile(): File {
-        runCatching { debugDir.mkdirs() }
-        return File(debugDir, logFileName)
-    }
+    protected open fun debugLogFile(): File =
+        RemoteRuntimePaths.bootLogFile(logFileName, appContext.packageName)
 
     private fun dropActiveLaunch() {
         val previous = activeLaunch ?: return
@@ -288,29 +281,21 @@ abstract class ProcessServiceConnectorBackend(
         }
     }
 
-    /** 全量打进 Timber，返回尾部几行供拼进错误信息 */
     private fun dumpSpawnDebugLog(log: File): String? {
-        if (!log.exists()) {
-            if (log.absolutePath.startsWith("${CoreDataDir.ROOT}/")) {
-                Timber.e("%s launch debug log is in core dir, unreadable from app: %s (adb shell cat it, or export logs)", processName, log.absolutePath)
-            } else {
-                Timber.e("%s launch debug log not found: %s", processName, log.absolutePath)
-            }
-            return null
+        val rawText = spawner.readFileTail(log.path, LAUNCH_LOG_TAIL_BYTES)
+        val lines = rawText?.lineSequence()?.filter { it.isNotBlank() }?.toList().orEmpty()
+        if (!rawText.isNullOrBlank()) {
+            ServiceBootLogger.mirrorRuntimeLog(log.name, rawText)
         }
-        val lines =
-            runCatching { log.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())
+
         if (lines.isEmpty()) {
-            Timber.e(
-                "%s launch debug log is empty (launcher may have crashed before opening it)",
-                processName
-            )
+            Timber.e("%s launch debug log unavailable or empty: %s", processName, log.path)
             return null
         }
         Timber.e(
             "%s launch debug log (%s):\n%s",
             processName,
-            log.absolutePath,
+            log.path,
             lines.joinToString("\n")
         )
         return lines.takeLast(LOG_TAIL_LINES).joinToString(" | ")
@@ -326,6 +311,7 @@ abstract class ProcessServiceConnectorBackend(
         const val ALIVE_POLL_INTERVAL_MS = 400L
         const val RESIDUAL_POLL_MS = 300L
         const val LOG_TAIL_LINES = 5
+        const val LAUNCH_LOG_TAIL_BYTES = 65_536
     }
 }
 

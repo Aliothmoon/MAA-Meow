@@ -1,23 +1,15 @@
 package com.aliothmoon.maameow;
 
-import com.aliothmoon.maameow.MaaCoreCallback;
-import android.os.ParcelFileDescriptor;
-
+import com.aliothmoon.maameow.remote.CoreMount;
 
 interface MaaCoreService {
 
-
-    oneway void destroy();
-
-
-    boolean SetUserDir(String path);
+    int pid();
 
     boolean LoadResource(String path);
 
-    boolean SetStaticOption(int key, String value);
-
-
-    boolean CreateInstance(MaaCoreCallback callback);
+    // 回调经 ICoreHost 的事件流送达
+    boolean CreateInstance();
 
     void DestroyInstance();
 
@@ -43,17 +35,16 @@ interface MaaCoreService {
 
     boolean Running();
 
-    boolean BackToHome();
-
-    int AsyncClick(int x, int y, boolean block);
-
-    int AsyncScreencap(boolean block);
-
-    ParcelFileDescriptor GetImage();
-
-    ParcelFileDescriptor GetImageBgr();
-
     String GetVersion();
 
-    String GetUUID();
+    oneway void setLogMinPriority(int priority);
+
+    oneway void setLogTzOffsetSeconds(int offsetSec);
+
+    boolean SetUserDir(String path);
+
+    boolean mountLayers(in String[] clearPrefixes, in CoreMount[] mounts);
+
+    // 任务参数引用的文件随任务一起挂上
+    int AppendTaskWithMounts(String type, String params, in CoreMount[] mounts);
 }

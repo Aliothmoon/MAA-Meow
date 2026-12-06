@@ -9,8 +9,16 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.ksp)
-    id("com.aliothmoon.maameow.asset-manifest")
+    id("com.aliothmoon.maameow.resource-pack")
     id("com.aliothmoon.maameow.i18n-verify")
+}
+
+/** 单测 JVM 的 -javaagent：ByteBuddy agent 原始 jar，版本跟单测类路径上 MockK 带进来的那份走 */
+val mockkAgent: Configuration by configurations.creating {
+    isTransitive = false
+}
+configurations.matching { it.name == "debugUnitTestRuntimeClasspath" }.configureEach {
+    mockkAgent.shouldResolveConsistentlyWith(this)
 }
 
 val localProperties = Properties().apply {
@@ -170,6 +178,7 @@ android {
         buildConfig = true
         aidl = true
         compose = true
+        prefab = true
     }
 
     externalNativeBuild {
@@ -194,6 +203,22 @@ android {
     androidResources {
         @Suppress("UnstableApiUsage")
         localeFilters += listOf("zh", "en", "ko")
+        noCompress += listOf("pak")
+    }
+
+    testOptions {
+        unitTests.all {
+            it.maxHeapSize = "1536m"
+            // 每个 fork 都要付一次 MockK agent 冷启动（约 5-10 秒），开多了反而慢
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+            // MockK 运行时 attach ByteBuddy agent 在 Windows 上要 10 秒以上，启动时直接挂上
+            // 测试类路径上的那份被 AGP 转换过、丢了 manifest，挂不上，单独取原始 jar
+            // 只捕获局部的 FileCollection，捕获脚本对象存不进配置缓存
+            val agent: FileCollection = mockkAgent
+            it.jvmArgumentProviders.add(CommandLineArgumentProvider {
+                listOf("-javaagent:${agent.singleFile.absolutePath}")
+            })
+        }
     }
 }
 
@@ -206,6 +231,7 @@ kotlin {
 dependencies {
     compileOnly(project(":hidden-api"))
     implementation(project(":annotation-api"))
+    implementation(project(":pack-format"))
     ksp(project(":ksp-processor"))
 
     implementation(libs.androidx.core.ktx)
@@ -233,7 +259,6 @@ dependencies {
     implementation(libs.koin.androidx.compose)
 
     // Third-party
-    implementation(libs.jna) { artifact { type = "aar" } }
     implementation(libs.fastjson2)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
@@ -248,6 +273,11 @@ dependencies {
     implementation(libs.angus.activation)
     implementation(libs.jakarta.activation.api)
     implementation(libs.sentry.android.core)
+    // shadowhook 仅 arm/arm64 运行时需要且缺 x86_64 Prefab，改走 runtimeOnly 避免阻塞 x86_64 CMake
+    implementation(libs.bytehook) {
+        exclude(group = "com.bytedance.android", module = "shadowhook")
+    }
+    runtimeOnly(libs.shadowhook)
     implementation(libs.reorderable)
     implementation(libs.compose.markdown)
 
@@ -259,6 +289,8 @@ dependencies {
     // Kotlin Serialization
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xzakota.focus.api)
+
+    mockkAgent("net.bytebuddy:byte-buddy-agent")
 
     // 提权进程代码的单测要 mock 隐藏接口
     testImplementation(project(":hidden-api"))

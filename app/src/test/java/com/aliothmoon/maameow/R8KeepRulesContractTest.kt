@@ -22,19 +22,18 @@ class R8KeepRulesContractTest {
         assertFalse(activeRules.any { it.startsWith("-dontshrink") })
         assertFalse(activeRules.any { it.startsWith("-dontobfuscate") })
         assertFalse(activeRules.any { it.startsWith("-keep class com.aliothmoon.maameow.**") })
-        assertFalse(activeRules.any { it.contains("com.sun.jna.**") })
+        assertFalse(activeRules.any { it.contains("com.sun.jna") })
         listOf(
             "com.aliothmoon.maameow.bridge.NativeBridgeLib",
-            "com.aliothmoon.maameow.maa.DriverClass",
-            "com.aliothmoon.maameow.maa.**",
-            "com.sun.jna.*",
-            "com.sun.jna.Structure",
-            "com.sun.jna.Callback",
+            "com.aliothmoon.maameow.bridge.WorkerHostLib",
+            "onWorkerExit",
+            "com.aliothmoon.maameow.ICoreHost",
+            "com.aliothmoon.maameow.remote.CoreMount",
+            "com.aliothmoon.maameow.vfs.NativeVfsLib",
+            "com.aliothmoon.maameow.utils.log.NativeLogLib",
             "com.aliothmoon.maameow.remote.RemoteServiceImpl",
-            "com.aliothmoon.maameow.remote.LogcatCaptureServiceImpl",
             "com.aliothmoon.maameow.root.RemoteServiceStarter",
-            "touchDown",
-            "startApp",
+            "com.aliothmoon.maameow.root.RemoteLogBootstrap",
             "org.eclipse.angus.mail.smtp.**",
             "org.eclipse.angus.mail.imap.**",
             "org.eclipse.angus.mail.pop3.**",

@@ -703,8 +703,8 @@ class BackgroundTaskViewModel(
             return null
         }
 
-        // 必须先于静音，换进程会让旧进程收尾时解除静音
-        compositionService.prepareResources(plan.clientType)
+        // 必须先于静音，换进程会让旧进程收尾时解除静音；链分析已等过热更
+        compositionService.prepareResources(plan.clientType, awaitHotUpdate = false)
 
         // 先静音后拉起游戏：appops 状态持久，提前设置零成本，消除游戏启动初期的漏音空窗
         val muteRequested = appSettingsManager.muteOnGameLaunch.value
@@ -759,19 +759,25 @@ class BackgroundTaskViewModel(
         }
     }
 
-    /**
-     * 请求远端进程抓取当前帧缓冲并保存 PNG 到 {coreRootDir}/debug/screenshots，
-     * 结果通过 [screenshotMessage] 反馈给 UI。
-     *
-     * 由远端（shell 进程）直接落盘——它对 userDir/debug 有写权限（同 logcat 抓取），
-     * 避免跨进程读取 ashmem 被 SELinux 拒绝。
-     */
+    /** App 侧在 debug/screenshots 建文件并把可写 FD 交给特权进程写入 PNG */
     fun onCaptureScreenshot() {
         viewModelScope.launch(Dispatchers.IO) {
             val savedName = runCatching {
-                RemoteServiceManager.getInstanceOrNull()
-                    ?.captureFramePng(pathConfig.coreDebugScreenshotsDir)
-                    ?.let { File(it).name }
+                val remote = RemoteServiceManager.getInstanceOrNull() ?: return@runCatching null
+                val dir = File(pathConfig.debugScreenshotsDir).apply { mkdirs() }
+                val ts = java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US)
+                    .format(java.util.Date())
+                val file = File(dir, "screenshot_$ts.png")
+                val ok = android.os.ParcelFileDescriptor.open(
+                    file,
+                    android.os.ParcelFileDescriptor.MODE_CREATE or
+                        android.os.ParcelFileDescriptor.MODE_WRITE_ONLY or
+                        android.os.ParcelFileDescriptor.MODE_TRUNCATE,
+                ).use { pfd -> remote.captureFramePngToFd(pfd) }
+                if (ok) file.name else {
+                    file.delete()
+                    null
+                }
             }.onFailure { Timber.e(it, "captureScreenshot failed") }
                 .getOrNull()
             val message = savedName

@@ -6,16 +6,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.constant.DisplayMode
-import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
-import com.aliothmoon.maameow.domain.models.CoreDataLocation
 import com.aliothmoon.maameow.domain.models.OverlayControlMode
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
-import com.aliothmoon.maameow.domain.service.ResourceInitService
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
-import com.aliothmoon.maameow.domain.usecase.SwitchCoreDataLocationUseCase
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
@@ -29,6 +25,7 @@ import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.utils.Misc
 import com.aliothmoon.maameow.utils.i18n.remoteBackendPermissionLabel
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -48,11 +45,8 @@ class HomeViewModel(
     private val permissionManager: PermissionManager,
     private val resourceLoader: MaaResourceLoader,
     private val compositionService: MaaCompositionService,
-    private val resourceInitService: ResourceInitService,
     private val scheduleAlarmManager: ScheduleAlarmManager,
     private val scheduleStrategyRepository: ScheduleStrategyRepository,
-    private val pathConfig: MaaPathConfig,
-    private val switchCoreDataLocation: SwitchCoreDataLocationUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -63,34 +57,8 @@ class HomeViewModel(
     private val _effects = Channel<UiEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
-    // ========== 提权进程访问不了 core 数据目录（#227） ==========
-
-    private val _coreDirDialogDismissed = MutableStateFlow(false)
-
-    val showCoreDirInaccessibleDialog: StateFlow<Boolean> = combine(
-        resourceLoader.state, _coreDirDialogDismissed
-    ) { state, dismissed ->
-        !dismissed && state is MaaResourceLoader.State.Failed
-                && state.reason == MaaResourceLoader.State.FailReason.STORAGE_INACCESSIBLE
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
-
-    fun dismissCoreDirInaccessibleDialog() {
-        _coreDirDialogDismissed.value = true
-    }
-
-    /** 独立目录也进不去时引导切回应用目录：多半是 Root 建的目录归 root，Shizuku 修不了 */
-    val isCoreSeparated: Boolean get() = pathConfig.isCoreSeparated
-
-    /** 换到另一种数据目录并重启 */
-    fun switchCoreDataLocationForAccess() {
-        _coreDirDialogDismissed.value = true
-        val target = if (pathConfig.isCoreSeparated) CoreDataLocation.APP_DIR else CoreDataLocation.LOCAL_TMP
-        viewModelScope.launch { switchCoreDataLocation(target) }
-    }
-
     init {
         observeServiceStatus()
-        observeResourceInitState()
         observeRunMode()
         observeFloatWindowMode()
         observeIsGranting()
@@ -103,49 +71,39 @@ class HomeViewModel(
                 RemoteServiceManager.state, resourceLoader.state, compositionService.state
             ) { serviceState, resourceState, executionState ->
                 Timber.i("ServiceState collect $serviceState $resourceState $executionState")
-                val remoteServiceActive =
-                    serviceState is RemoteServiceManager.ServiceState.Connected || serviceState is RemoteServiceManager.ServiceState.Connecting
+                val serviceFailed =
+                    serviceState is RemoteServiceManager.ServiceState.Died ||
+                        serviceState is RemoteServiceManager.ServiceState.Error ||
+                        (serviceState is RemoteServiceManager.ServiceState.Connected &&
+                            resourceState is MaaResourceLoader.State.Failed)
+                val remoteServiceActive = !serviceFailed &&
+                    (serviceState is RemoteServiceManager.ServiceState.Connected ||
+                        serviceState is RemoteServiceManager.ServiceState.Connecting)
                 val status = when {
-                    serviceState is RemoteServiceManager.ServiceState.Died || serviceState is RemoteServiceManager.ServiceState.Error -> Triple(
-                        uiTextOf(R.string.home_status_service_error), StatusColorType.ERROR, false
-                    )
-
-                    serviceState is RemoteServiceManager.ServiceState.Connecting -> Triple(
-                        uiTextOf(R.string.home_status_service_connecting),
-                        StatusColorType.WARNING,
-                        true
+                    serviceFailed -> Triple(
+                        uiTextOf(R.string.home_status_load_failed),
+                        StatusColorType.ERROR,
+                        false
                     )
 
                     serviceState is RemoteServiceManager.ServiceState.Disconnected -> Triple(
-                        uiTextOf(R.string.home_status_disconnected), StatusColorType.NEUTRAL, false
-                    )
-
-                    resourceState is MaaResourceLoader.State.Loading || resourceState is MaaResourceLoader.State.Reloading -> Triple(
-                        uiTextOf(R.string.home_status_resource_loading),
-                        StatusColorType.WARNING,
-                        true
-                    )
-
-                    resourceState is MaaResourceLoader.State.Failed -> Triple(
-                        uiTextOf(R.string.home_status_resource_failed), StatusColorType.ERROR, false
-                    )
-
-                    resourceState is MaaResourceLoader.State.NotLoaded -> Triple(
-                        uiTextOf(R.string.home_status_resource_not_loaded),
+                        uiTextOf(R.string.home_status_disconnected),
                         StatusColorType.NEUTRAL,
                         false
                     )
 
-                    executionState == MaaExecutionState.ERROR -> Triple(
-                        uiTextOf(R.string.home_status_task_error), StatusColorType.ERROR, false
+                    serviceState is RemoteServiceManager.ServiceState.Connecting ||
+                        resourceState !is MaaResourceLoader.State.Ready -> Triple(
+                        uiTextOf(R.string.home_status_loading),
+                        StatusColorType.WARNING,
+                        true
                     )
 
-                    executionState == MaaExecutionState.STARTING -> Triple(
-                        uiTextOf(R.string.home_status_task_starting), StatusColorType.WARNING, true
-                    )
-
-                    executionState == MaaExecutionState.RUNNING -> Triple(
-                        uiTextOf(R.string.home_status_task_running), StatusColorType.PRIMARY, true
+                    executionState == MaaExecutionState.STARTING ||
+                        executionState == MaaExecutionState.RUNNING -> Triple(
+                        uiTextOf(R.string.home_status_task_running),
+                        StatusColorType.PRIMARY,
+                        true
                     )
 
                     else -> Triple(
@@ -193,31 +151,11 @@ class HomeViewModel(
         }
     }
 
-    private fun observeResourceInitState() {
-        viewModelScope.launch {
-            resourceInitService.state.collect { state ->
-                _uiState.update { it.copy(resourceInitState = state) }
-            }
-        }
-    }
-
     private fun observeRunMode() {
         viewModelScope.launch {
             appSettingsManager.runMode.collect { mode ->
                 _uiState.update { it.copy(runMode = mode) }
             }
-        }
-    }
-
-    fun checkAndInitResource() {
-        viewModelScope.launch {
-            resourceInitService.checkAndInit()
-        }
-    }
-
-    fun onTryResourceInit() {
-        viewModelScope.launch {
-            resourceInitService.reInitialize()
         }
     }
 
@@ -420,9 +358,15 @@ class HomeViewModel(
                     }
                 }
 
-                RemoteServiceManager.bind()
-
-                Timber.i("onOpenRemoteService: Service binding started")
+                if (RemoteServiceManager.state.value is RemoteServiceManager.ServiceState.Connected) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        resourceLoader.ensureLoaded()
+                    }
+                    Timber.i("onOpenRemoteService: Reloading MaaCore resources")
+                } else {
+                    RemoteServiceManager.bind(force = true)
+                    Timber.i("onOpenRemoteService: Service binding started")
+                }
                 _uiState.update { it.copy(isLoading = false) }
             } catch (e: Exception) {
                 Timber.e(e, "Error opening remote service")

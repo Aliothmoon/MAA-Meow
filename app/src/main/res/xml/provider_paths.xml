@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- 外部文件目录 - 用于日志导出 -->
+    <!-- 外部文件目录 - 日志导出与旧路径分享 -->
     <external-files-path
         name="maa_files"
         path="." />
-    <!-- 缓存目录 - 用于 APK 安装 -->
+    <!-- 内部缓存目录 - APK 安装与日志/牛杂导出 -->
     <cache-path
         name="apk_cache"
         path="." />

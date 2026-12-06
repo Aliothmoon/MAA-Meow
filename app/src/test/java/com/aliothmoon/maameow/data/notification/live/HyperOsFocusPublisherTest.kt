@@ -7,6 +7,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.aliothmoon.maameow.domain.notification.LiveCategory
 import com.aliothmoon.maameow.domain.notification.LiveNotifyIds
 import com.aliothmoon.maameow.domain.notification.LiveSession
+import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -14,11 +15,12 @@ import io.mockk.mockkStatic
 import io.mockk.runs
 import io.mockk.unmockkStatic
 import io.mockk.verify
-import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -55,7 +57,7 @@ class HyperOsFocusPublisherTest {
         val compat = mockk<NotificationManagerCompat> {
             every { areNotificationsEnabled() } returns true
         }
-        mockkStatic(NotificationManagerCompat::class)
+        clearStaticMockk(NotificationManagerCompat::class)
         every { NotificationManagerCompat.from(any()) } returns compat
 
         publisher = HyperOsFocusPublisher(
@@ -67,11 +69,6 @@ class HyperOsFocusPublisherTest {
             style = mockk(relaxed = true),
             trackerIcons = mockk(relaxed = true),
         )
-    }
-
-    @After
-    fun tearDown() {
-        unmockkStatic(NotificationManagerCompat::class)
     }
 
     private fun progressSession(text: String) = LiveSession(
@@ -253,5 +250,16 @@ class HyperOsFocusPublisherTest {
         // 只应有 cancel 时的同步取消，队尾补偿取消被新轮代数拦截
         verify(exactly = 1) { notificationManager.cancel(LiveNotifyIds.PROGRESS) }
         verify(exactly = 2) { notificationManager.notify(LiveNotifyIds.PROGRESS, any()) }
+    }
+
+    companion object {
+        // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(NotificationManagerCompat::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(NotificationManagerCompat::class)
     }
 }

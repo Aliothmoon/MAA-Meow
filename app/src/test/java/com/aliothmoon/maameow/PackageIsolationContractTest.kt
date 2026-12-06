@@ -1,6 +1,6 @@
 package com.aliothmoon.maameow
 
-import com.aliothmoon.maameow.remote.CoreDataDir
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.schedule.model.ScheduledExecutionRequest
 import com.aliothmoon.maameow.schedule.receiver.ScheduleCountdownActionReceiver
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
@@ -28,10 +28,10 @@ class PackageIsolationContractTest {
     }
 
     @Test
-    fun coreDataDir_keepsStablePathForRelease_andIsolatesSuffixedBuilds() {
-        assertEquals("/data/local/tmp/maameow", CoreDataDir.rootFor("com.aliothmoon.maameow"))
-        assertEquals("/data/local/tmp/maameow_dev", CoreDataDir.rootFor("com.aliothmoon.maameow.dev"))
-        assertEquals(CoreDataDir.rootFor(BuildConfig.APPLICATION_ID), CoreDataDir.ROOT)
+    fun remoteRuntimeDir_keepsStablePathForRelease_andIsolatesSuffixedBuilds() {
+        assertEquals("/data/local/tmp/maameow_runtime", RemoteRuntimePaths.runtimeDirFor("com.aliothmoon.maameow"))
+        assertEquals("/data/local/tmp/maameow_runtime_dev", RemoteRuntimePaths.runtimeDirFor("com.aliothmoon.maameow.dev"))
+        assertEquals(RemoteRuntimePaths.runtimeDirFor(BuildConfig.APPLICATION_ID), RemoteRuntimePaths.RUNTIME_DIR)
     }
 
     @Test

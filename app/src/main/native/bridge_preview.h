@@ -1,19 +1,16 @@
 #ifndef BRIDGE_PREVIEW_H
 #define BRIDGE_PREVIEW_H
 
+#include "bridge_capture.h"
 #include "bridge_internal.h"
-
-#include <media/NdkImage.h>
 
 void SetPreviewSurface(JNIEnv *env, jobject jSurface);
 
-void ShutdownPreview(JNIEnv *env);
-
 void SetPreviewMinIntervalMs(int intervalMs);
 
-bool IsPreviewEnabled();
+void ShutdownPreview(JNIEnv *env);
 
-bool DispatchPreview(AImage *image);
+void DispatchPreview(const ImagePtr &image);
 
 void DrainPreviewQueue();
 

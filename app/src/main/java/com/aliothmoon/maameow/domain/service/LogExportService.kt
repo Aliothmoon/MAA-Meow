@@ -6,32 +6,39 @@ import android.content.Intent
 import android.graphics.Point
 import android.os.Build
 import android.os.Environment
-import android.os.ParcelFileDescriptor
 import android.os.PowerManager
-import android.system.Os
+import android.os.Process
 import android.view.WindowManager
 import androidx.core.content.FileProvider
 import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.constant.MaaFiles
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.config.MaaPathConfig
-import com.aliothmoon.maameow.data.datasource.ResourceInitDiagnostics
 import com.aliothmoon.maameow.data.log.ApplicationLogWriter
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.AppSettingsSnapshot
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.MaaCoreVersion
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.remote.RemoteRuntimePaths
 import com.aliothmoon.maameow.manager.ShizukuManager
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.telemetry.TelemetryUserId
+import com.aliothmoon.maameow.utils.log.LogCatalog
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
+import com.aliothmoon.maameow.core.OutputMirror
 import timber.log.Timber
 import java.io.BufferedOutputStream
 import java.io.File
@@ -50,38 +57,49 @@ import java.util.zip.ZipOutputStream
 class LogExportService(
     private val context: Context,
     private val pathConfig: MaaPathConfig,
+    private val fileSystem: MaaFileSystem,
     private val appSettingsManager: AppSettingsManager,
     private val taskChainState: TaskChainState,
     private val achievementRepository: AchievementRepository,
     private val scheduleAlarmManager: ScheduleAlarmManager,
     private val applicationLogWriter: ApplicationLogWriter? = null,
-    private val resourceInitDiagnostics: ResourceInitDiagnostics? = null,
+    private val outputMirror: OutputMirror? = null,
 ) {
+    private val remoteExtraScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private data class RemoteExportExtras(
+        val runtimeLogs: Map<String, String> = emptyMap(),
+        val avcDenied: String = "",
+    )
+
     companion object {
+        private const val REMOTE_EXTRA_TIMEOUT_MS = 3_000L
         private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
         private val INFO_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS (Z)")
+        const val CORE_CRASH_ENTRY = "maacore_crash.log"
     }
 
     /** 导出日志 ZIP，失败返回 null；外置存储不可写时回退到内部 cacheDir，不删除 debug 源日志 */
     suspend fun exportZip(): File? = withContext(Dispatchers.IO) {
         try {
             applicationLogWriter?.flush()
+            outputMirror?.flush()
             val dir = File(pathConfig.debugDir)
             val logFiles = LogExportCollector.collect(dir)
             if (logFiles.isEmpty()) {
                 Timber.w("No log files found, exporting device info only")
             }
             val settingsSnapshot = buildSettingsSnapshot()
-            val initDiag = resourceInitDiagnostics?.readReport()
+            val remoteExtras = collectRemoteExtras()
             val zipFileName = "maa_logs_${ZonedDateTime.now().format(DATE_FORMAT)}.zip"
 
-            val primaryExportDir = File(dir, LogExportCollector.EXPORT_DIR_NAME)
-            val fallbackExportDir = File(context.cacheDir, LogExportCollector.EXPORT_DIR_NAME)
+            val primaryExportDir = File(dir, LogCatalog.EXPORT_DIR)
+            val fallbackExportDir = pathConfig.exportCacheDir
             cleanupOldExports(primaryExportDir)
             cleanupOldExports(fallbackExportDir)
 
-            val zipFile = writeZipToDir(primaryExportDir, zipFileName, logFiles, dir, settingsSnapshot, initDiag)
-                ?: writeZipToDir(fallbackExportDir, zipFileName, logFiles, dir, settingsSnapshot, initDiag)
+            val zipFile = writeZipToDir(primaryExportDir, zipFileName, logFiles, dir, settingsSnapshot, remoteExtras)
+                ?: writeZipToDir(fallbackExportDir, zipFileName, logFiles, dir, settingsSnapshot, remoteExtras)
                 ?: return@withContext null
 
             Timber.i("Exported ${logFiles.size} log files to ${zipFile.absolutePath}")
@@ -102,7 +120,7 @@ class LogExportService(
         logFiles: List<File>,
         baseDir: File,
         settingsSnapshot: String?,
-        initDiag: String?,
+        remoteExtras: RemoteExportExtras,
     ): File? {
         return try {
             if (!exportDir.exists() && !exportDir.mkdirs()) {
@@ -112,7 +130,7 @@ class LogExportService(
             val zipFile = File(exportDir, zipFileName)
             try {
                 FileOutputStream(zipFile).use { fos ->
-                    writeZipToStream(fos, logFiles, baseDir, settingsSnapshot, initDiag)
+                    writeZipToStream(fos, logFiles, baseDir, settingsSnapshot, remoteExtras)
                 }
                 zipFile
             } catch (e: Exception) {
@@ -125,7 +143,11 @@ class LogExportService(
         }
     }
 
-    suspend fun exportAllLogs(): Intent? = exportZip()?.let { createShareIntent(it) }
+    suspend fun exportAllLogs(): Intent? = exportZip()?.let { zip ->
+        runCatching { createShareIntent(zip) }
+            .onFailure { Timber.e(it, "Failed to build log share intent for %s", zip.absolutePath) }
+            .getOrNull()
+    }
 
     /** 写入 [targetUri]，成功返回显示名，失败返回 null；外置/内部缓存皆不可写时直写目标流 */
     suspend fun exportToUri(targetUri: android.net.Uri): String? = withContext(Dispatchers.IO) {
@@ -141,10 +163,10 @@ class LogExportService(
             val dir = File(pathConfig.debugDir)
             val logFiles = LogExportCollector.collect(dir)
             val settingsSnapshot = buildSettingsSnapshot()
-            val initDiag = resourceInitDiagnostics?.readReport()
+            val remoteExtras = collectRemoteExtras()
             val fallbackName = "maa_logs_${ZonedDateTime.now().format(DATE_FORMAT)}.zip"
             context.contentResolver.openOutputStream(targetUri)?.use { out ->
-                writeZipToStream(out, logFiles, dir, settingsSnapshot, initDiag)
+                writeZipToStream(out, logFiles, dir, settingsSnapshot, remoteExtras)
             } ?: return@withContext null
             achievementRepository.report {
                 event = AchievementEvents.LOG_EXPORTED
@@ -181,22 +203,11 @@ class LogExportService(
         logFiles: List<File>,
         baseDir: File,
         settingsSnapshot: String?,
-        initDiag: String?,
+        remoteExtras: RemoteExportExtras,
     ) {
         // 夹在 zip 与文件之间，量的是压缩后字节
         val counter = CountingOutputStream(BufferedOutputStream(targetOut))
         ZipOutputStream(counter).use { zos ->
-            var diagWritten = false
-            if (!initDiag.isNullOrBlank()) {
-                try {
-                    zos.putNextEntry(ZipEntry(ResourceInitDiagnostics.ENTRY_NAME))
-                    zos.write(initDiag.toByteArray(Charsets.UTF_8))
-                    zos.closeEntry()
-                    diagWritten = true
-                } catch (e: Exception) {
-                    Timber.w(e, "Failed to write resource init diagnostics")
-                }
-            }
 
             try {
                 val process = Runtime.getRuntime().exec("getprop")
@@ -228,17 +239,36 @@ class LogExportService(
                 }
             }
 
-            // 截图压不动，留到最后按剩余预算装；日志不裁，asst.log 刚轮转完时现场全在 asst.bak.log 里
+            // 截图压不动，留到最后按剩余预算装；优先段必收，历史滚动段从新到旧按预算收
             val screenshots = mutableListOf<Screenshot>()
-            appendRemoteDebugFiles(zos, screenshots)
+            val nonScreenshots = mutableListOf<File>()
+            appendRemoteExtras(zos, remoteExtras)
+            appendCoreCrashLog(zos)
 
-            // 提权进程写的文件可能对 App 不可读，逐个跳过，不拖垮整包
             val skipped = mutableListOf<String>()
             for (file in logFiles) {
-                val name = file.relativeTo(baseDir).path
-                if (diagWritten && name == ResourceInitDiagnostics.ENTRY_NAME) continue
+                val name = file.relativeTo(baseDir).invariantSeparatorsPath
                 if (LogExportCollector.isScreenshot(name)) {
                     screenshots += Screenshot(name, file.length(), file.lastModified()) { FileInputStream(file) }
+                } else {
+                    nonScreenshots += file
+                }
+            }
+
+            val (priorityLogs, olderRollingLogs) = LogExportCollector.partitionLogsForExport(nonScreenshots, baseDir)
+            for (file in priorityLogs) {
+                val name = file.relativeTo(baseDir).invariantSeparatorsPath
+                try {
+                    FileInputStream(file).use { zos.addEntry(name, it, file.lastModified()) }
+                } catch (e: IOException) {
+                    Timber.w(e, "Skip unreadable log file: %s", name)
+                    skipped += "$name: ${e.message}"
+                }
+            }
+            for (file in olderRollingLogs) {
+                val name = file.relativeTo(baseDir).invariantSeparatorsPath
+                if (counter.count >= LogConfig.EXPORT_MAX_LOG_COMPRESSED_BYTES) {
+                    skipped += "$name: over log export budget"
                     continue
                 }
                 try {
@@ -276,43 +306,65 @@ class LogExportService(
         closeEntry()
     }
 
-    private fun appendRemoteDebugFiles(zos: ZipOutputStream, screenshots: MutableList<Screenshot>) {
-        // core 用 App 目录时它的日志就在 App 的 debug/ 里，已被 collect 收进去
-        if (!pathConfig.isCoreSeparated) return
-        val srv = RemoteServiceManager.getInstanceOrNull()
-        if (srv == null) {
-            Timber.w("Remote service not connected, core debug files skipped")
-            return
-        }
-        val files = runCatching { srv.listCoreDebugFiles() }
-            .onFailure { Timber.w(it, "listCoreDebugFiles failed") }
-            .getOrNull() ?: return
-        val now = System.currentTimeMillis()
-        for (rel in files) {
-            try {
-                val name = "${MaaFiles.EXPORT_REMOTE_DIR}/$rel"
-                val pfd = srv.openCoreDebugFile(rel) ?: continue
-                if (LogExportCollector.isAlwaysExported(rel)) {
-                    ParcelFileDescriptor.AutoCloseInputStream(pfd).use { zos.addEntry(name, it) }
-                    continue
-                }
-                // 取不到属性就当新文件带上
-                val stat = runCatching { Os.fstat(pfd.fileDescriptor) }.getOrNull()
-                val modified = stat?.let { it.st_mtime * 1000 } ?: now
-                when {
-                    !LogExportCollector.isFresh(rel, modified, now) -> pfd.close()
-                    LogExportCollector.isScreenshot(rel) -> {
-                        pfd.close()
-                        screenshots += Screenshot(name, stat?.st_size ?: 0L, modified) {
-                            srv.openCoreDebugFile(rel)?.let { ParcelFileDescriptor.AutoCloseInputStream(it) }
-                        }
-                    }
+    /** MaaCore 的 crash.log 在 UserDir 根，不在 debug/ 里；改名入包，免得和 debug 版写的 debug/crash.log 重名 */
+    private fun appendCoreCrashLog(zos: ZipOutputStream) {
+        val file = File(pathConfig.rootDir, LogCatalog.CRASH_LOG)
+        if (!file.isFile) return
+        runCatching { FileInputStream(file).use { zos.addEntry(CORE_CRASH_ENTRY, it, file.lastModified()) } }
+            .onFailure { Timber.w(it, "Failed to append MaaCore crash.log") }
+    }
 
-                    else -> ParcelFileDescriptor.AutoCloseInputStream(pfd).use { zos.addEntry(name, it, modified) }
+    private suspend fun collectRemoteExtras(): RemoteExportExtras {
+        val srv = RemoteServiceManager.getInstanceOrNull()
+        val runtimeDeferred = remoteExtraScope.async {
+            val runtimeLogs = LinkedHashMap<String, String>()
+            if (srv != null) {
+                for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES + LogCatalog.REMOTE.slotNames() + LogCatalog.CORE.slotNames()) {
+                    val tail = runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
+                    if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
                 }
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to pull core debug file: %s", rel)
+            } else {
+                RemoteServiceManager.readActiveLaunchLogTailFallback(65_536)?.let { (fileName, tail) ->
+                    if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
+                }
             }
+            runtimeLogs
+        }
+        val avcDeferred = if (srv != null) {
+            remoteExtraScope.async {
+                val remotePid = runCatching { srv.pid() }.getOrDefault(0)
+                val myPid = runCatching { Process.myPid() }.getOrDefault(0)
+                val pids = intArrayOf(myPid, remotePid).filter { it > 0 }.toIntArray()
+                runCatching { srv.dumpAvcDenied(context.packageName, pids) }.getOrDefault("")
+            }
+        } else {
+            null
+        }
+        val runtimeLogs = withTimeoutOrNull(REMOTE_EXTRA_TIMEOUT_MS) { runtimeDeferred.await() } ?: run {
+            Timber.w("collect runtime logs timed out after %dms", REMOTE_EXTRA_TIMEOUT_MS)
+            emptyMap()
+        }
+        val avc = if (avcDeferred != null) {
+            withTimeoutOrNull(REMOTE_EXTRA_TIMEOUT_MS) { avcDeferred.await() } ?: run {
+                Timber.w("collect avc snapshot timed out after %dms", REMOTE_EXTRA_TIMEOUT_MS)
+                ""
+            }
+        } else {
+            ""
+        }
+        return RemoteExportExtras(runtimeLogs = runtimeLogs, avcDenied = avc)
+    }
+
+    private fun appendRemoteExtras(zos: ZipOutputStream, extras: RemoteExportExtras) {
+        for ((fileName, tail) in extras.runtimeLogs) {
+            runCatching {
+                zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/$fileName", tail.byteInputStream())
+            }.onFailure { Timber.w(it, "Failed to append remote runtime log: %s", fileName) }
+        }
+        if (extras.avcDenied.isNotEmpty()) {
+            runCatching {
+                zos.addEntry("${MaaFiles.EXPORT_REMOTE_DIR}/avc_denied.log", extras.avcDenied.byteInputStream())
+            }.onFailure { Timber.w(it, "Failed to append avc_denied.log") }
         }
     }
 
@@ -355,9 +407,9 @@ class LogExportService(
         append("ABI         : ${Build.SUPPORTED_ABIS.joinToString()}\n")
         append("--- MAA ---\n")
         append("Core        : ${MaaCoreVersion.current.ifBlank { "unknown" }}\n")
-        append("Resource    : ${pathConfig.readDiskResourceVersion() ?: "none"}\n")
+        append("Resource    : ${fileSystem.version() ?: "none"} (overlay=${fileSystem.overlayPackPath() != null})\n")
         append("Client      : ${taskChainState.clientType}\n")
-        append("Core Dir    : ${pathConfig.coreLocation} (${pathConfig.coreRootDir})\n")
+        append("Work Dir    : ${pathConfig.rootDir}\n")
         append("Game        : $gameVersionInfo\n")
         append(
             "Run Mode    : ${appSettingsManager.runMode.value} / " +

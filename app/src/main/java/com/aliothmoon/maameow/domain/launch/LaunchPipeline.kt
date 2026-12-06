@@ -1,7 +1,6 @@
 package com.aliothmoon.maameow.domain.launch
 
 import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
@@ -250,13 +249,6 @@ class LaunchPipeline(
             }
 
             if (request.source == LaunchSource.Schedule) {
-                // 跨服切换配置会由 UnifiedStateDispatcher 异步重启提权服务；先调 prepareResources
-                // 在 startMutex 下把换进程收尾，避免 wakeAndLaunch 拿到即将被 destroy 的旧 binder 抛 DeadObjectException。
-                // TODO(maacore-worker): 合并独立 worker 架构后跨服不再重启 RemoteService，此处 prepareResources 可移除，
-                // 避免在亮屏解锁前额外等热更与提前拉起 worker（启动收口仍由 StartTaskChainUseCase 负责）
-                enabled.firstNotNullOfOrNull { (it.config as? WakeUpConfig)?.clientType }?.let { clientType ->
-                    compositionService.prepareResources(clientType)
-                }
                 val wake = waker.wake(request, launchUi = needsActivityLaunch, before = beforeWake, log = log)
                 outcome.unlock = wake.failed
                 when (wake) {

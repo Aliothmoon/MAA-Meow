@@ -18,6 +18,7 @@ import com.aliothmoon.maameow.domain.service.CopilotOperatorMatching
 import com.aliothmoon.maameow.domain.service.OperatorMatchMode
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
+import io.mockk.clearStaticMockk
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -31,11 +32,13 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.BeforeClass
 import org.junit.Test
 import java.io.IOException
 
@@ -53,7 +56,7 @@ class CopilotSearchViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        mockkStatic(SystemClock::class)
+        clearStaticMockk(SystemClock::class)
         every { SystemClock.elapsedRealtime() } returns 0L
         coEvery { api.queryCopilots(any()) } coAnswers {
             queries += firstArg<Map<String, String>>()
@@ -69,7 +72,16 @@ class CopilotSearchViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
-        unmockkStatic(SystemClock::class)
+    }
+
+    companion object {
+        @JvmStatic
+        @BeforeClass
+        fun mockStatics() = mockkStatic(SystemClock::class)
+
+        @JvmStatic
+        @AfterClass
+        fun unmockStatics() = unmockkStatic(SystemClock::class)
     }
 
     private fun page(

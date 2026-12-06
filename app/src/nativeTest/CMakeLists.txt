@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.22.1)
+
+# 原生单测：独立于 App 构建，由 scripts/native_tests.py 用 NDK 工具链编译后推到真机运行
+project("maameow_native_tests" CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(NATIVE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../main/native)
+
+add_executable(worker_wire_test
+        worker_wire_test.cpp
+        ${NATIVE_SRC}/worker/worker_wire.cpp)
+target_include_directories(worker_wire_test PRIVATE ${NATIVE_SRC}/worker .)
+target_link_libraries(worker_wire_test log)
+
+add_executable(worker_vfs_test
+        worker_vfs_test.cpp
+        ${NATIVE_SRC}/worker/worker_wire.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_fd.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_fixed.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_ops.cpp
+        ${NATIVE_SRC}/worker/proxy/vfs_table.cpp
+        ${NATIVE_SRC}/pak/pack_reader.cpp)
+target_include_directories(worker_vfs_test PRIVATE
+        ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/proxy ${NATIVE_SRC}/pak .)
+target_link_libraries(worker_vfs_test z log)
+
+# 冒烟测试：要装好的 App 与参数，只由 native_tests.py --smoke 运行
+add_executable(worker_smoke
+        worker_smoke.cpp
+        ${NATIVE_SRC}/worker/worker_wire.cpp
+        ${NATIVE_SRC}/worker/host/worker_spawn.cpp
+        ${NATIVE_SRC}/worker/host/worker_host.cpp)
+target_include_directories(worker_smoke PRIVATE ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/host)
+target_link_libraries(worker_smoke android dl log)

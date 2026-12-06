@@ -71,13 +71,11 @@ import com.aliothmoon.maameow.schedule.service.AutoStartHelper
 import com.aliothmoon.maameow.schedule.service.AutoStartTarget
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
-import com.aliothmoon.maameow.domain.state.ResourceInitState
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
 import com.aliothmoon.maameow.presentation.components.BackendReadyFixHost
 import com.aliothmoon.maameow.presentation.components.ChangelogDialog
 import com.aliothmoon.maameow.presentation.components.PageCircularProgressIndicator
-import com.aliothmoon.maameow.presentation.components.ResourceInitDialog
 import com.aliothmoon.maameow.presentation.components.UpdateCard
 import com.aliothmoon.maameow.presentation.components.rememberBackendReadyFixState
 import com.aliothmoon.maameow.presentation.onboarding.LocalOnboardingState
@@ -151,11 +149,6 @@ fun HomeView(
     }
     val startupDialogsBlocked = onboardingBlocksStartupDialogs()
 
-    // 启动时检查资源初始化
-    LaunchedEffect(Unit) {
-        viewModel.checkAndInitResource()
-    }
-
     // 自动下载失败时弹 Toast
     LaunchedEffect(Unit) {
         updateViewModel.toastMessage.collect { message ->
@@ -179,28 +172,16 @@ fun HomeView(
     val backendFix = rememberBackendReadyFixState()
     BackendReadyFixHost(backendFix)
 
-    // 资源初始化完成后刷新版本号
-    LaunchedEffect(uiState.resourceInitState) {
-        if (uiState.resourceInitState is ResourceInitState.Ready) {
-            updateViewModel.refreshResourceVersion()
-            updateViewModel.checkPendingChangelog()
-        }
+    // 资源无需解压，进首页即可刷新版本号并检查更新公告
+    LaunchedEffect(Unit) {
+        updateViewModel.refreshResourceVersion()
+        updateViewModel.checkPendingChangelog()
     }
     // 更新检查等引导结束再做：自动下载完直接拉起安装器，不能盖在引导上
-    LaunchedEffect(uiState.resourceInitState, startupDialogsBlocked) {
-        if (uiState.resourceInitState is ResourceInitState.Ready && !startupDialogsBlocked) {
+    LaunchedEffect(startupDialogsBlocked) {
+        if (!startupDialogsBlocked) {
             updateViewModel.checkUpdatesOnStartup()
         }
-    }
-
-    // 资源初始化弹窗：取消后允许关闭以便进设置导出日志，下次重试或状态切换后重新弹出
-    var failedDialogDismissed by remember(uiState.resourceInitState) { mutableStateOf(false) }
-    if (uiState.resourceInitState !is ResourceInitState.Failed || !failedDialogDismissed) {
-        ResourceInitDialog(
-            state = uiState.resourceInitState,
-            onDismiss = { failedDialogDismissed = true },
-            onRetry = { viewModel.onTryResourceInit() }
-        )
     }
 
     // 更新公告弹窗
@@ -252,23 +233,6 @@ fun HomeView(
                     )
                 }
             }
-        )
-    }
-
-    val showCoreDirInaccessibleDialog by viewModel.showCoreDirInaccessibleDialog.collectAsStateWithLifecycle()
-    if (showCoreDirInaccessibleDialog) {
-        AdaptiveTaskPromptDialog(
-            visible = true,
-            title = stringResource(R.string.dialog_core_dir_inaccessible_title),
-            message = stringResource(
-                if (viewModel.isCoreSeparated) R.string.dialog_core_dir_local_tmp_inaccessible_message
-                else R.string.dialog_core_dir_inaccessible_message
-            ),
-            icon = Icons.Rounded.Warning,
-            confirmText = stringResource(R.string.dialog_core_data_location_switch_confirm),
-            dismissText = stringResource(R.string.common_cancel),
-            onConfirm = { viewModel.switchCoreDataLocationForAccess() },
-            onDismissRequest = { viewModel.dismissCoreDirInaccessibleDialog() }
         )
     }
 

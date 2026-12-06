@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.domain.service
 
 import com.aliothmoon.maameow.constant.LogConfig
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -212,7 +213,7 @@ class LogExportCollectorTest {
     @Test
     fun collect_skipsExportDirAndWalksTree() {
         val asst = fileAt("asst.log", sizeBytes = 50)
-        fileAt("${LogExportCollector.EXPORT_DIR_NAME}/maa_logs_old.zip", sizeBytes = 200)
+        fileAt("${LogCatalog.EXPORT_DIR}/maa_logs_old.zip", sizeBytes = 200)
         val gui = fileAt("gui/meow_log_1.log", sizeBytes = 30)
 
         val collected = LogExportCollector.collect(debugDir)
@@ -224,5 +225,27 @@ class LogExportCollectorTest {
     fun collect_emptyWhenDebugMissing() {
         val missing = File(tempFolder.root, "no_such_debug")
         assertTrue(LogExportCollector.collect(missing).isEmpty())
+    }
+
+    @Test
+    fun partitionLogsForExport_keepsActiveAndNewestRemoteInPriority_sortsOlderNewestFirst() {
+        val now = System.currentTimeMillis()
+        val asst = fileAt("asst.log", 50, now)
+        val errActive = fileAt("error_logs/error.log", 50, now)
+        val errOld1 = fileAt("error_logs/error.1.log", 50, now - 1_000)
+        val errOld2 = fileAt("error_logs/error.2.log", 50, now - 5_000)
+        // core.log 是崩溃补写，core.N.log 是 worker 日志环的镜像，槽号不代表新旧
+        val coreCrash = fileAt("logcat/core/core.log", 50, now)
+        val coreNew = fileAt("logcat/core/core.0.log", 50, now)
+        val coreOld = fileAt("logcat/core/core.5.log", 50, now - 2_000)
+        val remoteNew = fileAt("logcat/remote/remote.3.log", 50, now)
+        val remoteOld = fileAt("logcat/remote/remote.2.log", 50, now - 3_000)
+        val legacy = fileAt("logcat/app/logcat_2026-01-01.log", 50, now - 4_000)
+
+        val all = listOf(asst, errActive, errOld1, errOld2, coreCrash, coreNew, coreOld, remoteNew, remoteOld, legacy)
+        val (priority, older) = LogExportCollector.partitionLogsForExport(all, debugDir)
+
+        assertEquals(setOf(asst, errActive, coreCrash, coreNew, remoteNew), priority.toSet())
+        assertEquals(listOf(errOld1, coreOld, remoteOld, legacy, errOld2), older)
     }
 }

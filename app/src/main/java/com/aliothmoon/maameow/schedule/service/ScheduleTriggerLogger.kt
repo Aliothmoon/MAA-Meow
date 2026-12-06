@@ -11,6 +11,7 @@ import com.aliothmoon.maameow.schedule.model.TriggerLogEntry
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.resolve
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -33,7 +34,6 @@ class ScheduleTriggerLogger(
 
     private companion object {
         private const val TAG = "TriggerLogger"
-        private const val LOG_DIR = "schedule"
         private const val LOG_PREFIX = "trigger_"
         private const val LOG_EXTENSION = ".log"
         private const val MAX_LOG_FILES = 100
@@ -50,7 +50,7 @@ class ScheduleTriggerLogger(
     }
 
     private val logDir: File
-        get() = File(pathConfig.debugDir, LOG_DIR).apply {
+        get() = File(pathConfig.debugDir, LogCatalog.SCHEDULE_DIR).apply {
             if (!exists()) mkdirs()
         }
 
@@ -82,7 +82,7 @@ class ScheduleTriggerLogger(
         }
         val session = Session(
             writer = writer,
-            logFile = "$LOG_DIR/${file.name}",
+            logFile = "${LogCatalog.SCHEDULE_DIR}/${file.name}",
             delayMs = (now - scheduledTimeMs).takeIf { scheduledTimeMs > 0L },
             runMode = runMode,
         )

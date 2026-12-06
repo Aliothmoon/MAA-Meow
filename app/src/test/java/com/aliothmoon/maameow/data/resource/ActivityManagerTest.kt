@@ -1,0 +1,328 @@
+package com.aliothmoon.maameow.data.resource
+
+import android.content.Context
+import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.model.activity.ActivityStage
+import com.aliothmoon.maameow.data.model.activity.MiniGame
+import com.aliothmoon.maameow.data.model.activity.StageActivityInfo
+import com.aliothmoon.maameow.utils.i18n.UiText
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+
+class ActivityManagerTest {
+
+    private fun manager(
+        context: Context = mockk(relaxed = true),
+        itemHelper: ItemHelper = mockk(relaxed = true),
+    ) = ActivityManager(
+        context = context,
+        chainState = mockk(relaxed = true),
+        itemHelper = itemHelper,
+    )
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> ActivityManager.setFlow(field: String, value: T) = apply {
+        val f = ActivityManager::class.java.getDeclaredField(field).apply { isAccessible = true }
+        (f.get(this) as MutableStateFlow<T>).value = value
+    }
+
+    // ==================== 按客户端加载 ====================
+    // 同一份 StageActivityV2.json 按客户端取各自那段，切客户端不残留上一个的活动
+
+    private val loader by lazy { manager() }
+
+    private fun open(stage: String) = loader.isStageOpen(stage, DayOfWeek.MONDAY)
+
+    @Test
+    fun switchingClientProjectsItsOwnSection() {
+        loader.load("YoStarJP", ACTIVITY_JSON)
+        assertFalse(open("YW-6"))
+
+        loader.load("Official", ACTIVITY_JSON)
+        assertTrue(open("YW-6"))
+    }
+
+    @Test
+    fun missingSectionDropsPreviousClientStages() {
+        loader.load("Official", ACTIVITY_JSON)
+        loader.load("YoStarKR", ACTIVITY_JSON)
+
+        assertFalse(open("YW-6"))
+        assertTrue(loader.activityStages.value.isEmpty())
+    }
+
+    @Test
+    fun noCacheYet_permanentStagesStillOpen() {
+        loader.load("Official", null)
+
+        assertTrue(open("1-7"))
+        assertFalse(open("YW-6"))
+    }
+
+    // ==================== 常驻判定 ====================
+
+    /**
+     * [ActivityManager.isPermanentStage] 单测。
+     *
+     * 常驻判定 = `openDays 为空 && (activity == null || activity.isResourceCollection)`，
+     * 迁移自 WPF FightSettingsUserControlModel.IsPermanentStage。覆盖：
+     * 无周期/无活动、每日资源本、周期资源本、限时活动、当前·上次（空串）、字典外过期活动关卡。
+     */
+    private val permanent by lazy {
+        val resourceCollection = StageActivityInfo(
+            name = "资源收集", tip = "", utcStartTime = 0L, utcExpireTime = 0L,
+            isResourceCollection = true,
+        )
+        val limitedActivity = StageActivityInfo(
+            name = "限时活动", tip = "", utcStartTime = 0L, utcExpireTime = Long.MAX_VALUE,
+            isResourceCollection = false,
+        )
+        manager().setFlow(
+            "_stages",
+            mapOf(
+                // 常驻主线：无周期限制、无活动
+                "1-7" to MergedStageInfo(code = "1-7", displayName = "1-7"),
+                // 每日资源本：无周期限制、活动为资源收集
+                "LS-6" to MergedStageInfo(code = "LS-6", displayName = "LS-6", activity = resourceCollection),
+                // 周期资源本：有周期限制（即便活动为资源收集，也非常驻）
+                "CE-6" to MergedStageInfo(
+                    code = "CE-6", displayName = "CE-6",
+                    openDays = listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
+                    activity = resourceCollection,
+                ),
+                // 限时活动关卡：无周期限制，但活动为限时（非资源收集）
+                "SW-9" to MergedStageInfo(code = "SW-9", displayName = "SW-9", activity = limitedActivity),
+            ),
+        )
+    }
+
+    @Test
+    fun permanentMainlineStage_isPermanent() {
+        assertTrue(permanent.isPermanentStage("1-7"))
+    }
+
+    @Test
+    fun dailyResourceStage_isPermanent() {
+        assertTrue(permanent.isPermanentStage("LS-6"))
+    }
+
+    @Test
+    fun periodicResourceStage_isNotPermanent() {
+        assertFalse(permanent.isPermanentStage("CE-6"))
+    }
+
+    @Test
+    fun limitedActivityStage_isNotPermanent() {
+        assertFalse(permanent.isPermanentStage("SW-9"))
+    }
+
+    @Test
+    fun currentOrLastStage_emptyCode_isPermanent() {
+        // 空串经 getStageInfo fallback 后无周期、无活动 → 视为常驻（当前/上次同样会阻断备选）
+        assertTrue(permanent.isPermanentStage(""))
+    }
+
+    @Test
+    fun unknownExpiredActivityStage_isNotPermanent() {
+        // 字典外、匹配 "XX-N" 的过期活动关卡 → getStageInfo 赋予一个非资源收集活动 → 非常驻
+        assertFalse(permanent.isPermanentStage("UR-5"))
+    }
+
+    // ==================== 关卡显示名 ====================
+    // 关卡代码 → 显示名，剿灭等底层代码不得原样露出
+
+    private val named by lazy {
+        val context = mockk<Context> {
+            every { getString(any<Int>()) } answers { "res:${firstArg<Int>()}" }
+        }
+        manager(context = context).setFlow(
+            "_activityStages",
+            listOf(ActivityStage(display = "YW-8", value = "YW-8", activityKey = "act")),
+        )
+    }
+
+    @Test
+    fun blank_isCurrentOrLast() {
+        assertEquals("res:${R.string.panel_fight_stage_reset_current}", named.getStageDisplayName(""))
+    }
+
+    @Test
+    fun annihilationCodes_useLocalizedNames() {
+        assertEquals(
+            "res:${R.string.panel_fight_annihilation_current}",
+            named.getStageDisplayName("Annihilation"),
+        )
+        assertEquals(
+            "res:${R.string.panel_fight_annihilation_outskirts}",
+            named.getStageDisplayName("LungmenOutskirts@Annihilation"),
+        )
+    }
+
+    @Test
+    fun permanentAndActivityStages_resolve_unknownFallsBackToCode() {
+        assertEquals("res:${R.string.panel_fight_stage_name_ce_6}", named.getStageDisplayName("CE-6"))
+        assertEquals("YW-8", named.getStageDisplayName("YW-8"))
+        assertEquals("16-14", named.getStageDisplayName("16-14"))
+    }
+
+    // ==================== 关卡提示 ====================
+    // [ActivityManager.getStageTips] 文本契约，对齐 WPF StageManager.GetStageTips
+
+    private val tipsContext by lazy {
+        mockk<Context> {
+            every { getString(R.string.panel_fight_stage_tip_inventory) } returns "库存"
+            every { getString(R.string.panel_fight_activity_days_left_open) } returns "剩余天数: "
+            every { getString(R.string.panel_fight_activity_less_than_one_day) } returns "不到 1 天"
+            every { getString(R.string.panel_fight_stage_tip_affiliated_mini_game, any()) } answers {
+                "小工具→牛杂→${secondArg<Array<Any?>>()[0]}"
+            }
+        }
+    }
+
+    private val itemHelper by lazy {
+        mockk<ItemHelper> {
+            every { getItemInfo("30011") } returns ItemInfo(id = "30011", name = "源岩")
+            every { getItemInfo("99999") } returns null
+        }
+    }
+
+    private val threeDaysLater = System.currentTimeMillis() + 3L * 24 * 60 * 60 * 1000 + 60_000
+
+    private val sideStory = StageActivityInfo(
+        name = "测试活动", tip = "", utcStartTime = 0L, utcExpireTime = threeDaysLater,
+    )
+
+    private fun tipsManager(
+        stages: Map<String, MergedStageInfo>,
+        miniGames: List<MiniGame> = emptyList(),
+    ) = manager(context = tipsContext, itemHelper = itemHelper)
+        .setFlow("_stages", stages)
+        .setFlow("_miniGames", miniGames)
+
+    @Test
+    fun activityLine_usesLocalizedDaysLeft() {
+        val tips = tipsManager(
+            mapOf("TA-1" to MergedStageInfo(code = "TA-1", displayName = "TA-1", activity = sideStory))
+        ).getStageTips(DayOfWeek.MONDAY)
+        assertEquals(listOf("｢测试活动｣ 剩余天数: 3"), tips)
+    }
+
+    @Test
+    fun dropLine_appendsInventoryOnlyWhenRecognized() {
+        val stages = mapOf(
+            "TA-1" to MergedStageInfo(code = "TA-1", displayName = "TA-1", activity = sideStory, drop = "30011"),
+        )
+        assertEquals(
+            listOf("｢测试活动｣ 剩余天数: 3", "TA-1: 源岩"),
+            tipsManager(stages).getStageTips(DayOfWeek.MONDAY),
+        )
+        assertEquals(
+            listOf("｢测试活动｣ 剩余天数: 3", "TA-1: 源岩 (库存 42)"),
+            tipsManager(stages).getStageTips(DayOfWeek.MONDAY, inventory = mapOf("30011" to 42)),
+        )
+    }
+
+    @Test
+    fun dropLine_fallsBackToItemIdWhenUnknown() {
+        val tips = tipsManager(
+            mapOf("TA-2" to MergedStageInfo(code = "TA-2", displayName = "TA-2", activity = sideStory, drop = "99999"))
+        ).getStageTips(DayOfWeek.MONDAY, inventory = mapOf("99999" to 0))
+        assertEquals(listOf("｢测试活动｣ 剩余天数: 3", "TA-2: 99999 (库存 0)"), tips)
+    }
+
+    @Test
+    fun affiliatedMiniGame_isListedUnderItsActivity_onlyWhenOpen() {
+        val open = MiniGame(
+            display = UiText.Dynamic("测试小游戏"), value = "MiniGame@Test",
+            utcStartTime = 0L, utcExpireTime = Long.MAX_VALUE, activity = "测试活动",
+            category = UiText.Empty,
+        )
+        val closed = open.copy(display = UiText.Dynamic("已结束"), utcStartTime = 1L, utcExpireTime = 2L)
+        val other = open.copy(display = UiText.Dynamic("别的活动"), activity = "别的活动")
+        val tips = tipsManager(
+            mapOf("TA-1" to MergedStageInfo(code = "TA-1", displayName = "TA-1", activity = sideStory)),
+            miniGames = listOf(open, closed, other),
+        ).getStageTips(DayOfWeek.MONDAY)
+        assertEquals(listOf("｢测试活动｣ 剩余天数: 3", "小工具→牛杂→测试小游戏"), tips)
+    }
+
+    /** CA-5 / PR-x-1 这类带分组库存的常驻关（openDays 为空 = 每天开放） */
+    private fun groupedStage(
+        code: String = "CA-5",
+        groups: List<List<String>> = listOf(listOf("3301", "3302", "3303")),
+    ) = MergedStageInfo(code = code, displayName = code, dropGroups = groups)
+
+    @Test
+    fun dropGroupLine_unsyncedShowsDashesForUnknownItems() {
+        assertEquals(
+            emptyList<String>(),
+            tipsManager(mapOf("CA-5" to groupedStage())).getStageTips(DayOfWeek.MONDAY),
+        )
+        assertEquals(
+            listOf(" (库存 -- & -- & 7)"),
+            tipsManager(mapOf("CA-5" to groupedStage()))
+                .getStageTips(DayOfWeek.MONDAY, inventory = mapOf("3303" to 7)),
+        )
+    }
+
+    @Test
+    fun dropGroupLine_fillsMissingItemsWithZeroAfterSync() {
+        val tips = tipsManager(mapOf("CA-5" to groupedStage()))
+            .getStageTips(DayOfWeek.MONDAY, inventory = mapOf("3303" to 7), hasSyncedInventory = true)
+        assertEquals(listOf(" (库存 0 & 0 & 7)"), tips)
+    }
+
+    @Test
+    fun dropGroupLine_staysVisibleWhenEveryItemIsZeroAfterSync() {
+        val tips = tipsManager(mapOf("CA-5" to groupedStage()))
+            .getStageTips(DayOfWeek.MONDAY, hasSyncedInventory = true)
+        assertEquals(listOf(" (库存 0 & 0 & 0)"), tips)
+    }
+
+    /** 常驻关卡提示走字符串资源，随界面语言切换（issue #281） */
+    @Test
+    fun permanentStageTip_isResolvedFromResources() {
+        every { tipsContext.getString(R.string.panel_fight_stage_tip_ce) } returns "CE-6: LMD"
+        val tips = tipsManager(
+            mapOf(
+                "CE-6" to MergedStageInfo(
+                    code = "CE-6", displayName = "CE-6", tipRes = R.string.panel_fight_stage_tip_ce,
+                )
+            )
+        ).getStageTips(DayOfWeek.MONDAY)
+        assertEquals(listOf("CE-6: LMD"), tips)
+    }
+
+    @Test
+    fun dropGroupLine_joinsItemsWithAmpersandAndGroupsWithSlash() {
+        val tips = tipsManager(
+            mapOf("PR-A-1" to groupedStage("PR-A-1", listOf(listOf("3261", "3231"), listOf("3262", "3232"))))
+        ).getStageTips(DayOfWeek.MONDAY, inventory = mapOf("3261" to 3), hasSyncedInventory = true)
+        assertEquals(listOf(" (库存 3 & 0 / 0 & 0)"), tips)
+    }
+
+    private companion object {
+        val ACTIVITY_JSON = """
+            {
+              "Official": {
+                "sideStoryStage": {
+                  "YW": {
+                    "Activity": {
+                      "Tip": "", "StageName": "测试活动", "TimeZone": 8,
+                      "UtcStartTime": "2000/01/01 00:00:00", "UtcExpireTime": "2099/01/01 00:00:00"
+                    },
+                    "Stages": [{ "Display": "YW-6", "Value": "YW-6", "Drop": "30063" }]
+                  }
+                }
+              },
+              "YoStarJP": { "sideStoryStage": {} }
+            }
+        """.trimIndent()
+    }
+}

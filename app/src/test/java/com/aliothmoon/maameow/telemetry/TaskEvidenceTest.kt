@@ -226,7 +226,7 @@ class TaskEvidenceTest {
     @Test
     fun `开跑时没列到截图目录就不带截图`() {
         val unreadable = object : EvidenceStore by store {
-            override fun list(dir: String, core: Boolean): List<String>? = null
+            override fun list(dir: String): List<String>? = null
         }
         write("interface/old.png", byteArrayOf(1))
         val start = TaskEvidence.captureStart(unreadable, listOf(coreLog))
@@ -236,38 +236,4 @@ class TaskEvidenceTest {
         assertEquals("no_baseline", (outcome as AttachmentOutcome.Omitted).status)
     }
 
-    @Test
-    fun `Core 侧文件在数据目录独立时改走远端`() {
-        val remoteDir = temp.newFolder("remote")
-        File(remoteDir, "asst.log").writeText("remote\n")
-        File(remoteDir, "interface").mkdirs()
-        File(remoteDir, "interface/shot.png").writeBytes(byteArrayOf(1))
-        write("error_logs/error.log", "local\n")
-        val routing = RoutingEvidenceStore(
-            local = store,
-            remote = LocalEvidenceStore(remoteDir),
-            coreSeparated = true,
-        )
-
-        assertEquals(7L, routing.length(coreLog))
-        assertEquals("remote\n", routing.read(coreLog, 0, 7).decodeToString())
-        assertEquals(6L, routing.length(appLog))
-        assertEquals(listOf("shot.png"), routing.list("interface", core = true))
-    }
-
-    /** 提权进程那条路只认独立数据目录，拿它当回退会读到别处的残留 */
-    @Test
-    fun `数据目录没独立时不碰远端`() {
-        val remoteDir = temp.newFolder("remote")
-        File(remoteDir, "asst.log").writeText("stale\n")
-        File(remoteDir, "interface").mkdirs()
-        File(remoteDir, "interface/stale.png").writeBytes(byteArrayOf(1))
-        val routing = RoutingEvidenceStore(local = store, remote = LocalEvidenceStore(remoteDir), coreSeparated = false)
-
-        assertNull(routing.length(coreLog))
-        assertEquals(emptyList<String>(), routing.list("interface", core = true))
-
-        write("asst.log", "local!\n")
-        assertEquals("local!\n", routing.read(coreLog, 0, 7).decodeToString())
-    }
 }

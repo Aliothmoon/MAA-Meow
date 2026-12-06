@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Process
 import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -18,11 +19,44 @@ import kotlin.system.exitProcess
 class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExceptionHandler {
 
     companion object {
-        private const val CRASH_LOG_DIR = "crash_logs"
+        private val HEADER_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss (Z)")
+        private val FILE_TIME_FMT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")
+
+        /** 纯文件崩溃写盘逻辑（不依赖 Timber） */
+        fun writeCrashReport(
+            crashDir: File,
+            filePrefix: String,
+            throwable: Throwable,
+            appVersion: String? = null,
+            extraHeader: String? = null,
+        ) {
+            runCatching {
+                crashDir.mkdirs()
+                val now = ZonedDateTime.now()
+                val sb = StringBuilder()
+                sb.appendLine("========== Crash Log ==========")
+                sb.appendLine("Time: ${now.format(HEADER_TIME_FMT)}")
+                sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                sb.appendLine("Android Version: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                if (!appVersion.isNullOrBlank()) {
+                    sb.appendLine("App Version: $appVersion")
+                }
+                if (!extraHeader.isNullOrBlank()) {
+                    sb.appendLine(extraHeader)
+                }
+                sb.appendLine()
+                sb.appendLine("========== Stack Trace ==========")
+                val sw = StringWriter()
+                PrintWriter(sw).use { pw -> throwable.printStackTrace(pw) }
+                sb.append(sw.toString())
+
+                val fileName = "${filePrefix}_${now.format(FILE_TIME_FMT)}.txt"
+                File(crashDir, fileName).writeText(sb.toString())
+            }
+        }
     }
 
     private var context: Context? = null
-
 
     fun init(context: Context) {
         Timber.i("CrashHandler init")
@@ -33,7 +67,12 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
         try {
             Timber.e(throwable, "Uncaught exception occurred")
-            saveCrashLog(collectCrashInfo(throwable))
+            writeCrashReport(
+                crashDir = File(pathConfig.debugDir, LogCatalog.APP_CRASH_DIR),
+                filePrefix = "crash",
+                throwable = throwable,
+                appVersion = getAppVersion(),
+            )
         } catch (_: Exception) {
         } finally {
             Process.killProcess(Process.myPid())
@@ -41,51 +80,9 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
         }
     }
 
-
-    private fun collectCrashInfo(throwable: Throwable): String {
-        val sb = StringBuilder()
-        val now = ZonedDateTime.now()
-
-        sb.appendLine("========== Crash Log ==========")
-        sb.appendLine("Time: ${now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss (Z)"))}")
-        sb.appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-        sb.appendLine("Android Version: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-        sb.appendLine("App Version: ${getAppVersion()}")
-        sb.appendLine()
-        sb.appendLine("========== Stack Trace ==========")
-
-        val writer = StringWriter()
-        val printWriter = PrintWriter(writer)
-        throwable.printStackTrace(printWriter)
-        sb.append(writer.toString())
-
-        printWriter.close()
-        writer.close()
-
-        return sb.toString()
-    }
-
-    private fun saveCrashLog(crashInfo: String) {
-        try {
-            val crashDir = File(pathConfig.debugDir, CRASH_LOG_DIR)
-            if (!crashDir.exists()) {
-                crashDir.mkdirs()
-            }
-
-            val fileName = "crash_${
-                ZonedDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-            }.txt"
-            val crashFile = File(crashDir, fileName)
-
-            crashFile.writeText(crashInfo)
-        } catch (_: Exception) {
-        }
-    }
-
-
     suspend fun cleanOldCrashLogs(): Unit = withContext(Dispatchers.IO) {
         try {
-            val crashDir = File(pathConfig.debugDir, CRASH_LOG_DIR)
+            val crashDir = File(pathConfig.debugDir, LogCatalog.APP_CRASH_DIR)
             if (crashDir.exists() && crashDir.isDirectory) {
                 val files = crashDir.listFiles()?.sortedByDescending { it.lastModified() }
                 files?.let {
@@ -99,7 +96,6 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
         } catch (_: Exception) {
         }
     }
-
 
     private fun getAppVersion(): String {
         return try {

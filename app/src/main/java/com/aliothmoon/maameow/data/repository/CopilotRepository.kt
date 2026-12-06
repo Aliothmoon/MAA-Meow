@@ -1,7 +1,9 @@
 package com.aliothmoon.maameow.data.repository
 
+import com.aliothmoon.maameow.data.migration.LegacyResourcePath
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.model.CopilotConfig
+import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.model.copilot.CopilotListItem
 import com.aliothmoon.maameow.utils.JsonUtils
 import kotlinx.coroutines.Dispatchers
@@ -10,9 +12,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 class CopilotRepository(
     private val pathConfig: MaaPathConfig,
+    private val fileSystem: MaaFileSystem,
 ) {
     companion object {
         private const val TAG = "CopilotRepository"
@@ -21,21 +26,24 @@ class CopilotRepository(
         private const val CONFIG_FILE = "config.json"
     }
 
-    private val copilotDir: File by lazy {
-        File(pathConfig.rootDir, COPILOT_DIR).also { it.mkdirs() }
-    }
+    private val copilotDir: File
+        get() = File(pathConfig.rootDir, COPILOT_DIR).also { it.mkdirs() }
 
-    private val taskListFile: File by lazy { File(copilotDir, TASK_LIST_FILE) }
-    private val configFile: File by lazy { File(copilotDir, CONFIG_FILE) }
+    private val taskListFile: File
+        get() = File(copilotDir, TASK_LIST_FILE)
+
+    private val configFile: File
+        get() = File(copilotDir, CONFIG_FILE)
 
     // 输入框逐字保存会并发写同一文件，串成按调用顺序、整文件替换
     private val writeLock = Mutex()
 
     private suspend fun writeReplacing(file: File, text: String) = writeLock.withLock {
         withContext(Dispatchers.IO) {
+            file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeText(text, Charsets.UTF_8)
-            check(tmp.renameTo(file)) { "重命名 ${tmp.name} 失败" }
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
@@ -75,8 +83,7 @@ class CopilotRepository(
      */
     suspend fun readCopilotJson(filePath: String): String? = withContext(Dispatchers.IO) {
         try {
-            val file = File(filePath)
-            if (file.exists()) file.readText(Charsets.UTF_8) else null
+            fileSystem.readUtf8(filePath)
         } catch (e: Exception) {
             Timber.e(e, "$TAG: 读取作业文件失败: $filePath")
             null
@@ -88,6 +95,7 @@ class CopilotRepository(
      */
     suspend fun deleteCopilotJson(filePath: String): Boolean = withContext(Dispatchers.IO) {
         try {
+            if (fileSystem.isReadOnlyPath(filePath)) return@withContext false
             File(filePath).delete()
         } catch (e: Exception) {
             Timber.e(e, "$TAG: 删除作业文件失败: $filePath")
@@ -112,15 +120,16 @@ class CopilotRepository(
      */
     fun getCopilotDir(): String = copilotDir.absolutePath
 
-    /** 下发给 core 的作业路径：独立目录模式下要映射到提权进程那边 */
-    fun toCorePath(filePath: String): String = pathConfig.toCorePath(filePath)
-
     suspend fun loadTaskList(): List<CopilotListItem> = withContext(Dispatchers.IO) {
         runCatching {
             if (!taskListFile.exists()) {
                 return@runCatching emptyList()
             }
-            JsonUtils.common.decodeFromString<List<CopilotListItem>>(taskListFile.readText(Charsets.UTF_8))
+            val items = JsonUtils.common.decodeFromString<List<CopilotListItem>>(taskListFile.readText(Charsets.UTF_8))
+            // 旧版存的外置 Maa/resource/ 作业路径一次性改写为 VFS 路径
+            val rewritten = items.map { it.copy(filePath = LegacyResourcePath.rewrite(it.filePath)) }
+            if (rewritten != items) saveTaskList(rewritten)
+            rewritten
         }.onFailure {
             Timber.e(it, "$TAG: 加载战斗列表失败")
         }.getOrDefault(emptyList())

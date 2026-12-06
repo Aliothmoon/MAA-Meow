@@ -1,18 +1,18 @@
 package com.aliothmoon.maameow.data.resource
 
-import com.aliothmoon.maameow.data.config.MaaPathConfig
+import com.aliothmoon.maameow.domain.service.MaaVfsPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
- * 内置作业资源扫描器。
+ * 内置作业资源扫描器（直接读 MaaFileSystem 索引，无需落盘解压）
  */
-class CopilotResourceProvider(private val pathConfig: MaaPathConfig) {
-
+class CopilotResourceProvider(
+    private val fileSystem: MaaFileSystem,
+) {
     /**
-     * 作业树节点。
-     * @param fullPath 叶子节点为文件绝对路径；目录节点为 null
+     * 作业树节点
+     * @param fullPath 叶子节点为只读 VFS 绝对路径；目录节点为 null
      * @param relativePath 相对 copilot 根目录的路径（用作展开态/列表 key）
      */
     data class Node(
@@ -23,43 +23,42 @@ class CopilotResourceProvider(private val pathConfig: MaaPathConfig) {
         val children: List<Node> = emptyList(),
     )
 
-    private val copilotRootDir: File
-        get() = File(pathConfig.resourceDir, COPILOT_DIR)
-
     suspend fun loadTree(): List<Node> = withContext(Dispatchers.IO) {
-        val root = copilotRootDir
-        if (!root.isDirectory) emptyList() else buildLevel(root, root)
+        buildLevel(COPILOT_DIR, "")
     }
 
-    private fun buildLevel(dir: File, rootDir: File): List<Node> {
-        val entries = dir.listFiles() ?: return emptyList()
+    private fun buildLevel(vfsDir: String, relPrefix: String): List<Node> {
+        val entries = fileSystem.list(vfsDir)
+        if (entries.isEmpty()) return emptyList()
 
         val files = entries.asSequence()
-            .filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
+            .filter { !it.isDir && it.name.endsWith(".json", ignoreCase = true) }
             .sortedBy { it.name }
-            .map { file ->
+            .map { child ->
+                val rel = if (relPrefix.isEmpty()) child.name else "$relPrefix/${child.name}"
                 Node(
-                    name = file.name,
-                    fullPath = file.absolutePath,
-                    relativePath = file.relativeTo(rootDir).path,
+                    name = child.name,
+                    fullPath = MaaVfsPaths.baseResourcePath("$COPILOT_DIR/$rel"),
+                    relativePath = rel,
                     isFolder = false,
                 )
             }
             .toList()
 
         val folders = entries.asSequence()
-            .filter { it.isDirectory }
+            .filter { it.isDir }
             // `old` 目录排在最后，其余按名称升序
             .sortedWith(compareBy({ it.name.equals(OLD_DIR, ignoreCase = true) }, { it.name }))
             .mapNotNull { sub ->
-                val children = buildLevel(sub, rootDir)
+                val rel = if (relPrefix.isEmpty()) sub.name else "$relPrefix/${sub.name}"
+                val children = buildLevel("$vfsDir/${sub.name}", rel)
                 if (children.isEmpty()) {
                     null
                 } else {
                     Node(
                         name = sub.name,
                         fullPath = null,
-                        relativePath = sub.relativeTo(rootDir).path,
+                        relativePath = rel,
                         isFolder = true,
                         children = children,
                     )
