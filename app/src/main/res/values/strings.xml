@@ -798,7 +798,7 @@
     <string name="dialog_mute_game_title">确认关闭游戏声音？</string>
     <string name="dialog_mute_game_message">该功能依赖系统接口，部分机型可能无效或无法自动恢复声音。\n更稳妥的做法是直接用音量键把媒体音量调到 0。</string>
     <string name="dialog_mute_game_confirm">仍要静音</string>
-    <string name="dialog_mute_game_coloros_warning">检测到当前设备未开启「禁止权限监控」（新版称「禁用系统优化」），系统可能会拦截游戏静音操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。</string>
+    <string name="dialog_mute_game_coloros_warning">ColorOS：检测到当前设备未开启「禁止权限监控」（新版称「禁用系统优化」），系统可能会拦截游戏静音操作。请在开发者选项中开启；若找不到，请临时将系统语言切为英文，开启 Disable system optimization 后再切回中文。</string>
     <string name="dialog_hardware_screen_off_title">开启「关闭屏幕电源」？</string>
     <string name="dialog_hardware_screen_off_message">开启后，点击「熄屏挂机」将关闭屏幕电源，不再显示屏保。手机与任务照常运行，耗电更低\n\n开启前请了解：\n• 启用期间 MaaMeow 在前台时保持系统唤醒，避免自动锁屏中断任务\n• 屏幕关闭后需按两次电源键唤醒：先亮起锁屏，再解锁\n• 关闭此项则显示屏保时钟，可随时查看任务进度与电量\n• 部分设备因兼容性原因可能不生效，开启后请自行确认是否正常工作</string>
     <string name="dialog_hardware_screen_off_confirm">我已了解，开启</string>
