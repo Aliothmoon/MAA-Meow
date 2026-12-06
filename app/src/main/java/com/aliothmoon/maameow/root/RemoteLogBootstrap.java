@@ -1,6 +1,5 @@
 package com.aliothmoon.maameow.root;
 
-import android.os.Process;
 import android.util.Log;
 
 import com.aliothmoon.maameow.third.Ln;
@@ -35,7 +34,6 @@ public final class RemoteLogBootstrap {
             return false;
         }
         Ln.setNativeLogActive(true);
-        NativeLogLib.writeRaw("\n=== RemoteService Start pid=" + Process.myPid() + " ===\n");
         return true;
     }
 

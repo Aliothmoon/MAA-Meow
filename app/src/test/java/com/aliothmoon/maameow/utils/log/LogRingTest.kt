@@ -4,7 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.Closeable
 import java.io.File
+import java.io.FileNotFoundException
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 
 class LogRingTest {
 
@@ -43,5 +47,46 @@ class LogRingTest {
         assertEquals(false, core.contains(LogCatalog.CORE_RECOVERED_LOG))
         assertEquals(false, core.contains("logcat/remote/remote.1.log"))
         assertEquals(false, core.contains("logcat/core/sub/core.1.log"))
+    }
+
+    @Test
+    fun openAppend_deletesExistingFileAndRetries_onFileNotFound() {
+        val dir = tempFolder.newFolder("retry")
+        val ring = LogCatalog.Ring("remote", 2, 1024)
+        val stale = File(dir, "remote.0.log").apply { writeText("owned-by-shell") }
+        val attempts = mutableMapOf<String, Int>()
+        val opened = ring.openAppend(dir) { file, _ ->
+            val n = (attempts[file.name] ?: 0) + 1
+            attempts[file.name] = n
+            if (file.name == stale.name && n == 1) {
+                throw FileNotFoundException("EACCES")
+            }
+            Closeable {}
+        }
+
+        assertEquals(2, opened.size)
+        assertEquals(2, attempts[stale.name])
+        assertFalse(stale.exists())
+    }
+
+    @Test
+    fun openAppend_closesPreviouslyOpenedSlots_whenLaterSlotFails() {
+        val dir = tempFolder.newFolder("cleanup")
+        val ring = LogCatalog.Ring("remote", 3, 1024)
+        val closed = mutableListOf<String>()
+        var threw = false
+        try {
+            ring.openAppend(dir) { file, _ ->
+                if (file.name == "remote.2.log") {
+                    throw FileNotFoundException("EACCES on non-existent file")
+                }
+                Closeable { closed += file.name }
+            }
+        } catch (_: FileNotFoundException) {
+            threw = true
+        }
+
+        assertTrue(threw)
+        assertEquals(listOf("remote.0.log", "remote.1.log"), closed)
     }
 }

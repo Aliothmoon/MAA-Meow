@@ -160,7 +160,7 @@ class MaaResourceLoader(
             val maa = coreSession.ensureConnected()
             val plan = mountPlanner.build(clientType, sig.gamePackages, sig.overridesEnabled)
             val envOk = try {
-                mountOrLocalOutputs(maa, plan.mounts) && maa.SetUserDir(MaaVfsPaths.USER_DIR)
+                mountOrLocalOutputs(maa, plan) && maa.SetUserDir(MaaVfsPaths.USER_DIR)
             } catch (e: DeadObjectException) {
                 Timber.w(e, "elevated service died during worker init (attempt=%d)", attempt + 1)
                 false
@@ -180,14 +180,18 @@ class MaaResourceLoader(
      * 输出 fd 被 SELinux 拒收时整笔调用失败、提权进程却还活着：去掉 FIXED 输出重挂，
      * worker 的 asst.log、crash.log 经 LOCAL userdir 落本地，由 App 拉取
      */
-    private fun mountOrLocalOutputs(maa: MaaCoreService, mounts: List<CoreMount>): Boolean {
+    private fun mountOrLocalOutputs(maa: MaaCoreService, plan: CoreMountPlanner.Plan): Boolean {
         // 挂完再切模式：中途翻成 false 会让槽位镜像拿旧槽覆盖外置 asst.log
         return try {
-            maa.mountLayers(emptyArray(), mounts.toTypedArray()).also { if (it) coreSession.localOutputs = false }
+            maa.mountLayers(emptyArray(), plan.mounts.toTypedArray()).also {
+                if (!it) return@also
+                coreSession.localOutputs = false
+                if (!plan.hasCoreLog) coreSession.attachLocalCoreLog()
+            }
         } catch (e: DeadObjectException) {
             if (RemoteServiceManager.getInstanceOrNull()?.asBinder()?.pingBinder() != true) throw e
             Timber.w(e, "output fds rejected, worker writes outputs locally")
-            maa.mountLayers(emptyArray(), mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
+            maa.mountLayers(emptyArray(), plan.mounts.filter { it.kind != CoreMount.KIND_FIXED }.toTypedArray())
                 .also {
                     if (!it) return@also
                     coreSession.localOutputs = true

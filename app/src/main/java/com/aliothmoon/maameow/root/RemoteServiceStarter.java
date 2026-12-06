@@ -5,6 +5,10 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 
 import com.aliothmoon.maameow.constant.LogConfig;
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths;
@@ -12,11 +16,17 @@ import com.aliothmoon.maameow.third.Ln;
 import com.aliothmoon.maameow.utils.log.LogCatalog;
 
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.TimeZone;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /** Shizuku / Root 共用的提权服务入口 */
 public final class RemoteServiceStarter {
@@ -95,20 +105,24 @@ public final class RemoteServiceStarter {
             RootServiceBootstrapClient.BootstrapResult result,
             ClassLoader serviceClassLoader
     ) {
-        ArrayList<ParcelFileDescriptor> logFds = result.logFds();
-        long maxSegmentBytes = result.logMaxSegmentBytes();
-        int minPriority = result.logMinPriority();
-        int tzOffsetSec = result.logTzOffsetSec();
-        if (result.logFdsRejected()) {
-            // App 给的外置文件 fd 被拒收：日志环改写提权侧运行目录，导出经 readRuntimeLogTail 读
-            logFds = openLocalLogRing();
-            maxSegmentBytes = LogConfig.REMOTE_LOG_SEGMENT_BYTES;
-            tzOffsetSec = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000;
-        }
+        ArrayList<ParcelFileDescriptor> appFds = result.logFds();
+        ArrayList<ParcelFileDescriptor> logFds = resolveWritableLogRing(
+                appFds,
+                result.logFdsRejected(),
+                RemoteServiceStarter::writeStartBanner,
+                RemoteServiceStarter::openLocalLogRing,
+                RemoteServiceStarter::closeQuietly
+        );
         if (logFds == null || logFds.isEmpty()) {
             clampRemoteLogMinPriority(serviceClassLoader);
             return;
         }
+        boolean usedLocal = logFds != appFds;
+        long maxSegmentBytes = usedLocal ? LogConfig.REMOTE_LOG_SEGMENT_BYTES : result.logMaxSegmentBytes();
+        int minPriority = result.logMinPriority();
+        int tzOffsetSec = usedLocal
+                ? TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000
+                : result.logTzOffsetSec();
         boolean attached = false;
         try {
             int[] rawFds = new int[logFds.size()];
@@ -138,22 +152,90 @@ public final class RemoteServiceStarter {
             if (!attached) {
                 clampRemoteLogMinPriority(serviceClassLoader);
             }
-            for (ParcelFileDescriptor pfd : logFds) {
-                if (pfd != null) {
-                    try {
-                        pfd.close();
-                    } catch (IOException ignored) {
-                    }
-                }
+            closeAll(logFds, RemoteServiceStarter::closeQuietly);
+        }
+    }
+
+    // 探写在替换 stderr 前完成，外置 fd 写不通时不覆盖早期日志
+    static <T> ArrayList<T> resolveWritableLogRing(
+            ArrayList<T> appFds,
+            boolean rejected,
+            Predicate<T> writeBanner,
+            Function<String, ArrayList<T>> openLocal,
+            Consumer<T> closer
+    ) {
+        String fallbackReason;
+        if (rejected) {
+            closeAll(appFds, closer);
+            fallbackReason = "rejected";
+        } else if (appFds == null || appFds.isEmpty()) {
+            fallbackReason = "unavailable";
+        } else if (!probeActiveSlot(appFds, writeBanner)) {
+            closeAll(appFds, closer);
+            fallbackReason = "unwritable";
+        } else {
+            return appFds;
+        }
+        ArrayList<T> localFds = openLocal.apply(fallbackReason);
+        if (localFds == null || localFds.isEmpty()) {
+            return null;
+        }
+        if (!probeActiveSlot(localFds, writeBanner)) {
+            closeAll(localFds, closer);
+            return null;
+        }
+        return localFds;
+    }
+
+    private static <T> boolean probeActiveSlot(ArrayList<T> fds, Predicate<T> writeBanner) {
+        T active = fds.get(fds.size() - 1);
+        return active != null && writeBanner.test(active);
+    }
+
+    private static <T> void closeAll(ArrayList<T> fds, Consumer<T> closer) {
+        if (fds == null) return;
+        for (T fd : fds) {
+            if (fd != null) {
+                closer.accept(fd);
             }
         }
     }
 
-    private static ArrayList<ParcelFileDescriptor> openLocalLogRing() {
+    private static boolean writeStartBanner(ParcelFileDescriptor pfd) {
+        if (pfd == null) return false;
+        byte[] banner = ("\n=== RemoteService Start pid=" + Process.myPid() + " ===\n")
+                .getBytes(StandardCharsets.UTF_8);
+        FileDescriptor fd = pfd.getFileDescriptor();
+        int offset = 0;
+        while (offset < banner.length) {
+            try {
+                int n = Os.write(fd, banner, offset, banner.length - offset);
+                if (n <= 0) return false;
+                offset += n;
+            } catch (ErrnoException e) {
+                if (e.errno == OsConstants.EINTR) continue;
+                Ln.w(TAG + ": remote log fd write probe failed: " + e.getMessage());
+                return false;
+            } catch (InterruptedIOException e) {
+                Ln.w(TAG + ": remote log fd write probe interrupted: " + e.getMessage());
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void closeQuietly(ParcelFileDescriptor pfd) {
+        try {
+            pfd.close();
+        } catch (IOException ignored) {
+        }
+    }
+
+    private static ArrayList<ParcelFileDescriptor> openLocalLogRing(String reason) {
         try {
             File dir = new File(RemoteRuntimePaths.INSTANCE.getRUNTIME_DIR());
             ArrayList<ParcelFileDescriptor> fds = LogCatalog.INSTANCE.getREMOTE().openAppend(dir);
-            Ln.w(TAG + ": log fds rejected, remote log ring falls back to " + dir);
+            Ln.w(TAG + ": remote log fds " + reason + ", falling back to " + dir);
             return fds;
         } catch (Throwable tr) {
             Ln.w(TAG + ": open local log ring failed", tr);

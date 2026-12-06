@@ -4,6 +4,7 @@ import android.os.ParcelFileDescriptor
 import com.aliothmoon.maameow.constant.LogConfig
 import com.aliothmoon.maameow.constant.MaaFiles
 import java.io.File
+import java.io.FileNotFoundException
 
 /**
  * 日志文件名登记：镜像、导出、取证、崩溃补写、调试产物对账都按这里找文件
@@ -75,18 +76,31 @@ object LogCatalog {
         fun newestSlot(dir: File): File = oldestToNewest(dir).last()
 
         /** 旧→新追加打开；严禁 O_TRUNC，重连不抹崩前日志 */
-        fun openAppend(dir: File): ArrayList<ParcelFileDescriptor> {
+        fun openAppend(dir: File): ArrayList<ParcelFileDescriptor> =
+            openAppend(dir) { file, mode -> ParcelFileDescriptor.open(file, mode) }
+
+        internal fun <T : AutoCloseable> openAppend(
+            dir: File,
+            opener: (File, Int) -> T,
+        ): ArrayList<T> {
             dir.mkdirs()
             val mode = ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_WRITE_ONLY or
                 ParcelFileDescriptor.MODE_APPEND
-            val opened = ArrayList<ParcelFileDescriptor>(slots)
+            val opened = ArrayList<T>(slots)
             try {
-                oldestToNewest(dir).forEach { opened.add(ParcelFileDescriptor.open(it, mode)) }
+                oldestToNewest(dir).forEach { opened.add(openWithDeleteRetry(it, mode, opener)) }
                 return opened
             } catch (t: Throwable) {
                 opened.forEach { runCatching { it.close() } }
                 throw t
             }
+        }
+
+        private fun <T> openWithDeleteRetry(file: File, mode: Int, opener: (File, Int) -> T): T = try {
+            opener(file, mode)
+        } catch (e: FileNotFoundException) {
+            if (!file.exists() || !file.delete()) throw e
+            opener(file, mode)
         }
     }
 }

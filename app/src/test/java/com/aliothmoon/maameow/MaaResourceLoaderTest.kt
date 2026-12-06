@@ -477,6 +477,15 @@ class MaaResourceLoaderTest {
     }
 
     @Test
+    fun load_attachesLocalCoreLog_whenAppCoreLogRingUnavailable() = runBlocking {
+        withEnv(hasCoreLog = false) { env ->
+            assertTrue(env.loader.load("Official").isSuccess)
+            assertFalse(env.localOutputs())
+            verify(exactly = 1) { env.coreSession.attachLocalCoreLog() }
+        }
+    }
+
+    @Test
     fun load_keepsLocalOutputs_whenMainMountReturnsFalse() = runBlocking {
         withEnv { env ->
             env.coreSession.localOutputs = true
@@ -590,6 +599,7 @@ class MaaResourceLoaderTest {
     private suspend fun withEnv(
         appLanguage: AppSettingsManager.AppLanguage = AppSettingsManager.AppLanguage.ZH,
         gamePackages: Map<String, String> = emptyMap(),
+        hasCoreLog: Boolean = true,
         block: suspend (Env) -> Unit,
     ) {
         val rootDir = Files.createTempDirectory("maa-resource-loader-test").toFile()
@@ -683,6 +693,7 @@ class MaaResourceLoaderTest {
                         hasGlobalBase = global != null,
                         hasOverrides = overrides,
                     ),
+                    hasCoreLog = hasCoreLog,
                 )
             }
             val mountPlanner = mockk<CoreMountPlanner> {

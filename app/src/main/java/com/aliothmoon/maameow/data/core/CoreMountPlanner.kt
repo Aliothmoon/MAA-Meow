@@ -24,11 +24,15 @@ class CoreMountPlanner(
     private val fileSystem: MaaFileSystem,
 ) {
     /** [mounts] 里的 fd 归调用方，交出后关闭 */
-    class Plan(val mounts: List<CoreMount>, val layers: List<String>)
+    class Plan(
+        val mounts: List<CoreMount>,
+        val layers: List<String>,
+        val hasCoreLog: Boolean = true,
+    )
 
     /** 起 worker 时的整套挂载 */
     fun build(clientType: String, gamePackages: Map<String, String>, overridesEnabled: Boolean): Plan =
-        collect { mounts ->
+        collect(trackCoreLog = true) { mounts ->
             addPackMounts(mounts)
             addOutputMounts(mounts)
             mounts += CoreMount(CoreMount.KIND_LOCAL, MaaVfsPaths.USER_DIR, extraPath = RemoteRuntimePaths.WORKER_USER_DIR)
@@ -54,10 +58,15 @@ class CoreMountPlanner(
         }
 
     /** 随开随加，中途失败时已开的 fd 统一关 */
-    private inline fun collect(block: (MutableList<CoreMount>) -> List<String>): Plan {
+    private inline fun collect(
+        trackCoreLog: Boolean = false,
+        block: (MutableList<CoreMount>) -> List<String>,
+    ): Plan {
         val mounts = ArrayList<CoreMount>()
         try {
-            return Plan(mounts, block(mounts))
+            val layers = block(mounts)
+            val hasCoreLog = !trackCoreLog || mounts.any { it.role == CoreMount.ROLE_CORE_LOG_SLOT }
+            return Plan(mounts, layers, hasCoreLog = hasCoreLog)
         } catch (e: Throwable) {
             mounts.forEach { runCatching { it.fd?.close() } }
             throw e
