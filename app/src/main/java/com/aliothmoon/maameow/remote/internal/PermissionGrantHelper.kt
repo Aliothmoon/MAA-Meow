@@ -101,11 +101,15 @@ object PermissionGrantHelper {
                     append("; am set-bg-restriction-level ").append(packageName).append(" unrestricted")
                 }
             }
-            RemoteUtils.shellExec(cmds)
+            val exitCode = RemoteUtils.shellExec(cmds)
 
             disablePhantomProcessKiller()
 
-            Ln.i("$TAG: Background unrestricted for $packageName")
+            if (exitCode == 0) {
+                Ln.i("$TAG: Background unrestricted for $packageName")
+            } else {
+                Ln.w("$TAG: Background unrestricted shell failed ($exitCode) for $packageName")
+            }
             opsAllowed
         } catch (e: Exception) {
             Ln.e("$TAG: Failed to grant background unrestricted: $e")
@@ -135,11 +139,16 @@ object PermissionGrantHelper {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         if (!phantomKillerDisabled.compareAndSet(false, true)) return true
         return try {
-            RemoteUtils.shellExec(
+            val exitCode = RemoteUtils.shellExec(
                 "device_config put activity_manager max_phantom_processes 2147483647; " +
                     "settings put global settings_config_disable_monitor_phantom_procs true; " +
                     "settings put global phantom_process_killer_enable false"
             )
+            if (exitCode != 0) {
+                phantomKillerDisabled.set(false)
+                Ln.w("$TAG: Disable phantom process killer failed ($exitCode), retry next grant")
+                return false
+            }
             Ln.i("$TAG: Phantom process killer disabled")
             true
         } catch (e: Exception) {

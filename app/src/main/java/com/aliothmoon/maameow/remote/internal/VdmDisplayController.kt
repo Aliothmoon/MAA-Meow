@@ -253,9 +253,9 @@ object VdmDisplayController {
             removeAssociation()
         }
 
-        val exitCode = RemoteUtils.shellExec(buildAssociateCommand(address, Build.VERSION.SDK_INT))
-        check(exitCode == 0) { "companiondevice associate failed ($exitCode)" }
         try {
+            val exitCode = RemoteUtils.shellExec(buildAssociateCommand(address, Build.VERSION.SDK_INT))
+            check(exitCode == 0) { "companiondevice associate failed ($exitCode)" }
             val created = awaitAssociation() ?: error("Companion association was not created")
             Ln.i("$TAG: association created id=${created.id} addr=$address")
             return created

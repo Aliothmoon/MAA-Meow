@@ -70,6 +70,25 @@ class LogRingTest {
     }
 
     @Test
+    fun openAppend_keepsExistingFile_onNonPermissionError() {
+        val dir = tempFolder.newFolder("transient")
+        val ring = LogCatalog.Ring("remote", 2, 1024)
+        val log = File(dir, "remote.0.log").apply { writeText("pre-crash") }
+        var threw = false
+        try {
+            ring.openAppend(dir) { file, _ ->
+                if (file.name == log.name) throw FileNotFoundException("open failed: EMFILE (Too many open files)")
+                Closeable {}
+            }
+        } catch (_: FileNotFoundException) {
+            threw = true
+        }
+
+        assertTrue(threw)
+        assertEquals("pre-crash", log.readText())
+    }
+
+    @Test
     fun openAppend_closesPreviouslyOpenedSlots_whenLaterSlotFails() {
         val dir = tempFolder.newFolder("cleanup")
         val ring = LogCatalog.Ring("remote", 3, 1024)

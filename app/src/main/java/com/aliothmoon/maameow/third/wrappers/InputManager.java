@@ -75,7 +75,8 @@ public final class InputManager {
             return false;
         } catch (ReflectiveOperationException e) {
             Ln.e("Cannot associate a display id to the input event", e);
-            return false;
+            // 主屏退回不设屏直接注入
+            return displayId == Display.DEFAULT_DISPLAY;
         }
     }
 

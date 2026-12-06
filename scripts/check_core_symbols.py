@@ -119,7 +119,7 @@ def main() -> int:
     abis = [args.abi] if args.abi else [d.name for d in sorted(JNILIBS.iterdir()) if d.name in NDK_TRIPLES]
     failed = False
     for abi in abis:
-        core_needed = needed_libs(readelf, JNILIBS / abi / "libMaaCore.so")
+        core_needed = set().union(*(needed_libs(readelf, JNILIBS / abi / name) for name in TARGET_LIBS))
         libs = [JNILIBS / abi / name for name in TARGET_LIBS]
         libs.append(ndk / "toolchains" / "llvm" / "prebuilt" / host_tag() / "sysroot" / "usr" / "lib"
                     / NDK_TRIPLES[abi] / "libc++_shared.so")
