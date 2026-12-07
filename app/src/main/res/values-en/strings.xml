@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">MaaMeow</string>
     <string name="volume_key_service_description">Double-tap volume down to toggle the control panel</string>
-    <string name="accessibility_helper_service_description">Accessibility helper: double-tap volume down to toggle the control panel</string>
+    <string name="accessibility_helper_service_description">Accessibility helper: double-tap volume down to toggle the control panel. Only listens to volume keys and never reads screen content</string>
     <string name="common_confirm">Confirm</string>
     <string name="common_cancel">Cancel</string>
     <string name="common_later">Later</string>

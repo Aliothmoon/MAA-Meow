@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">MaaMeow</string>
     <string name="volume_key_service_description">双击音量下键快速切换操作面板</string>
-    <string name="accessibility_helper_service_description">无障碍辅助服务：双击音量下键快速切换操作面板</string>
+    <string name="accessibility_helper_service_description">无障碍辅助服务：双击音量下键快速切换操作面板。仅监听音量键，不读取屏幕内容</string>
 
     <!-- connection -->
     <string name="maa_resolution_not_supported">应用分辨率不支持，请设置为 720p 或更高，且为 16:9 比例，推荐使用 1280x720 或 1920x1080</string>

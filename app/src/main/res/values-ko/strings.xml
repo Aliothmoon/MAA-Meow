@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">MaaMeow</string>
     <string name="volume_key_service_description">볼륨 다운 키를 두 번 눌러 제어 패널을 빠르게 전환합니다</string>
-    <string name="accessibility_helper_service_description">접근성 보조 서비스: 볼륨 다운 키를 두 번 눌러 제어 패널을 빠르게 전환합니다</string>
+    <string name="accessibility_helper_service_description">접근성 보조 서비스: 볼륨 다운 키를 두 번 눌러 제어 패널을 빠르게 전환합니다. 볼륨 키만 감지하며 화면 내용은 읽지 않습니다</string>
 
     <!-- connection -->
     <string name="maa_resolution_not_supported">앱 해상도가 지원되지 않습니다. 16:9 비율로 해상도를 1280x720 이상으로 설정해 주세요. 1280x720 또는 1920x1080을 권장합니다</string>
