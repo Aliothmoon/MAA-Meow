@@ -125,12 +125,12 @@ class MainActivity : AppCompatActivity(), PipHost {
         })
         setContent {
             val themeMode by appSettingsManager.themeMode.collectAsStateWithLifecycle()
-            val useSystemMonetColor by appSettingsManager.useSystemMonetColor.collectAsStateWithLifecycle()
+            val themeColor by appSettingsManager.themeColor.collectAsStateWithLifecycle()
             val fontSizeScale by appSettingsManager.fontSizeScale.collectAsStateWithLifecycle()
 
             val isInPip by _isInPictureInPicture.collectAsStateWithLifecycle()
 
-            MaaMeowTheme(themeMode = themeMode, useSystemMonetColor = useSystemMonetColor) {
+            MaaMeowTheme(themeMode = themeMode, themeColor = themeColor) {
                 val baseDensity = LocalDensity.current
                 val configuration = LocalConfiguration.current
                 val effectiveScale = AppSettingsManager.resolveFontSizeScale(

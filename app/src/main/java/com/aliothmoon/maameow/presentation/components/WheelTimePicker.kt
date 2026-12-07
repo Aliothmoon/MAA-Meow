@@ -62,6 +62,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.theme.MaaDesignTokens
 import com.aliothmoon.maameow.theme.MaaMeowTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -455,7 +456,7 @@ private fun WheelColumn(
 @Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun WheelTimePickerPreview() {
-    MaaMeowTheme(useSystemMonetColor = false) {
+    MaaMeowTheme(themeColor = AppSettingsManager.ThemeColor.BUILTIN) {
         Surface {
             WheelTimePicker(
                 state = rememberWheelTimePickerState(9, 41),
@@ -469,7 +470,7 @@ private fun WheelTimePickerPreview() {
 @Preview(name = "24h Dark", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Composable
 private fun Hour24WheelTimePickerPreview() {
-    MaaMeowTheme(useSystemMonetColor = false) {
+    MaaMeowTheme(themeColor = AppSettingsManager.ThemeColor.BUILTIN) {
         Surface {
             Column(
                 modifier = Modifier.padding(MaaDesignTokens.Spacing.xxl),
@@ -485,7 +486,7 @@ private fun Hour24WheelTimePickerPreview() {
 @Preview(name = "Compact", showBackground = true)
 @Composable
 private fun CompactWheelTimePickerPreview() {
-    MaaMeowTheme(useSystemMonetColor = false) {
+    MaaMeowTheme(themeColor = AppSettingsManager.ThemeColor.BUILTIN) {
         Surface {
             WheelTimePicker(
                 state = rememberWheelTimePickerState(23, 59),

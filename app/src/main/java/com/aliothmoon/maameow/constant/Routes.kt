@@ -16,6 +16,7 @@ object Routes {
     const val NOTIFICATION = "notification"
     const val LIVE_UPDATE = "live_update"
     const val WALLPAPER = "wallpaper"
+    const val THEME_COLOR = "theme_color"
     const val TASK_OVERRIDE_EDITOR = "task_override_editor"
     const val GAME_PACKAGE = "game_package"
     const val YITULIU = "yituliu"

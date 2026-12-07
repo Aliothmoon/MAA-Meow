@@ -115,9 +115,8 @@ object SettingSearchIndex {
         SettingSearchEntry(R.string.settings_language_title, display, keywordsRes = R.string.search_keywords_language),
         SettingSearchEntry(R.string.settings_theme_title, display, keywordsRes = R.string.search_keywords_theme),
         SettingSearchEntry(
-            R.string.settings_monet_color_title, display,
+            R.string.settings_theme_color_title, display,
             keywordsRes = R.string.search_keywords_theme,
-            anchorRes = R.string.settings_theme_title,
         ),
         SettingSearchEntry(
             R.string.settings_font_size_title, display,

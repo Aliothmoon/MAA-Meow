@@ -82,9 +82,13 @@
     <string name="settings_reinit_resource_busy">A task is running. Stop it before re-initializing</string>
     <string name="settings_reinit_resource_done">Hot-update resources cleared; restored to bundled version</string>
     <string name="settings_reinit_resource_updating">A resource update is in progress. Re-initialize after it finishes</string>
-    <!-- settings: monet theme color (system Material You toggle, Android 12+) -->
-    <string name="settings_monet_color_title">Monet Theme Color</string>
-    <string name="settings_monet_color_desc">Generate colors from your wallpaper; off uses the built-in blue theme.</string>
+    <!-- settings: theme color (built-in / system monet / custom seed) -->
+    <string name="settings_theme_color_title">Theme color</string>
+    <string name="settings_theme_color_source_builtin">Built-in</string>
+    <string name="settings_theme_color_source_system">System</string>
+    <string name="settings_theme_color_source_custom">Custom</string>
+    <string name="settings_theme_color_system_desc">Follows your system wallpaper colors (Material You)</string>
+    <string name="settings_theme_color_background_override">Background image colors are on, so the current colors come from the image</string>
 
     <string name="settings_achievement_title">Achievements</string>
     <string name="settings_achievement_desc">View MaaMeow milestones and hidden easter eggs</string>

@@ -368,11 +368,11 @@ class SettingsViewModel(
         viewModelScope.launch { appSettingsManager.setGamePackage(clientType, packageName) }
     }
 
-    // ============ System Monet theme color ============
-    val useSystemMonetColor: StateFlow<Boolean> = appSettingsManager.useSystemMonetColor
-    fun setUseSystemMonetColor(enabled: Boolean) {
+    // ============ Theme color ============
+    val themeColor: StateFlow<AppSettingsManager.ThemeColor> = appSettingsManager.themeColor
+    fun setThemeColor(color: AppSettingsManager.ThemeColor) {
         viewModelScope.launch {
-            appSettingsManager.setUseSystemMonetColor(enabled)
+            appSettingsManager.setThemeColor(color)
         }
     }
 

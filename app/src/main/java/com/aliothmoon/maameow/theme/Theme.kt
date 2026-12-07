@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.LocalIndication
@@ -21,6 +22,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.platform.LocalContext
@@ -299,10 +301,68 @@ fun ProvideColorScheme(scheme: ColorScheme, content: @Composable () -> Unit) {
     }
 }
 
+// 动态/莫奈方案默认 background == surface，0dp 卡片会与底色融为一体；
+// 错开一档容器明度（浅色 N94/N98、深色 N6/N10），与内置主题保持一致的卡片层次
+internal fun ColorScheme.withCardContrast(isDark: Boolean): ColorScheme = if (isDark) {
+    copy(
+        surface = surfaceContainerLow,
+        surfaceTint = surfaceContainerLow,
+    )
+} else {
+    copy(
+        background = surfaceContainer,
+        surfaceTint = surface,
+    )
+}
+
+// 生成配色的纯黑版：底色置黑，容器色向黑压暗但保留色调层次
+private fun ColorScheme.toPureDark(): ColorScheme {
+    fun dim(c: Color) = lerp(Color.Black, c, 0.6f)
+    return copy(
+        background = PureDarkBackground,
+        surface = PureDarkSurface,
+        surfaceTint = PureDarkSurface,
+        surfaceDim = PureDarkBackground,
+        surfaceContainerLowest = PureDarkBackground,
+        surfaceContainerLow = dim(surfaceContainerLow),
+        surfaceContainer = dim(surfaceContainer),
+        surfaceContainerHigh = dim(surfaceContainerHigh),
+        surfaceContainerHighest = dim(surfaceContainerHighest),
+        surfaceVariant = dim(surfaceVariant),
+        surfaceBright = dim(surfaceBright),
+    )
+}
+
+internal fun resolveThemeColorScheme(
+    context: Context,
+    themeColor: AppSettingsManager.ThemeColor,
+    isDark: Boolean,
+    isPureDark: Boolean = false,
+): ColorScheme {
+    val generated = when (themeColor.source) {
+        AppSettingsManager.ThemeColorSource.CUSTOM ->
+            seedColorScheme(themeColor.seed, isDark)
+
+        AppSettingsManager.ThemeColorSource.SYSTEM ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context))
+                    .withCardContrast(isDark)
+            } else null
+
+        AppSettingsManager.ThemeColorSource.BUILTIN -> null
+    }
+    return when {
+        generated != null -> if (isPureDark) generated.toPureDark() else generated
+        isPureDark -> BluePureDark
+        isDark -> BlueDark
+        else -> BlueLight
+    }
+}
+
 @Composable
 fun MaaMeowTheme(
     themeMode: AppSettingsManager.ThemeMode = AppSettingsManager.ThemeMode.SYSTEM,
-    useSystemMonetColor: Boolean = true,
+    themeColor: AppSettingsManager.ThemeColor = AppSettingsManager.ThemeColor.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -313,31 +373,8 @@ fun MaaMeowTheme(
         AppSettingsManager.ThemeMode.DARK, AppSettingsManager.ThemeMode.PURE_DARK -> true
     }
     val isPureDark = themeMode == AppSettingsManager.ThemeMode.PURE_DARK
-    val colorScheme: ColorScheme = remember(themeMode, useSystemMonetColor, isDarkTheme, context) {
-        when {
-            // Android 12+ with monet enabled ==> system dynamic color (Material You)
-            useSystemMonetColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                val dynamic =
-                    if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(
-                        context
-                    )
-                // PURE_DARK keeps the monet-tinted primary but forces pure-black surfaces
-                if (isPureDark) {
-                    dynamic.copy(
-                        background = PureDarkBackground,
-                        surface = PureDarkSurface,
-                        surfaceVariant = PureDarkSurfaceVariant
-                    )
-                } else dynamic
-            }
-            // Otherwise fall back to the built-in blue palette
-            else -> when (themeMode) {
-                AppSettingsManager.ThemeMode.SYSTEM -> if (systemDarkTheme) BlueDark else BlueLight
-                AppSettingsManager.ThemeMode.WHITE -> BlueLight
-                AppSettingsManager.ThemeMode.DARK -> BlueDark
-                AppSettingsManager.ThemeMode.PURE_DARK -> BluePureDark
-            }
-        }
+    val colorScheme: ColorScheme = remember(themeMode, themeColor, isDarkTheme, isPureDark, context) {
+        resolveThemeColorScheme(context, themeColor, isDarkTheme, isPureDark)
     }
 
     val reduceMotion = remember(context) { MaaMotion.reduceMotion(context) }

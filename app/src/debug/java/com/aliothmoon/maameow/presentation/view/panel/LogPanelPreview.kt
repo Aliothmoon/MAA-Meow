@@ -357,7 +357,10 @@ fun LogPanelDemo() {
     }
 
     val mode = if (dark) AppSettingsManager.ThemeMode.DARK else AppSettingsManager.ThemeMode.WHITE
-    MaaMeowTheme(themeMode = mode, useSystemMonetColor = monet) {
+    MaaMeowTheme(
+        themeMode = mode,
+        themeColor = if (monet) AppSettingsManager.ThemeColor.SYSTEM else AppSettingsManager.ThemeColor.BUILTIN,
+    ) {
         Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(

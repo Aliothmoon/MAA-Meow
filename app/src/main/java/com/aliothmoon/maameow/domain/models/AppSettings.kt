@@ -180,13 +180,16 @@ data class AppSettings(
     @PrefKey(default = "false")
     val tasksOverrideEnabled: String = "false",
 
-    /**
-     * 是否启用系统莫奈主题色（Android 12+ Material You）
-     * 启用后主题跟随系统壁纸动态取色，关闭则使用内置硬编码蓝色主题
-     * Android 12 以下设备只能使用内置蓝色主题
-     */
+    /** 旧版「系统莫奈主题色」开关，只读：themeColorSource 为空时据此推导 */
     @PrefKey(default = "false")
     val useSystemMonetColor: String = "false",
+
+    @PrefKey(default = "")
+    val themeColorSource: String = "",
+
+    /** 自定义主题种子色 #RRGGBB */
+    @PrefKey(default = "#2B6BCA")
+    val themeSeedColor: String = "#2B6BCA",
 
     /**
      * 页面缩放。

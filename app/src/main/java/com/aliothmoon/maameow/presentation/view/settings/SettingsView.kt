@@ -9,8 +9,11 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Apps
@@ -211,7 +215,7 @@ fun SettingsView(
     val tasksOverrideEnabled by viewModel.tasksOverrideEnabled.collectAsStateWithLifecycle()
     val updateChannel by viewModel.updateChannel.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
-    val useSystemMonetColor by viewModel.useSystemMonetColor.collectAsStateWithLifecycle()
+    val themeColor by viewModel.themeColor.collectAsStateWithLifecycle()
     val fontSizeScale by viewModel.fontSizeScale.collectAsStateWithLifecycle()
     val showAchievementSnackbar by viewModel.showAchievementSnackbar.collectAsStateWithLifecycle()
     val backgroundResolution by viewModel.backgroundResolution.collectAsStateWithLifecycle()
@@ -599,14 +603,33 @@ fun SettingsView(
                                 )
                             }
                         }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            SettingsSegment {
-                                SettingSwitchItem(
-                                    title = stringResource(R.string.settings_monet_color_title),
-                                    contentColor = contentColor,
-                                    checked = useSystemMonetColor,
-                                    icon = Icons.Rounded.ColorLens,
-                                    onCheckedChange = { viewModel.setUseSystemMonetColor(it) }
+                        SettingsSegment {
+                            SettingSearchTarget(R.string.settings_theme_color_title) {
+                                SettingRow(
+                                    title = stringResource(R.string.settings_theme_color_title),
+                                    description = themeColorSourceLabel(themeColor.source),
+                                    titleColor = contentColor,
+                                    leading = { SettingIcon(Icons.Rounded.ColorLens) },
+                                    trailing = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                                    .border(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outlineVariant,
+                                                        CircleShape,
+                                                    ),
+                                            )
+                                            RowTrailingIcon(RowTrailing.CHEVRON)
+                                        }
+                                    },
+                                    onClick = { navController.navigate(Routes.THEME_COLOR) },
                                 )
                             }
                         }

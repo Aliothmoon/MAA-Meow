@@ -111,7 +111,7 @@ private fun ColorScheme.withBaselineFallback(dark: Boolean): ColorScheme {
 fun ThemeTokensDemo() {
     var mode by remember { mutableStateOf(Mode.LIGHT) }
     var before by remember { mutableStateOf(false) }
-    MaaMeowTheme(themeMode = mode.theme, useSystemMonetColor = false) {
+    MaaMeowTheme(themeMode = mode.theme, themeColor = AppSettingsManager.ThemeColor.BUILTIN) {
         val fixed = MaterialTheme.colorScheme
         val scheme = if (before) fixed.legacy(mode) else fixed
         MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {

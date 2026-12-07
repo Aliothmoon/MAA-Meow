@@ -344,9 +344,13 @@
     <string name="settings_reinit_resource_busy">任务运行中，请先停止再重新初始化</string>
     <string name="settings_reinit_resource_done">已清除热更资源，恢复为内置版本</string>
     <string name="settings_reinit_resource_updating">资源更新中，请完成后再重新初始化</string>
-    <!-- settings: monet theme color (system Material You toggle, Android 12+) -->
-    <string name="settings_monet_color_title">莫奈主题色</string>
-    <string name="settings_monet_color_desc">根据壁纸动态取色，关闭则使用内置蓝色主题</string>
+    <!-- settings: theme color (built-in / system monet / custom seed) -->
+    <string name="settings_theme_color_title">主题色</string>
+    <string name="settings_theme_color_source_builtin">内置</string>
+    <string name="settings_theme_color_source_system">系统取色</string>
+    <string name="settings_theme_color_source_custom">自定义</string>
+    <string name="settings_theme_color_system_desc">跟随系统壁纸动态取色（Material You）</string>
+    <string name="settings_theme_color_background_override">已开启背景图取色，当前配色由背景图决定</string>
 
     <string name="settings_achievement_title">成就</string>
     <string name="settings_achievement_desc">查看 MaaMeow 使用记录与隐藏彩蛋</string>

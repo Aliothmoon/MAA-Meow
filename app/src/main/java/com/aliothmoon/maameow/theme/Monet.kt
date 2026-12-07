@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import com.google.android.material.color.utilities.DynamicScheme
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.QuantizerCelebi
+import com.google.android.material.color.utilities.SchemeFidelity
 import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.google.android.material.color.utilities.Score
 
@@ -25,6 +26,15 @@ fun monetColorScheme(image: ImageBitmap, dark: Boolean): ColorScheme? {
     val seed = extractSeedColor(image) ?: return null
     return SchemeTonalSpot(Hct.fromInt(seed), dark, 0.0).toComposeColorScheme()
 }
+
+/** 按自定义种子色生成整套配色（SchemeFidelity 保留所选色相、饱和度与明度） */
+@SuppressLint("RestrictedApi")
+fun seedColorScheme(seed: Int, dark: Boolean): ColorScheme =
+    SchemeFidelity(Hct.fromInt(seed), dark, 0.0).toComposeColorScheme()
+
+@SuppressLint("RestrictedApi")
+fun hueSpectrum(steps: Int = 12): List<Color> =
+    (0..steps).map { Color(Hct.from(360.0 * it / steps, 48.0, 60.0).toInt()) }
 
 /** 取色用的采样边长上限；先降采样到该量级再取像素，避免高分辨率壁纸产生大块临时分配。 */
 private const val TARGET_SAMPLE_SIDE = 64
@@ -103,5 +113,5 @@ private fun DynamicScheme.toComposeColorScheme(): ColorScheme {
         surfaceContainerHighest = color(surfaceContainerHighest),
         surfaceContainerLow = color(surfaceContainerLow),
         surfaceContainerLowest = color(surfaceContainerLowest),
-    )
+    ).withCardContrast(isDark)
 }
