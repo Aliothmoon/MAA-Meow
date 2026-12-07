@@ -14,7 +14,13 @@ object Packages : Iterable<Map.Entry<String, String>> {
         "txwy" to "tw.txwy.and.arknights"
     )
 
-    private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+    /** 官方商店变体白名单 */
+    val alternatives = mapOf(
+        "YoStarKR" to listOf(
+            "com.YoStarKR.Samsung.Arknights",
+            "com.YoStarKR.One.Arknights",
+        ),
+    )
 
     @Volatile
     private var overrides: StateFlow<Map<String, String>> = MutableStateFlow(emptyMap())
@@ -26,7 +32,7 @@ object Packages : Iterable<Map.Entry<String, String>> {
     operator fun get(type: String): String? = overrides.value[type] ?: defaults[type]
 
     fun isValidOverride(type: String, packageName: String): Boolean =
-        type in defaults && packageName != defaults[type] && PACKAGE_NAME.matches(packageName)
+        packageName in alternatives[type].orEmpty()
 
     override fun iterator(): Iterator<Map.Entry<String, String>> {
         return (defaults + overrides.value).iterator()

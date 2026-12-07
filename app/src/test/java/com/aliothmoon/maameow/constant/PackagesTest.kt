@@ -4,6 +4,7 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,12 +49,21 @@ class PackagesTest {
             {
               "YoStarKR": "com.YoStarKR.Samsung.Arknights",
               "Official": "com.hypergryph.arknights",
-              "YoStarJP": "bad name",
+              "Bilibili": "com.example.modded",
+              "YoStarJP": "com.YoStarKR.One.Arknights",
               "Unknown": "com.example.game"
             }
             """
         )
-        // 与默认相同、非法包名、未知客户端都不算自定义
         assertEquals(mapOf("YoStarKR" to "com.YoStarKR.Samsung.Arknights"), parsed)
+    }
+
+    @Test
+    fun isValidOverride_onlyAllowsWhitelistedKrVariants() {
+        assertTrue(Packages.isValidOverride("YoStarKR", "com.YoStarKR.Samsung.Arknights"))
+        assertTrue(Packages.isValidOverride("YoStarKR", "com.YoStarKR.One.Arknights"))
+        assertFalse(Packages.isValidOverride("YoStarKR", "com.YoStarKR.Arknights"))
+        assertFalse(Packages.isValidOverride("YoStarKR", "com.YoStarKR.Arknights.mod"))
+        assertFalse(Packages.isValidOverride("Official", "com.hypergryph.arknights.mod"))
     }
 }
