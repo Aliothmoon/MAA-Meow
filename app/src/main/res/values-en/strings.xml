@@ -2018,6 +2018,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="task_start_error_scheduled_game_not_installed">The game package for the current client type was not detected. Check the client type in Wake Up. This scheduled run was cancelled</string>
     <string name="task_start_error_game_not_on_background_display">In background mode, the game must be launched by the Wake Up task. Please close the game and enable \"Start Game\" in Wake Up</string>
     <string name="task_start_error_resource_load_failed">Resource loading failed. Try reinitializing resources</string>
+    <string name="task_start_error_environment_unsupported">This system environment cannot run MaaCore (file hook initialization failed). This usually happens in virtual machines or stripped-down ROMs</string>
     <string name="task_start_error_service_connecting">Service is starting up, please try again in a moment</string>
     <string name="task_start_error_already_running">A task is already starting, running, or stopping</string>
     <string name="task_start_error_backend_unavailable">%1$s is unavailable. Start the service and grant permission before starting tasks</string>
@@ -2779,6 +2780,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="runlog_backend_not_granted">%1$s is not authorized; start canceled</string>
     <string name="runlog_backend_connect_failed">Failed to start the service via %1$s; start canceled</string>
     <string name="runlog_resource_load_failed">Failed to load resources</string>
+    <string name="runlog_environment_unsupported">This system environment cannot run MaaCore (file hook initialization failed)</string>
     <string name="runlog_portrait_orientation">Currently in portrait mode; foreground mode requires landscape</string>
     <string name="runlog_invalid_aspect_ratio">Current resolution %1$dx%2$d is not 16:9; cannot run in foreground mode</string>
     <string name="runlog_create_instance_failed">Failed to create MaaCore instance</string>

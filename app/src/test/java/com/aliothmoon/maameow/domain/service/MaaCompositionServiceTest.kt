@@ -14,6 +14,7 @@ import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.domain.models.WorkerExit
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteAccessState
@@ -369,6 +370,30 @@ class MaaCompositionServiceTest {
         service.start(emptyList(), CLIENT, null)
 
         coVerify(exactly = 1) { telemetry.onStartFailed("BACKEND_UNAVAILABLE", any()) }
+    }
+
+    @Test
+    fun environmentUnsupported_rejectsWithItsOwnResultAndCode() = runBlocking {
+        val unsupported = WorkerStartException(WorkerExit(false, WorkerExit.EXIT_HOOK_UNSUPPORTED, 0), "hooks")
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+        val service = createService(
+            appSettings = mockk(relaxed = true) {
+                every { runMode } returns MutableStateFlow(RunMode.BACKGROUND)
+                every { runDurationLimitEnabled } returns MutableStateFlow(false)
+                every { runDurationLimitMinutes } returns MutableStateFlow(0)
+                every { virtualDisplayBackend } returns MutableStateFlow(VirtualDisplayBackend.LEGACY)
+            },
+            resourceLoader = mockk(relaxed = true) {
+                coEvery { ensureLoaded(any()) } returns Result.failure(unsupported)
+            },
+            taskChainState = mockk(relaxed = true) { every { profileId } returns MutableStateFlow("") },
+            telemetry = telemetry,
+        )
+
+        val result = service.start(emptyList(), CLIENT, null)
+
+        assertEquals(MaaCompositionService.StartResult.EnvironmentUnsupported, result)
+        coVerify(exactly = 1) { telemetry.onStartFailed("ENVIRONMENT_UNSUPPORTED", any()) }
     }
 
     // ==================== 预加载资源 ====================

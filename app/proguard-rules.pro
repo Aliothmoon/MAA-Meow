@@ -16,7 +16,7 @@
     private static boolean onTouch(int, int, int, int, int);
     private static boolean onKey(int, int, int);
     private static boolean onStartApp(java.lang.String, int, boolean);
-    private static void onWorkerExit(int, boolean, int, int);
+    private static void onWorkerExit(int, boolean, int, int, byte[]);
     private static void onDebugChanged();
 }
 -keep class com.aliothmoon.maameow.vfs.NativeVfsLib {

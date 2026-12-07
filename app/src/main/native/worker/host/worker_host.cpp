@@ -10,6 +10,8 @@
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
+#include <cstring>
+#include <fcntl.h>
 #include <poll.h>
 #include <ctime>
 #include <sys/mman.h>
@@ -37,6 +39,20 @@ struct Pending {
     Reply reply;
 };
 
+constexpr size_t kStderrTailBytes = 2048;
+constexpr int kDrainWaitMs = 2000;
+
+// 多行压成一行，进日志与启动失败详情
+std::string OneLine(std::string s) {
+    while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
+    std::string out;
+    for (char c: s) {
+        if (c == '\n') out += " | ";
+        else if (c != '\r') out += c;
+    }
+    return out;
+}
+
 } // namespace
 
 // 一个 worker 进程的全部状态；各线程持有 shared_ptr，最后一个退出时关 fd
@@ -61,9 +77,15 @@ public:
     int64_t last_ping_ms = 0;
     int64_t ping_blocked_ms = 0;  // 发送锁一直被占、ping 发不出去的起点
     std::atomic<int32_t> reason{0};
+    int err_fd = -1;
+    std::string err_tail;
+    bool err_drained = false;
+    bool reaped = false;
+    ExitInfo exit_info;
 
     ~Session() {
         CloseWorkerFds(&w);
+        if (err_fd >= 0) close(err_fd);
         if (page) munmap(page, wproto::kStatusPageSize);
     }
 
@@ -179,6 +201,36 @@ public:
         cv.notify_all();
     }
 
+    // 只留末尾；孙进程继承了 stderr 时等不到 EOF，worker 退出后最多再读 kDrainWaitMs
+    void StderrReader() {
+        char buf[512];
+        int64_t exited_ms = 0;
+        for (;;) {
+            {
+                std::lock_guard lock(mu);
+                if (exited && exited_ms == 0) exited_ms = MonoMs();
+            }
+            if (exited_ms != 0 && MonoMs() - exited_ms > kDrainWaitMs) break;
+            pollfd pfd{err_fd, POLLIN, 0};
+            const int pr = poll(&pfd, 1, 500);
+            if (pr < 0 && errno == EINTR) continue;
+            if (pr < 0) break;
+            if (pr == 0) {
+                if (exited_ms != 0) break;
+                continue;
+            }
+            const ssize_t n = read(err_fd, buf, sizeof(buf));
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) break;
+            std::lock_guard lock(mu);
+            err_tail.append(buf, static_cast<size_t>(n));
+            if (err_tail.size() > kStderrTailBytes) err_tail.erase(0, err_tail.size() - kStderrTailBytes);
+        }
+        std::lock_guard lock(mu);
+        err_drained = true;
+        cv.notify_all();
+    }
+
     void BridgeServer() {
         for (;;) {
             wproto::Message m;
@@ -218,12 +270,17 @@ public:
         } else {
             info.value = -1;
         }
-        info.reason = static_cast<ExitReason>(reason.load());
+        // 自己先退了、宿主随后才补的 SIGKILL 落空，不算被杀
+        if (info.signaled && info.value == SIGKILL) info.reason = static_cast<ExitReason>(reason.load());
         MarkDead();
         {
             // 退出记录排在它之前的回调后面
             std::unique_lock lock(mu);
-            cv.wait_for(lock, std::chrono::seconds(2), [&] { return events_drained; });
+            cv.wait_for(lock, std::chrono::milliseconds(kDrainWaitMs), [&] { return events_drained && err_drained; });
+            info.stderr_tail = OneLine(err_tail);
+            exit_info = info;
+            reaped = true;
+            cv.notify_all();
         }
         HLOGI("worker %d exited signaled=%d value=%d reason=%d", info.pid, info.signaled, info.value,
               static_cast<int>(info.reason));
@@ -289,14 +346,22 @@ public:
         last_ping_ms = MonoMs();
     }
 
-    // 启动失败时等进程真退出，免得 Pid() 还把它当活的
     void AwaitExit(int timeout_ms) {
         std::unique_lock lock(mu);
         cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return exited; });
     }
+
+    // 等到回收，带退出状态与 stderr
+    bool AwaitReaped(int timeout_ms, ExitInfo *out) {
+        std::unique_lock lock(mu);
+        if (!cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return reaped; })) return false;
+        *out = exit_info;
+        return true;
+    }
 };
 
-bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const HostOptions &opts, std::string *err) {
+bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const HostOptions &opts, std::string *err,
+                       ExitInfo *exit) {
     std::lock_guard start_lock(start_mu_);
     if (auto cur = Current()) {
         std::lock_guard s_lock(cur->mu);
@@ -322,12 +387,23 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
     }
     s->page = static_cast<wproto::StatusPage *>(page);
 
-    if (!SpawnWorker(lib_dir, -1, &s->w, err)) {
+    int err_pipe[2];
+    if (pipe2(err_pipe, O_CLOEXEC) != 0) {
+        *err = std::string("stderr pipe: ") + std::strerror(errno);
         close(page_fd);
         return false;
     }
+    const bool spawned = SpawnWorker(lib_dir, err_pipe[1], &s->w, err);
+    close(err_pipe[1]);
+    if (!spawned) {
+        close(err_pipe[0]);
+        close(page_fd);
+        return false;
+    }
+    s->err_fd = err_pipe[0];
     s->last_ping_ms = MonoMs();
     std::thread([s] { s->Waiter(); }).detach();
+    std::thread([s] { s->StderrReader(); }).detach();
     std::thread([s] { s->CtrlReader(); }).detach();
     std::thread([s] { s->EventReader(); }).detach();
     std::thread([s] { s->BridgeServer(); }).detach();
@@ -339,8 +415,15 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
                         ? s->Call(wproto::kHello, {}, {}, opts.ready_timeout_ms) : attach;
     if (hello.status != wproto::kOk) {
         *err = "worker not ready, status=" + std::to_string(hello.status);
+        // ctrl 断了多半是进程已经没了（自己退或被 LMK 杀），先等它落地，免得把别人的 SIGKILL 记成宿主杀的
+        if (hello.status == wproto::kWorkerGone) s->AwaitExit(1000);
         s->KillWith(ExitReason::kKilled);
-        s->AwaitExit(opts.crash_hang_ms);
+        ExitInfo ex;
+        if (s->AwaitReaped(opts.crash_hang_ms + kDrainWaitMs, &ex)) {
+            *err += (ex.signaled ? ", signal " : ", exit ") + std::to_string(ex.value);
+            if (!ex.stderr_tail.empty()) *err += ", stderr: " + ex.stderr_tail;
+            if (exit) *exit = std::move(ex);
+        }
         return false;
     }
     s->MarkReady();

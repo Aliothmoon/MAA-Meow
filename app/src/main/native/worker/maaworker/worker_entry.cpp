@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <fcntl.h>
 #include <mutex>
 #include <sys/mman.h>
@@ -283,11 +284,13 @@ extern "C" __attribute__((visibility("default"))) int MaaWorkerMain(const char *
     std::string err;
     if (!vfs::InstallHooks(&err)) {
         WLOGE("InstallHooks: %s", err.c_str());
-        return wproto::kExitLaunchFailed;
+        fprintf(stderr, "InstallHooks: %s\n", err.c_str());
+        return wproto::kExitHookUnsupported;
     }
     if (!core::Load(std::string(lib_dir) + "/libMaaCore.so", &err)) {
         WLOGE("load MaaCore: %s", err.c_str());
-        return wproto::kExitLaunchFailed;
+        fprintf(stderr, "load MaaCore: %s\n", err.c_str());
+        return wproto::kExitCoreLoadFailed;
     }
     WLOGI("MaaCore %s loaded", core::Version());
 

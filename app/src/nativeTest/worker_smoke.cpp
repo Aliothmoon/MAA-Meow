@@ -389,6 +389,23 @@ int Host(const std::string &lib_dir) {
     EXPECT(l.WaitExit(5, &ex) && ex.pid == pid5 && !ex.signaled && ex.value == 0, "exit: shutdown code=%d",
            ex.value);
     EXPECT(!host.Alive(), "not alive after shutdown");
+
+    // 起不来：只有 worker 可执行文件的目录里 dlopen libmaaworker 失败，退出码与 stderr 带进启动失败详情
+    const std::string bad_dir = "/data/local/tmp/maameow_native_tests/launch_fail";
+    mkdir(bad_dir.c_str(), 0700);
+    const std::string bad_exe = bad_dir + "/libmaacore_worker.so";
+    unlink(bad_exe.c_str());
+    symlink((lib_dir + "/libmaacore_worker.so").c_str(), bad_exe.c_str());
+    whost::ExitInfo fail;
+    EXPECT(!host.Start(bad_dir, &l, opts, &err, &fail), "start without libmaaworker fails");
+    EXPECT(fail.pid > 0 && !fail.signaled && fail.value == wproto::kExitLaunchFailed &&
+           fail.reason == whost::ExitReason::kNone, "launch failure exit=%d reason=%d", fail.value, (int) fail.reason);
+    EXPECT(fail.stderr_tail.find("dlopen libmaaworker") != std::string::npos, "stderr captured: %s",
+           fail.stderr_tail.c_str());
+    EXPECT(err.find("exit 90") != std::string::npos && err.find("dlopen libmaaworker") != std::string::npos,
+           "start error detail: %s", err.c_str());
+    EXPECT(l.WaitExit(6, &ex) && ex.pid == fail.pid && ex.stderr_tail == fail.stderr_tail, "exit record carries stderr");
+    EXPECT(!host.Alive(), "no worker after failed start");
     return g_failures;
 }
 

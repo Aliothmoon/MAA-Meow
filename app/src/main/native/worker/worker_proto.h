@@ -29,6 +29,9 @@ inline constexpr int kFirstFreeFd = 7;
 inline constexpr int kExitOk = 0;
 inline constexpr int kExitUncaught = 1;
 inline constexpr int kExitLaunchFailed = 90;
+inline constexpr int kExitHookUnsupported = 91;  // hook 装不上，多为虚拟机、精简 ROM，重试无用
+inline constexpr int kExitCoreLoadFailed = 92;
+// 启动失败原因写 stderr，宿主收集后带进启动失败详情与退出记录
 
 // 三个通道共用帧头；event 通道上 type 固定 kCallback，req_id / status / fd_count 恒为 0
 struct FrameHeader {

@@ -8,6 +8,7 @@ import com.aliothmoon.maameow.data.migration.UpgradeMigrations
 import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.state.isIdle
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
@@ -214,6 +215,8 @@ class UnifiedStateDispatcher(
         if (!access.isAvailable(access.configuredBackend) || !access.isGranted(access.configuredBackend)) return
         if (error is MaaResourceLoader.RemoteServiceConnectException) {
             telemetry.onPreloadFailed("REMOTE_ACCESS_UNAVAILABLE", error.cause ?: error)
+        } else if (error is WorkerStartException && error.environmentUnsupported) {
+            telemetry.onPreloadFailed("ENVIRONMENT_UNSUPPORTED", error)
         } else {
             telemetry.onPreloadFailed("PRELOAD_RESOURCE_ERROR", error)
         }

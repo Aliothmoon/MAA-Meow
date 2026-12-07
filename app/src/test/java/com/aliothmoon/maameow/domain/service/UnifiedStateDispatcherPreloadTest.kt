@@ -8,8 +8,15 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.data.preferences.TaskChainState
+import com.aliothmoon.maameow.domain.models.RemoteBackend
+import com.aliothmoon.maameow.domain.models.WorkerExit
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
+import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
+import com.aliothmoon.maameow.manager.RemoteAccessState
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.manager.RootManager
+import com.aliothmoon.maameow.manager.ShizukuManager
 import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -138,7 +145,36 @@ class UnifiedStateDispatcherPreloadTest {
         coVerify(exactly = 1) { resourceLoader.ensureLoaded(any()) }
     }
 
-    private fun newDispatcher() = UnifiedStateDispatcher(
+    @Test
+    fun preloadEnvironmentUnsupported_reportsItsOwnCode() {
+        val unsupported = WorkerStartException(WorkerExit(false, WorkerExit.EXIT_HOOK_UNSUPPORTED, 0), "hooks")
+        coEvery { resourceLoader.ensureLoaded(any()) } returns Result.failure(unsupported)
+        // RemoteAccessCoordinator 初始化就会取快照，两个后端得先于它桩掉
+        mockkObject(ShizukuManager, RootManager)
+        every { ShizukuManager.isAvailable() } returns true
+        every { ShizukuManager.isGranted() } returns true
+        every { RootManager.isAvailable() } returns false
+        every { RootManager.isGranted() } returns false
+        mockkObject(RemoteAccessCoordinator)
+        try {
+            every { RemoteAccessCoordinator.refresh() } returns RemoteAccessState(
+                shizukuAvailable = true, shizukuGranted = true, configuredBackend = RemoteBackend.SHIZUKU,
+            )
+            val telemetry = mockk<RunTelemetry>(relaxed = true)
+            processOwner.registry.currentState = Lifecycle.State.STARTED
+            serviceState.value = RemoteServiceManager.ServiceState.Connected(mockk<RemoteService>(relaxed = true))
+            newDispatcher(telemetry).start()
+
+            coVerifyEventually(exactly = 1, timeoutMs = TIMEOUT_MS) {
+                telemetry.onPreloadFailed("ENVIRONMENT_UNSUPPORTED", unsupported)
+            }
+            coVerify(exactly = 0) { telemetry.onPreloadFailed("PRELOAD_RESOURCE_ERROR", any()) }
+        } finally {
+            unmockkObject(RemoteAccessCoordinator, ShizukuManager, RootManager)
+        }
+    }
+
+    private fun newDispatcher(telemetry: RunTelemetry = mockk(relaxed = true)) = UnifiedStateDispatcher(
         appSettingsManager = mockk(relaxed = true),
         resourceLoader = resourceLoader,
         permissionManager = mockk(relaxed = true),
@@ -153,7 +189,7 @@ class UnifiedStateDispatcherPreloadTest {
         crashRecovery = mockk(relaxed = true),
         upgradeMigrations = mockk(relaxed = true),
         hotUpdate = mockk(relaxed = true),
-        telemetry = mockk(relaxed = true),
+        telemetry = telemetry,
     )
 
     companion object {

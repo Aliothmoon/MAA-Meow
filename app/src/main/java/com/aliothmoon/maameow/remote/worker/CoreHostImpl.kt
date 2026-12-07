@@ -55,12 +55,14 @@ internal class CoreHostImpl(
         // 上一个 worker 的退出记录可能还没到，残留的 pin 在这里清
         if (NativeBridgeLib.LOADED) NativeBridgeLib.clearRemotePinnedSlot()
         val pid = WorkerHostLib.start()
-        Ln.i("$TAG: worker started pid=$pid")
+        if (pid > 0) Ln.i("$TAG: worker started pid=$pid") else Ln.e("$TAG: worker start failed ${lastStartFailure()}")
         if (pid > 0) WorkerHostLib.startDebugWatch(debugRoot.absolutePath)
         // 虚拟屏先于 worker 存在时补推一次，经 onShmChanged 走到 attachShm
         if (pid > 0 && NativeBridgeLib.LOADED) NativeBridgeLib.pushCurrentShm()
         pid
     }
+
+    override fun lastStartFailure(): String? = WorkerHostLib.lastStartFailure()?.toString(Charsets.UTF_8)
 
     override fun stopWorker() = WorkerHostLib.shutdown(SHUTDOWN_GRACE_MS)
 
@@ -222,7 +224,7 @@ internal class CoreHostImpl(
     override fun onStartApp(packageName: String, displayId: Int, forceStop: Boolean): Boolean =
         startApp(packageName, displayId, forceStop)
 
-    override fun onWorkerExit(pid: Int, signaled: Boolean, value: Int, reason: Int) {
+    override fun onWorkerExit(pid: Int, signaled: Boolean, value: Int, reason: Int, stderrUtf8: ByteArray?) {
         // 退出记录最多晚 2 秒才到，新 worker 可能已经起来并 pin 了槽位
         if (WorkerHostLib.pid().let { it <= 0 || it == pid }) {
             staleGuard(false)
@@ -234,6 +236,7 @@ internal class CoreHostImpl(
             .put("signaled", signaled)
             .put("value", value)
             .put("reason", reason)
+            .apply { if (stderrUtf8 != null && stderrUtf8.isNotEmpty()) put("stderr", stderrUtf8.toString(Charsets.UTF_8)) }
             .toString()
         Ln.w("$TAG: worker exited $json")
         deliver(log.append(CoreEvent.WORKER_EXITED, json))

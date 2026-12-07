@@ -9,6 +9,7 @@ import com.aliothmoon.maameow.constant.DisplayMode
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.models.OverlayControlMode
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
@@ -360,7 +361,12 @@ class HomeViewModel(
 
                 if (RemoteServiceManager.state.value is RemoteServiceManager.ServiceState.Connected) {
                     viewModelScope.launch(Dispatchers.IO) {
-                        resourceLoader.ensureLoaded()
+                        val e = resourceLoader.ensureLoaded().exceptionOrNull()
+                        if (e is WorkerStartException && e.environmentUnsupported) {
+                            _effects.send(
+                                UiEffect.toast(R.string.task_start_error_environment_unsupported, long = true)
+                            )
+                        }
                     }
                     Timber.i("onOpenRemoteService: Reloading MaaCore resources")
                 } else {

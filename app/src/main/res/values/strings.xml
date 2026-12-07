@@ -2075,6 +2075,7 @@
     <string name="task_start_error_scheduled_game_not_installed">未检测到当前客户端类型对应的游戏安装包，请检查「开始唤醒」中的客户端类型设置，已取消本次定时执行</string>
     <string name="task_start_error_game_not_on_background_display">后台模式下游戏应由开始唤醒任务启动，请清理游戏后台并勾选开始唤醒任务</string>
     <string name="task_start_error_resource_load_failed">资源加载失败，请尝试重新初始化资源</string>
+    <string name="task_start_error_environment_unsupported">当前系统环境不支持运行 MaaCore（文件 hook 初始化失败），常见于虚拟机或精简 ROM</string>
     <string name="task_start_error_service_connecting">服务正在启动中，请稍后再试</string>
     <string name="task_start_error_already_running">已有任务正在运行或停止中</string>
     <string name="task_start_error_backend_unavailable">%1$s不可用，请先启动对应服务并完成授权后再启动任务</string>
@@ -2837,6 +2838,7 @@
     <string name="runlog_backend_not_granted">%1$s 未授权，已取消启动</string>
     <string name="runlog_backend_connect_failed">经 %1$s 启动服务失败，已取消启动</string>
     <string name="runlog_resource_load_failed">资源加载失败</string>
+    <string name="runlog_environment_unsupported">当前系统环境不支持运行 MaaCore（文件 hook 初始化失败）</string>
     <string name="runlog_portrait_orientation">当前为竖屏，无法在前台模式运行</string>
     <string name="runlog_invalid_aspect_ratio">当前分辨率 %1$dx%2$d 不是 16:9，无法在前台模式运行</string>
     <string name="runlog_create_instance_failed">创建 MaaCore 实例失败</string>

@@ -18,6 +18,7 @@ import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.LaunchOutcome
 import com.aliothmoon.maameow.domain.service.RunKind
@@ -652,6 +653,7 @@ class TelemetryController(
         val REPORTED_START_FAILURES = setOf(
             "RESOURCE_ERROR",
             "PRELOAD_RESOURCE_ERROR",
+            "ENVIRONMENT_UNSUPPORTED",
             "CORE_NOT_LOADED",
             "REMOTE_ACCESS_UNAVAILABLE",
             "CREATE_INSTANCE_ERROR",
@@ -671,6 +673,7 @@ internal fun startFailureWhat(cause: Throwable?): String? = when (cause) {
     null -> null
     is RemoteCallStuckException -> cause.call
     is ProcessExitedException -> "ProcessExitedException"
+    is WorkerStartException -> "WorkerStartException"
     is MaaResourceLoader.RemoteServiceConnectException ->
         startFailureWhat(cause.cause) ?: "RemoteServiceConnectException"
     else -> when (val inner = cause.cause) {

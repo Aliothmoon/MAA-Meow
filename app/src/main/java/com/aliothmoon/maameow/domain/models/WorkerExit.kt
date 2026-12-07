@@ -25,6 +25,8 @@ data class WorkerExit(val signaled: Boolean, val value: Int, val reason: Int) {
             signaled -> "terminated by signal $value (${signalName(value)})"
             value == EXIT_UNCAUGHT -> "exit code 1 (uncaught exception)"
             value == EXIT_LAUNCH_FAILED -> "exit code 90 (launch failed)"
+            value == EXIT_HOOK_UNSUPPORTED -> "exit code 91 (hooks unsupported)"
+            value == EXIT_CORE_LOAD_FAILED -> "exit code 92 (MaaCore load failed)"
             value == EXIT_EXEC_FAILED -> "exit code 127 (exec failed)"
             else -> "exit code $value"
         }
@@ -37,6 +39,8 @@ data class WorkerExit(val signaled: Boolean, val value: Int, val reason: Int) {
         const val REASON_KILLED = 4
         const val EXIT_UNCAUGHT = 1
         const val EXIT_LAUNCH_FAILED = 90
+        const val EXIT_HOOK_UNSUPPORTED = 91
+        const val EXIT_CORE_LOAD_FAILED = 92
         const val EXIT_EXEC_FAILED = 127
 
         fun signalName(sig: Int): String = when (sig) {

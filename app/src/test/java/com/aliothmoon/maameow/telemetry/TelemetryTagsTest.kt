@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.telemetry
 
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
 import com.aliothmoon.maameow.domain.models.WorkerExit
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import io.sentry.SentryEvent
 import io.sentry.protocol.Mechanism
@@ -85,6 +86,16 @@ class TelemetryTagsTest {
         assertEquals("terminated by signal 6 (SIGABRT)", WorkerExit(true, 6, 0).describe())
         assertEquals("exit code 1 (uncaught exception)", WorkerExit(false, 1, 0).describe())
         assertEquals("killed: heartbeat timeout", WorkerExit(true, 9, WorkerExit.REASON_HANG).describe())
+        assertEquals("exit code 91 (hooks unsupported)", WorkerExit(false, 91, 0).describe())
+        assertEquals("exit code 92 (MaaCore load failed)", WorkerExit(false, 92, 0).describe())
+    }
+
+    @Test
+    fun `只有 hook 装不上算环境不支持`() {
+        assertTrue(WorkerStartException(WorkerExit(false, 91, 0), "x").environmentUnsupported)
+        assertFalse(WorkerStartException(WorkerExit(false, 90, 0), "x").environmentUnsupported)
+        assertFalse(WorkerStartException(WorkerExit(true, 91, 0), "x").environmentUnsupported)
+        assertFalse(WorkerStartException(null, "x").environmentUnsupported)
     }
 
     // ==================== 前台服务超时 ====================

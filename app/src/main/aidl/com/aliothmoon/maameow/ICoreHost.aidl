@@ -11,6 +11,9 @@ interface ICoreHost {
     // 已在运行时返回现有 pid，失败返回 -1
     int startWorker();
 
+    // 最近一次 startWorker 失败的详情 JSON：error，等到退出时另有 signaled / value / reason；上次成功为 null
+    @nullable String lastStartFailure();
+
     void stopWorker();
 
     int workerPid();

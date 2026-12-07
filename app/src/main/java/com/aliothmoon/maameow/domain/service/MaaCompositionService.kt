@@ -19,6 +19,7 @@ import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunDurationLimit
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.notification.LiveSessionCoordinator
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.domain.state.isIdle
@@ -232,6 +233,8 @@ class MaaCompositionService(
         data class ResourceError(
             val exception: Throwable? = null
         ) : StartResult()
+
+        data object EnvironmentUnsupported : StartResult()
 
         /** MaaCore 实例初始化失败（创建实例、设置选项） */
         data class InitializationError(
@@ -548,6 +551,14 @@ class MaaCompositionService(
                     "REMOTE_ACCESS_UNAVAILABLE",
                     StartResult.RemoteAccessUnavailable(backend),
                     cause = rootCause,
+                )
+            }
+            if (error is WorkerStartException && error.environmentUnsupported) {
+                return rejectStart(
+                    context.getString(R.string.runlog_environment_unsupported),
+                    "ENVIRONMENT_UNSUPPORTED",
+                    StartResult.EnvironmentUnsupported,
+                    cause = error,
                 )
             }
             return rejectStart(

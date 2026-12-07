@@ -64,10 +64,13 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
             if (fd >= 0) close(fd);
         }
     };
+    // stderr 源也挪到 ≥10 的副本：落在 0..2 会被前面的 addopen 覆盖，或同号 dup2 留着 CLOEXEC
+    int err_src = stderr_fd >= 0 ? fcntl(stderr_fd, F_DUPFD_CLOEXEC, 10) : -1;
     for (int fd: child) {
-        if (fd < 0) {
+        if (fd < 0 || (stderr_fd >= 0 && err_src < 0)) {
             *err = "move fds failed";
             close_child();
+            CloseIf(err_src);
             cleanup();
             return false;
         }
@@ -77,7 +80,7 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
-    if (stderr_fd >= 0) posix_spawn_file_actions_adddup2(&fa, stderr_fd, 2);
+    if (err_src >= 0) posix_spawn_file_actions_adddup2(&fa, err_src, 2);
     else posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
     const int targets[4] = {wproto::kFdCtrl, wproto::kFdBridge, wproto::kFdEvent, wproto::kFdLifeline};
     for (int i = 0; i < 4; ++i) posix_spawn_file_actions_adddup2(&fa, child[i], targets[i]);
@@ -108,6 +111,7 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&attr);
     close_child();
+    CloseIf(err_src);
     if (rc != 0) {
         *err = "posix_spawn " + exe + ": " + std::strerror(rc);
         cleanup();

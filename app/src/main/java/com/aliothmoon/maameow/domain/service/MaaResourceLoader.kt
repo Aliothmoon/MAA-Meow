@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
 import com.aliothmoon.maameow.remote.CoreMount
@@ -295,7 +296,9 @@ class MaaResourceLoader(
     private fun failLoad(e: Exception, inCoreLoad: Boolean, fallbackMessage: String): Result<Unit> {
         Timber.e(e, "MaaResourceLoader failed (inCoreLoad=%s)", inCoreLoad)
         val failure = if (inCoreLoad) e else RemoteServiceConnectException(e)
-        _state.value = State.Failed(e.message ?: fallbackMessage, cause = failure)
+        val permanent = e is WorkerStartException && e.environmentUnsupported
+        if (permanent) failedAtResourceRev = fileSystem.revision.value
+        _state.value = State.Failed(e.message ?: fallbackMessage, permanent = permanent, cause = failure)
         return Result.failure(failure)
     }
 
@@ -336,7 +339,7 @@ class MaaResourceLoader(
             }
 
             is State.Failed -> if (s.permanent && failedAtResourceRev == fileSystem.revision.value) {
-                Result.failure(Exception(s.message))
+                Result.failure(s.cause ?: Exception(s.message))
             } else {
                 load(clientType)
             }

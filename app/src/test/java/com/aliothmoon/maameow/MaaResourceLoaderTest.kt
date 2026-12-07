@@ -11,6 +11,8 @@ import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.models.ClientResourceProfile
+import com.aliothmoon.maameow.domain.models.WorkerExit
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.HotUpdateGate
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.MaaVfsPaths
@@ -47,6 +49,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
@@ -115,6 +118,21 @@ class MaaResourceLoaderTest {
             env.resourceRevision.value++
             assertTrue(env.loader.ensureLoaded("Official").isSuccess)
             assertTrue(env.loadedDirs.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun environmentUnsupported_failsPermanently_withoutRelaunchingWorker() = runBlocking {
+        withEnv { env ->
+            val unsupported = WorkerStartException(
+                WorkerExit(signaled = false, value = WorkerExit.EXIT_HOOK_UNSUPPORTED, reason = 0), "hooks"
+            )
+            coEvery { env.coreSession.ensureConnected() } throws unsupported
+
+            assertSame(unsupported, env.loader.load("Official").exceptionOrNull())
+            assertTrue((env.loader.state.value as MaaResourceLoader.State.Failed).permanent)
+            assertSame(unsupported, env.loader.ensureLoaded("Official").exceptionOrNull())
+            coVerify(exactly = 1) { env.coreSession.ensureConnected() }
         }
     }
 

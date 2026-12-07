@@ -27,7 +27,8 @@ struct ExitInfo {
     pid_t pid = -1;
     bool signaled = false;
     int value = 0; // 信号值或退出码
-    ExitReason reason = ExitReason::kNone;
+    ExitReason reason = ExitReason::kNone; // 只在进程确实被 SIGKILL 时非 kNone
+    std::string stderr_tail;
 };
 
 class Listener {
@@ -55,8 +56,9 @@ class Session;
 
 class WorkerHost {
 public:
-    // 已有 worker 在跑时返回 false
-    bool Start(const std::string &lib_dir, Listener *listener, const HostOptions &opts, std::string *err);
+    // 已有 worker 在跑时返回 false；握手失败且等到进程退出时填 exit（pid > 0）
+    bool Start(const std::string &lib_dir, Listener *listener, const HostOptions &opts, std::string *err,
+               ExitInfo *exit = nullptr);
 
     // 阻塞到响应、超时（timeout_ms <= 0 不限）或 worker 死亡；fd 只借用
     Reply Call(uint8_t type, const std::vector<uint8_t> &payload, const std::vector<int> &fds, int timeout_ms);

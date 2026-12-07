@@ -9,6 +9,7 @@ import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.domain.models.WorkerExit
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.CoreSession
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.CoreEvent
@@ -29,6 +30,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.File
@@ -102,7 +109,7 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
             } finally {
                 workerStarts++
             }
-            check(pid > 0) { "start MaaCore worker failed" }
+            if (pid <= 0) throw workerStartFailure(runCatching { h.lastStartFailure() }.getOrNull())
             val core = WorkerCore(h.core(), pid)
             // 退出记录可能先于这里到达，那时 _service 还是空的会被忽略
             synchronized(deliverLock) {
@@ -275,4 +282,18 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         const val OUTPUT_NOT_FOUND = -2L
         const val PIPE_CHUNK = 64 * 1024
     }
+}
+
+/** [ICoreHost.lastStartFailure] 的 JSON 转成异常；解析不了就原样当详情 */
+internal fun workerStartFailure(json: String?): WorkerStartException {
+    val obj = json?.let { runCatching { Json.parseToJsonElement(it).jsonObject }.getOrNull() }
+        ?: return WorkerStartException(null, json ?: "no detail")
+    val exit = obj["value"]?.jsonPrimitive?.intOrNull?.let { value ->
+        WorkerExit(
+            obj["signaled"]?.jsonPrimitive?.booleanOrNull == true,
+            value,
+            obj["reason"]?.jsonPrimitive?.intOrNull ?: 0,
+        )
+    }
+    return WorkerStartException(exit, obj["error"]?.jsonPrimitive?.contentOrNull.orEmpty())
 }

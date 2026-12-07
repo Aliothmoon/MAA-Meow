@@ -19,7 +19,7 @@ public final class WorkerHostLib {
 
         boolean onStartApp(String packageName, int displayId, boolean forceStop);
 
-        void onWorkerExit(int pid, boolean signaled, int value, int reason);
+        void onWorkerExit(int pid, boolean signaled, int value, int reason, byte[] stderrUtf8);
 
         void onDebugChanged();
     }
@@ -35,6 +35,9 @@ public final class WorkerHostLib {
 
     /** 拉起 nativeLibraryDir 下的 worker 并等到就绪，返回 pid；已在运行或失败返回 -1 */
     public static native int start();
+
+    @Nullable
+    public static native byte[] lastStartFailure();
 
     /** 返回 [status(i32 LE)][payload]；timeoutMs <= 0 不限时 */
     public static native byte[] call(int type, byte[] payload, @Nullable int[] fds, int timeoutMs);
@@ -106,11 +109,11 @@ public final class WorkerHostLib {
     }
 
     @SuppressWarnings("unused")
-    private static void onWorkerExit(int pid, boolean signaled, int value, int reason) {
+    private static void onWorkerExit(int pid, boolean signaled, int value, int reason, byte[] stderrUtf8) {
         Listener l = listener;
         if (l == null) return;
         try {
-            l.onWorkerExit(pid, signaled, value, reason);
+            l.onWorkerExit(pid, signaled, value, reason, stderrUtf8);
         } catch (Throwable t) {
             Ln.w("WorkerHostLib.onWorkerExit failed: " + t.getMessage());
         }

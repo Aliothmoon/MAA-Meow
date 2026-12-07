@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.telemetry
 
+import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.manager.ProcessExitedException
 import io.mockk.mockk
@@ -572,5 +573,6 @@ class IncidentReporterTest {
                 MaaResourceLoader.RemoteServiceConnectException(SecurityException("denied"))
             ),
         )
+        assertEquals("WorkerStartException", startFailureWhat(WorkerStartException(null, "x")))
     }
 }

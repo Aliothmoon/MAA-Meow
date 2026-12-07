@@ -6,8 +6,10 @@
 #include "debug_watcher.h"
 #include "worker_host.h"
 
+#include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
+#include <mutex>
 
 namespace {
 
@@ -105,9 +107,13 @@ struct JniListener : whost::Listener {
     void OnExit(const whost::ExitInfo &info) override {
         JNIEnv *env = Env();
         if (!env) return;
+        // stderr 是任意字节，不走 NewStringUTF
+        jbyteArray err = ToBytes(env, info.stderr_tail.data(), info.stderr_tail.size());
+        if (!err) env->ExceptionClear();
         env->CallStaticVoidMethod(g_cls, g_on_exit, info.pid, info.signaled, info.value,
-                                  static_cast<jint>(info.reason));
+                                  static_cast<jint>(info.reason), err);
         CheckJNIException(env, "WorkerHostLib.onWorkerExit");
+        if (err) env->DeleteLocalRef(err);
     }
 };
 
@@ -122,18 +128,70 @@ std::string LibDir() {
     return slash == std::string::npos ? std::string() : path.substr(0, slash);
 }
 
+std::mutex g_start_failure_mu;
+std::string g_start_failure; // JSON
+
+void JsonStr(std::string *out, const std::string &s) {
+    *out += '"';
+    for (unsigned char c: s) {
+        if (c == '"' || c == '\\') {
+            *out += '\\';
+            *out += static_cast<char>(c);
+        } else if (c < 0x20) {
+            char buf[8];
+            snprintf(buf, sizeof(buf), "\\u%04x", c);
+            *out += buf;
+        } else {
+            *out += static_cast<char>(c);
+        }
+    }
+    *out += '"';
+}
+
+void SetStartFailure(const std::string &err, const whost::ExitInfo &exit) {
+    std::string json = "{\"error\":";
+    JsonStr(&json, err);
+    if (exit.pid > 0) {
+        json += ",\"signaled\":" + std::string(exit.signaled ? "true" : "false") +
+                ",\"value\":" + std::to_string(exit.value) +
+                ",\"reason\":" + std::to_string(static_cast<int>(exit.reason));
+    }
+    json += '}';
+    std::lock_guard lock(g_start_failure_mu);
+    g_start_failure = std::move(json);
+}
+
 jint NativeStart(JNIEnv *, jclass) {
     const std::string lib_dir = LibDir();
+    whost::ExitInfo exit;
     if (lib_dir.empty()) {
         LOGE("WorkerHost: cannot locate native library dir");
+        SetStartFailure("cannot locate native library dir", exit);
         return -1;
     }
     std::string err;
-    if (!g_host.Start(lib_dir, &g_listener, whost::HostOptions{}, &err)) {
+    if (!g_host.Start(lib_dir, &g_listener, whost::HostOptions{}, &err, &exit)) {
         LOGE("WorkerHost start failed: %s", err.c_str());
+        SetStartFailure(err, exit);
         return -1;
     }
-    return g_host.Pid();
+    // 握手后到这里之间秒退的，详情以退出记录为准
+    const pid_t pid = g_host.Pid();
+    if (pid <= 0) {
+        SetStartFailure("worker exited right after handshake", exit);
+        return -1;
+    }
+    {
+        std::lock_guard lock(g_start_failure_mu);
+        g_start_failure.clear();
+    }
+    return pid;
+}
+
+jbyteArray NativeLastStartFailure(JNIEnv *env, jclass) {
+    std::lock_guard lock(g_start_failure_mu);
+    if (g_start_failure.empty()) return nullptr;
+    return ToBytes(env, g_start_failure.data(), g_start_failure.size());
 }
 
 jbyteArray NativeCall(JNIEnv *env, jclass, jint type, jbyteArray jpayload, jintArray jfds, jint timeout_ms) {
@@ -175,6 +233,7 @@ void NativeStartDebugWatch(JNIEnv *env, jclass, jstring jroot) {
 
 const JNINativeMethod kMethods[] = {
         {"start",    "()I",                   reinterpret_cast<void *>(NativeStart)},
+        {"lastStartFailure", "()[B",          reinterpret_cast<void *>(NativeLastStartFailure)},
         {"call",     "(I[B[II)[B",            reinterpret_cast<void *>(NativeCall)},
         {"post",     "(I[B)V",                reinterpret_cast<void *>(NativePost)},
         {"shutdown", "(I)V",                  reinterpret_cast<void *>(NativeShutdown)},
@@ -198,7 +257,7 @@ bool RegisterWorkerHostNatives(JavaVM *vm, JNIEnv *env) {
     g_on_touch = env->GetStaticMethodID(g_cls, "onTouch", "(IIIII)Z");
     g_on_key = env->GetStaticMethodID(g_cls, "onKey", "(III)Z");
     g_on_start_app = env->GetStaticMethodID(g_cls, "onStartApp", "(Ljava/lang/String;IZ)Z");
-    g_on_exit = env->GetStaticMethodID(g_cls, "onWorkerExit", "(IZII)V");
+    g_on_exit = env->GetStaticMethodID(g_cls, "onWorkerExit", "(IZII[B)V");
     g_on_debug = env->GetStaticMethodID(g_cls, "onDebugChanged", "()V");
     if (CheckJNIException(env, "GetStaticMethodID(WorkerHostLib)") || !g_on_event || !g_on_touch ||
         !g_on_key || !g_on_start_app || !g_on_exit || !g_on_debug) {

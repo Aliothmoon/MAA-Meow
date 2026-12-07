@@ -11,6 +11,9 @@ fun resolveStartResultMessage(result: MaaCompositionService.StartResult): UiText
         is MaaCompositionService.StartResult.ResourceError ->
             uiTextOf(R.string.task_start_error_resource_load_failed)
 
+        is MaaCompositionService.StartResult.EnvironmentUnsupported ->
+            uiTextOf(R.string.task_start_error_environment_unsupported)
+
         is MaaCompositionService.StartResult.InitializationError -> when (result.phase) {
             MaaCompositionService.StartResult.InitializationError.InitPhase.CREATE_INSTANCE ->
                 uiTextOf(R.string.task_start_error_maa_create_instance)
