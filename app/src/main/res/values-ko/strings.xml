@@ -1389,7 +1389,6 @@
     <string name="panel_depot_only_changed">변동만 보기</string>
 
     <!-- panel: mini game -->
-    <string name="panel_mini_game_title">편의 기능</string>
     <string name="panel_mini_game_ending">엔딩</string>
     <string name="panel_mini_game_use_normal_token">커널 증표가 부족할 때 일반 증표 사용</string>
     <string name="panel_mini_game_event_shop_blacklist">상품 무시 목록 (체크하거나 입력한 상품은 구매하지 않음)</string>

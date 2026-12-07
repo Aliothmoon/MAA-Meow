@@ -2,23 +2,27 @@ package com.aliothmoon.maameow.presentation.view.panel
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,6 +49,12 @@ import com.aliothmoon.maameow.presentation.viewmodel.PixelArtDelegate
 import com.aliothmoon.maameow.utils.i18n.asString
 import com.aliothmoon.maameow.utils.i18n.resolve
 
+/** 宽度够时左选游戏、右提示与设置 */
+private val TWO_PANE_MIN_WIDTH = 520.dp
+private val THREE_COLUMN_MIN_WIDTH = 270.dp
+private val PANE_SPACING = 10.dp
+private const val PICKER_WEIGHT = 0.45f
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MiniGamePanel(
@@ -59,107 +69,55 @@ fun MiniGamePanel(
     val strongholdConfig by delegate.strongholdProtocolConfig.collectAsStateWithLifecycle()
     val strongholdPriority by delegate.strongholdPriority.collectAsStateWithLifecycle()
 
-    val currentGame = delegate.findGame(state.selectedTaskName)
-    val isReclamation = delegate.isReclamation(state.selectedTaskName)
-    val isStrongholdProtocol = delegate.isStrongholdProtocol(state.selectedTaskName)
+    val selected = state.selectedTaskName
+    val currentGame = delegate.findGame(selected)
+    val isReclamation = delegate.isReclamation(selected)
+    val isStrongholdProtocol = delegate.isStrongholdProtocol(selected)
     val tip = currentGame?.tip.asString().ifBlank { MiniGameTextRegistry.EMPTY_TIP.asString() }
     val isUnsupported = currentGame?.isUnsupported == true
     val currentGameDisplay = currentGame?.display.asString()
+    // 生息演算与卫戍协议的说明随设置展示；版本不支持时仍显示警告
+    val showTip = tip.isNotBlank() && (isUnsupported || (!isReclamation && !isStrongholdProtocol))
+    val hasSettings = delegate.isAutoRaisePotential(selected) || delegate.isEventShop(selected) ||
+            isReclamation || isStrongholdProtocol ||
+            delegate.isPixelPaint(selected) || delegate.isSecretFront(selected)
 
     val tabTitleTextStyle = MaterialTheme.typography.bodySmall.copy(
         lineHeight = 16.sp
     )
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(TabPanelPadding),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    // 分组按渲染后的文案：热更内联分组与已知 CategoryKey 文案相同时应合并成一组
+    val grouped = remember(miniGames, configuration) {
+        miniGames.groupBy { it.category.resolve(context) }
+    }
+
+    val pickerItem: LazyListScope.(columns: Int) -> Unit = { columns ->
         item {
-            Text(
-                text = stringResource(R.string.panel_mini_game_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
+            MiniGameGroups(
+                grouped = grouped,
+                columns = columns,
+                selectedTaskName = selected,
+                textStyle = tabTitleTextStyle,
+                onSelect = delegate::onTaskSelected,
             )
         }
+    }
 
-        // 任务选择 - 按分组的卡片网格，组内顺序与组的先后都保持列表原序
-        item {
-            val context = LocalContext.current
-            val configuration = LocalConfiguration.current
-            // 分组按渲染后的文案：热更内联分组与已知 CategoryKey 文案相同时应合并成一组
-            val grouped = remember(miniGames, configuration) {
-                miniGames.groupBy { it.category.resolve(context) }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                grouped.forEach { (category, games) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = category,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        MiniGameGrid(
-                            games = games,
-                            selectedTaskName = state.selectedTaskName,
-                            textStyle = tabTitleTextStyle,
-                            onSelect = delegate::onTaskSelected,
-                        )
-                    }
-                }
-            }
+    val tipItem: LazyListScope.() -> Unit = {
+        if (showTip) {
+            item { MiniGameTipCard(currentGameDisplay, tip, isUnsupported) }
         }
+    }
 
-        // Tip 提示，生息演算与卫戍协议的说明随设置展示；版本不支持时仍显示警告
-        if (tip.isNotBlank() && (isUnsupported || (!isReclamation && !isStrongholdProtocol))) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (isUnsupported) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    border = if (isUnsupported) {
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        if (currentGameDisplay.isNotBlank()) {
-                            Text(
-                                text = currentGameDisplay,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isUnsupported) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.padding(bottom = 4.dp)
-                            )
-                        }
-                        Text(
-                            text = tip,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isUnsupported) {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-            }
+    val settingsItems: LazyListScope.(leadingDivider: Boolean) -> Unit = { leadingDivider ->
+        if (leadingDivider && hasSettings) {
+            item { HorizontalDivider() }
         }
 
         // 自动提升潜能：中坚信物不足时是否消耗普通信物
-        if (delegate.isAutoRaisePotential(state.selectedTaskName)) {
-            item { HorizontalDivider() }
+        if (delegate.isAutoRaisePotential(selected)) {
             item {
                 CheckBoxWithLabel(
                     checked = state.useNormalToken,
@@ -170,19 +128,16 @@ fun MiniGamePanel(
         }
 
         // 活动商店：勾选或填写的商品不买
-        if (delegate.isEventShop(state.selectedTaskName)) {
-            item { HorizontalDivider() }
+        if (delegate.isEventShop(selected)) {
             item { EventShopBlacklistSection(delegate) }
         }
 
         // 生息演算设置，任务下发仍走底部「开始任务」
         if (isReclamation) {
-            item { HorizontalDivider() }
             reclamationSettingsItems(reclamationConfig, delegate::onReclamationConfigChanged)
         }
 
         if (isStrongholdProtocol) {
-            item { HorizontalDivider() }
             strongholdProtocolSettingsItems(
                 strongholdConfig,
                 strongholdPriority,
@@ -191,18 +146,11 @@ fun MiniGamePanel(
         }
 
         // 像素画配置：选图 + 转换参数，任务下发仍走底部「开始任务」
-        if (delegate.isPixelPaint(state.selectedTaskName)) {
-            item { HorizontalDivider() }
+        if (delegate.isPixelPaint(selected)) {
             item { PixelArtSection(delegate = pixelArt) }
         }
 
-        // 隐秘战线配置
-        if (delegate.isSecretFront(state.selectedTaskName)) {
-            item {
-                HorizontalDivider()
-            }
-
-            // 结局选择
+        if (delegate.isSecretFront(selected)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -226,7 +174,6 @@ fun MiniGamePanel(
                 }
             }
 
-            // 事件选择 - 卡片网格
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -250,7 +197,112 @@ fun MiniGamePanel(
                 }
             }
         }
+    }
 
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(TabPanelPadding)
+    ) {
+        if (maxWidth >= TWO_PANE_MIN_WIDTH) {
+            val pickerWidth = (maxWidth - PANE_SPACING) * PICKER_WEIGHT
+            val columns = if (pickerWidth >= THREE_COLUMN_MIN_WIDTH) 3 else 2
+            Row(horizontalArrangement = Arrangement.spacedBy(PANE_SPACING)) {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(PICKER_WEIGHT)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    pickerItem(columns)
+                }
+                VerticalDivider()
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f - PICKER_WEIGHT)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    tipItem()
+                    settingsItems(showTip)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                tipItem()
+                pickerItem(3)
+                settingsItems(true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniGameTipCard(title: String, tip: String, isUnsupported: Boolean) {
+    val contentColor = if (isUnsupported) {
+        MaterialTheme.colorScheme.onErrorContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = if (isUnsupported) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        border = if (isUnsupported) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else null,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            if (title.isNotBlank()) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+            Text(
+                text = tip,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor,
+            )
+        }
+    }
+}
+
+/** 按分组的卡片网格，组内顺序与组的先后都保持列表原序 */
+@Composable
+private fun MiniGameGroups(
+    grouped: Map<String, List<MiniGame>>,
+    columns: Int,
+    selectedTaskName: String,
+    textStyle: TextStyle,
+    onSelect: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        grouped.forEach { (category, games) ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = category,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                MiniGameGrid(
+                    games = games,
+                    columns = columns,
+                    selectedTaskName = selectedTaskName,
+                    textStyle = textStyle,
+                    onSelect = onSelect,
+                )
+            }
+        }
     }
 }
 
@@ -293,16 +345,17 @@ private fun EventShopBlacklistSection(delegate: MiniGameDelegate) {
     }
 }
 
-/** 小游戏卡片网格，每行 3 个，不足补占位保持等宽 */
+/** 小游戏卡片网格，每行 [columns] 个，不足补占位保持等宽 */
 @Composable
 private fun MiniGameGrid(
     games: List<MiniGame>,
+    columns: Int,
     selectedTaskName: String,
     textStyle: TextStyle,
     onSelect: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        games.chunked(3).forEach { rowGames ->
+        games.chunked(columns).forEach { rowGames ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -320,7 +373,7 @@ private fun MiniGameGrid(
                             .heightIn(min = 36.dp),
                     )
                 }
-                repeat(3 - rowGames.size) {
+                repeat(columns - rowGames.size) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }

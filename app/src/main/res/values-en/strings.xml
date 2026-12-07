@@ -1350,7 +1350,6 @@
     <string name="panel_depot_only_changed">Changes only</string>
 
     <!-- panel: mini game -->
-    <string name="panel_mini_game_title">Useful Tasks</string>
     <string name="panel_mini_game_ending">Ending</string>
     <string name="panel_mini_game_use_normal_token">Use regular tokens when Kernel Tokens run out</string>
     <string name="panel_mini_game_event_shop_blacklist">Item blacklist (checked or listed items are not bought)</string>
