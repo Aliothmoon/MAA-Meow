@@ -48,7 +48,9 @@ val gitVersionName: String by lazy {
         when {
             distance.isEmpty() && pre.isEmpty() -> "$major.$minor.$patch"
             distance.isEmpty() -> "$major.$minor.$patch-$pre"
-            else -> "$major.$minor.${patch.toInt() + 1}-alpha.$distance"
+            pre.isEmpty() -> "$major.$minor.${patch.toInt() + 1}-alpha.$distance"
+            // 预发布 tag 之后不能进 patch，否则比随后的正式版还大
+            else -> "$major.$minor.$patch-$pre.alpha.$distance"
         }
     } else {
         desc.removePrefix("v").ifEmpty { "0.0.0-dev" }
