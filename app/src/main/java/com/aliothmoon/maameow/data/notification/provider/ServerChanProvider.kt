@@ -73,7 +73,7 @@ class ServerChanProvider(
     )
 
     private companion object {
-        val SCX_KEY_REGEX = Regex("""^scx-([1-9][0-9]{0,19})-(.+)$""")
+        val SCX_KEY_REGEX = Regex("""^scx-([1-9][0-9]{0,19})-.+$""")
         val SCTP_KEY_REGEX = Regex("""^sctp(\d+)t""")
     }
 }
