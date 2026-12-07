@@ -85,6 +85,7 @@ private val TOGGLE_VERTICAL_PADDING = 4.dp
 fun AnnouncementDialog(
     imageAssetPath: String?,
     markdown: String,
+    alreadyRead: Boolean,
     onDismiss: (dontShowAgain: Boolean) -> Unit,
     onStubbornUnlock: () -> Unit,
 ) {
@@ -93,7 +94,7 @@ fun AnnouncementDialog(
     // 已停留秒数
     var elapsedSeconds by remember { mutableIntStateOf(0) }
     // "不再显示"勾选状态
-    var dontShowAgain by remember { mutableStateOf(false) }
+    var dontShowAgain by remember { mutableStateOf(alreadyRead) }
     // 未读完时点确认的累计次数
     var stubbornClicks by remember { mutableIntStateOf(0) }
 
@@ -135,8 +136,8 @@ fun AnnouncementDialog(
     }
 
     // 滚到底且停留满时长才算读完，确认与勾选都以此为准
-    val readComplete by remember {
-        derivedStateOf { scrolledToBottom && elapsedSeconds >= STAY_SECONDS_REQUIRED }
+    val readComplete by remember(alreadyRead) {
+        derivedStateOf { alreadyRead || (scrolledToBottom && elapsedSeconds >= STAY_SECONDS_REQUIRED) }
     }
 
     // 未读完点确认不关闭：文案逐次升级，累计 20+ 次解锁成就并放行

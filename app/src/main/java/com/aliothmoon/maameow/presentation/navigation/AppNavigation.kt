@@ -343,6 +343,7 @@ fun AppNavigation(
                             AnnouncementConfig.imageAssetPath(language)
                         },
                         markdown = shownAnnouncement.markdown,
+                        alreadyRead = shownAnnouncement.hash == announcementReadHash,
                         onDismiss = { dontShowAgain ->
                             forceShowAnnouncement = false
                             if (dontShowAgain) {
