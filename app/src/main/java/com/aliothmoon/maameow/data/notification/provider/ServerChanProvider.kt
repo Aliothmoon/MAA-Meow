@@ -18,20 +18,30 @@ class ServerChanProvider(
 
     override suspend fun send(title: String, content: String): NotificationSendResult {
         val settings = settingsManager.settings.first()
-        val sendKey = settings.serverChanSendKey.takeIf { it.isNotEmpty() }
+        val sendKey = settings.serverChanSendKey.trim().takeIf { it.isNotEmpty() }
             ?: return NotificationSendResult.Failed(
                 uiTextOf(R.string.notification_err_serverchan_key_empty)
             )
         val normalizedTitle = title.replace("\n", "").take(32)
 
-        val url = if (sendKey.startsWith("sctp")) {
-            val match = Regex("""^sctp(\d+)t""").find(sendKey)
-                ?: return NotificationSendResult.Failed(
-                    uiTextOf(R.string.notification_err_serverchan_sctp_fmt)
-                )
-            "https://${match.groupValues[1]}.push.ft07.com/send/$sendKey.send"
-        } else {
-            "https://sctapi.ftqq.com/$sendKey.send"
+        val url = when {
+            sendKey.startsWith("scx-") -> {
+                val match = SCX_KEY_REGEX.matchEntire(sendKey)
+                    ?: return NotificationSendResult.Failed(
+                        uiTextOf(R.string.notification_err_serverchan_scx_fmt)
+                    )
+                "https://${match.groupValues[1]}.max.ft07.com/$sendKey.send"
+            }
+
+            sendKey.startsWith("sctp") -> {
+                val match = SCTP_KEY_REGEX.find(sendKey)
+                    ?: return NotificationSendResult.Failed(
+                        uiTextOf(R.string.notification_err_serverchan_sctp_fmt)
+                    )
+                "https://${match.groupValues[1]}.push.ft07.com/send/$sendKey.send"
+            }
+
+            else -> "https://sctapi.ftqq.com/$sendKey.send"
         }
 
         return runCatching {
@@ -61,4 +71,9 @@ class ServerChanProvider(
     private data class ServerChanResponse(
         val code: Int = -1,
     )
+
+    private companion object {
+        val SCX_KEY_REGEX = Regex("""^scx-([1-9][0-9]{0,19})-.+$""")
+        val SCTP_KEY_REGEX = Regex("""^sctp(\d+)t""")
+    }
 }
