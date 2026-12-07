@@ -12,6 +12,9 @@
 [![GitHub Stars](https://img.shields.io/github/stars/Aliothmoon/MAA-Meow?style=flat-square)](https://github.com/Aliothmoon/MAA-Meow/stargazers)
 [![GitHub Downloads](https://img.shields.io/github/downloads/Aliothmoon/MAA-Meow/total?style=flat-square&label=Downloads)](https://github.com/Aliothmoon/MAA-Meow/releases)
 
+<a href="https://trendshift.io/repositories/23129" target="_blank"><img src="https://trendshift.io/api/badge/repositories/23129" alt="Aliothmoon/MAA-Meow | GitHub Trending #1" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+<a href="https://trendshift.io/repositories/23129" target="_blank"><img src="https://trendshift.io/api/badge/trendshift/repositories/23129/daily?language=Kotlin" alt="Aliothmoon/MAA-Meow | Trendshift Kotlin #1" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+
 [下载最新版](https://github.com/Aliothmoon/MAA-Meow/releases/latest) · [常见问题](https://docs.maameow.com/faq/getting-started/) · [问题反馈](https://github.com/Aliothmoon/MAA-Meow/issues) · [QQ 交流群](https://join.maameow.com/)
 
 **[English](README_EN.md)** | **中文**
