@@ -17,8 +17,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicInteger
 
 /** 像素画填色进度 */
 data class PixelPaintProgress(val done: Int, val total: Int, val color: Int)
@@ -75,20 +78,36 @@ class RecruitOwnedLookup internal constructor(
     }
 }
 
-/** 同星级内的排序键：未获得的排最前，对齐上游 `ThenBy(Potential)` 里的 -1 */
-internal const val NOT_OWNED_POTENTIAL = -1
+/** 同星级内的分组：未获得最前，已获得按潜能升序，未知最后 */
+private const val RANK_NOT_OWNED = 0
+private const val RANK_OWNED = 1
+private const val RANK_UNKNOWN = 2
+
+/** 等干员箱分片装载的上限；装载失败时 isLoaded 永远到不了 true */
+private const val ROSTER_WAIT_MS = 30_000L
+
+private fun ownershipRank(owned: Boolean?): Int = when (owned) {
+    false -> RANK_NOT_OWNED
+    true -> RANK_OWNED
+    null -> RANK_UNKNOWN
+}
 
 /**
- * 上游排序：星级降序，同星级里潜能升序，未获得的排最前。
+ * 上游排序：星级降序，同星级里未获得的排最前、已拥有的按潜能升序、未知的排最后。
  *
  * 对齐 ToolboxViewModel 的 `OrderByDescending(OperLevel).ThenBy(Potential)`：
  * 未获得记 -1，所以同星级里新的干员总是排在最前面。
+ *
+ * 未知（干员箱没识别过，或不在上游显示范围内）不能共用 -1：它不是「未获得」，
+ * 混进同一档会抢在潜能已知的干员前面，把「未获得」这个重点冲淡。
  */
 internal fun <T> recruitOperOrder(
     starLevel: (T) -> Int,
+    owned: (T) -> Boolean?,
     potential: (T) -> Int?,
 ): Comparator<T> = compareByDescending<T> { starLevel(it) }
-    .thenBy { potential(it) ?: NOT_OWNED_POTENTIAL }
+    .thenBy { ownershipRank(owned(it)) }
+    .thenBy { potential(it) ?: 0 }
 
 /** 工具类任务结果：SubTaskHandler 回调转发，干员识别还被一图流拉取复用。 */
 class ToolboxResultCollector(
@@ -99,6 +118,18 @@ class ToolboxResultCollector(
 ) {
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val achievement = DoubleSyncAchievement()
+
+    /** 每次公招结果落库 +1；分片装载完成后据此判断要不要重算 */
+    private val recruitGeneration = AtomicInteger(0)
+
+    /**
+     * 最近一次公招回调的原始入参；分片装载完成后据此重算，免得「先到结果、后装名单」时
+     * 永远停在未知。
+     */
+    private data class PendingRecruit(val details: JSONObject, val profileId: String?)
+
+    @Volatile
+    private var pendingRecruit: PendingRecruit? = null
 
     fun onSessionStart() {
         achievement.clear()
@@ -133,11 +164,33 @@ class ToolboxResultCollector(
 
     /**
      * @param profileId 开跑时捕获的配置档；识别期间切了档也不会拿新档的干员箱去比
+     * @param owned 调用方已取好的比对器；为 null 时这里自己取（结果会先于日志落库）
      */
-    fun onRecruitResult(details: JSONObject?, profileId: String? = null) {
+    fun onRecruitResult(
+        details: JSONObject?,
+        profileId: String? = null,
+        owned: RecruitOwnedLookup? = null,
+    ) {
         details ?: return
+        details.getJSONArray("result") ?: return
+        val generation = recruitGeneration.incrementAndGet()
+        pendingRecruit = PendingRecruit(details, profileId)
+        // 名单还在装载就先把结果落库，等装载完再补一次比对
+        if (!operBoxRepository.isLoaded.value) {
+            ioScope.launch { awaitRosterThenRecompute(generation) }
+        }
+        publishRecruitResult(details, profileId, owned)
+    }
+
+    private fun publishRecruitResult(
+        details: JSONObject,
+        profileId: String?,
+        owned: RecruitOwnedLookup?,
+    ) {
         val result = details.getJSONArray("result") ?: return
-        val owned = runCatching { recruitOwnedLookup(profileId) }.getOrNull()
+        val lookup = owned ?: runCatching { recruitOwnedLookup(profileId) }
+            .onFailure { Timber.w(it, "公招结果比对干员箱失败，降级为未知") }
+            .getOrNull()
         val parsed = result.mapNotNull { entry ->
             val obj = entry as? JSONObject ?: return@mapNotNull null
             val level = obj.getIntValue("level", 0)
@@ -147,7 +200,7 @@ class ToolboxResultCollector(
                 val operId = oper.getString("id").orEmpty()
                 val operName = oper.getString("name") ?: ""
                 val operLevel = oper.getIntValue("level", 0)
-                val ownership = owned?.of(operId, operName, operLevel, level)
+                val ownership = lookup?.of(operId, operName, operLevel, level)
                 RecruitOperator(
                     name = operName,
                     level = operLevel,
@@ -155,10 +208,26 @@ class ToolboxResultCollector(
                     owned = ownership?.owned,
                     potential = ownership?.potential,
                 )
-            }?.sortedWith(recruitOperOrder({ it.level }, { it.potential })) ?: emptyList()
+            }?.sortedWith(recruitOperOrder({ it.level }, { it.owned }, { it.potential })) ?: emptyList()
             RecruitCalcResult(tags = tags, level = level, operators = opers)
         }
         _recruitResults.value = parsed
+    }
+
+    /** 等干员箱分片装载完再补算一次；期间若又有新结果进来就作废 */
+    private suspend fun awaitRosterThenRecompute(generation: Int) {
+        // 分片装载失败时 isLoaded 永远到不了 true，超时兜底免得协程一直挂着
+        val ready = withTimeoutOrNull(ROSTER_WAIT_MS) {
+            operBoxRepository.isLoaded.first { it }
+        } ?: run {
+            Timber.w("等待干员箱装载超时，公招结果保持未知")
+            return
+        }
+        if (!ready) return
+        if (recruitGeneration.get() != generation) return
+        val pending = pendingRecruit ?: return
+        Timber.i("干员箱装载完成，重算公招结果的拥有状态")
+        publishRecruitResult(pending.details, pending.profileId, owned = null)
     }
 
     /**
@@ -240,6 +309,12 @@ class ToolboxResultCollector(
 
     /** 落库 + 成就，Core 识别与一图流拉取共用 */
     fun applyOperBoxResult(rawOwnOpers: List<OperBoxOperator>, profileId: String? = null) {
+        // 空名单一律当识别失败：落库会把整张花名册写成「未拥有」，之后公招也会把已有干员标成新的。
+        // 对齐 onDepotResult 的空结果守卫。
+        if (rawOwnOpers.isEmpty()) {
+            Timber.w("干员箱识别结果为空，跳过落库")
+            return
+        }
         val roster = resourceDataManager.operators.value
         // 升变形态保留原 ID：core 编队预检按形态 ID 对位，一图流也会给全部形态
         val ownOpers = rawOwnOpers.distinctBy { it.id }

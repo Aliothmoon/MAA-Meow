@@ -811,7 +811,10 @@ class SubTaskHandler(
 
             "RecruitResult" -> {
                 val level = subDetails?.getIntValue("level") ?: 0
-                val recruitTooltip = buildRecruitResultTooltip(subDetails, recruitOwnedLookup())
+                // 一次回调只取一次干员箱：两个结果视图各查一次的话，
+                // 中间若识别了干员箱或切了档，同一条日志与面板会给出互相矛盾的标记
+                val owned = recruitOwnedLookup()
+                val recruitTooltip = buildRecruitResultTooltip(subDetails, owned)
                 sessionLogger.append(
                     LogItem(
                         content = "$level ★ Tags",
@@ -819,7 +822,7 @@ class SubTaskHandler(
                         recruitTooltip = recruitTooltip
                     )
                 )
-                toolboxResultCollector.onRecruitResult(subDetails, runProfileId)
+                toolboxResultCollector.onRecruitResult(subDetails, runProfileId, owned)
                 if (level >= 5) {
                     notificationCenter.notifyRecruitHighRarity(level)
                 }
@@ -1257,7 +1260,7 @@ class SubTaskHandler(
                         owned = ownership?.owned,
                         potential = ownership?.potential,
                     )
-                }.sortedWith(recruitOperOrder({ it.starLevel }, { it.potential }))
+                }.sortedWith(recruitOperOrder({ it.starLevel }, { it.owned }, { it.potential }))
             } else {
                 emptyList()
             }
@@ -1275,7 +1278,9 @@ class SubTaskHandler(
      * 日志照常出、只是不做强调——回调热路径不能因为比对失败把整条公招结果丢掉。
      */
     private fun recruitOwnedLookup(): RecruitOwnedLookup? =
-        runCatching { toolboxResultCollector.recruitOwnedLookup(runProfileId) }.getOrNull()
+        runCatching { toolboxResultCollector.recruitOwnedLookup(runProfileId) }
+            .onFailure { Timber.w(it, "读取公招比对用的干员箱失败，本条结果不标拥有状态") }
+            .getOrNull()
 
     /**
      * 像素画进度写运行日志

@@ -208,13 +208,14 @@ class SubTaskHandlerRecruitResultTest {
         every { collector.recruitOwnedLookup(any()) } returns
             ownedNames(amiya.name, potentials = mapOf(amiya.name to 1))
 
-        recruit(oper(silverAsh.id, silverAsh.name, 6), oper(kroos.id, kroos.name, 6), oper(amiya.id, amiya.name, 6))
+        // 传入顺序故意与期望顺序相反（阿米娅已拥有排最后，却先给 core），排序被去掉就断言不过
+        recruit(oper(amiya.id, amiya.name, 6), oper(kroos.id, kroos.name, 6), oper(silverAsh.id, silverAsh.name, 6))
 
         val slot = slot<LogItem>()
         verify { logger.append(capture(slot)) }
         val opers = slot.captured.recruitTooltip!!.single().opers
-        // 银灰未获得（-1）→ 克洛丝未获得（-1）→ 阿米娅潜能 1；未获得之间保持 core 原序
-        assertEquals(listOf(silverAsh.name, kroos.name, amiya.name), opers.map { it.name })
+        // 银灰未获得 → 克洛丝未获得 → 阿米娅潜能 1；未获得之间保持 core 原序（克洛丝先于银灰）
+        assertEquals(listOf(kroos.name, silverAsh.name, amiya.name), opers.map { it.name })
     }
 
     @Test

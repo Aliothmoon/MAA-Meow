@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.maa.callback
 import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
+import com.aliothmoon.maameow.data.model.toolbox.RecruitOperator
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
 import com.aliothmoon.maameow.data.repository.OperBoxSnapshot
 import com.aliothmoon.maameow.data.resource.CharacterInfo
@@ -10,9 +11,13 @@ import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Test
 
 /** 公招结果里干员与干员箱比对「是否已获得 + 潜能」，对齐上游 ToolboxViewModel */
@@ -26,6 +31,7 @@ class ToolboxResultCollectorRecruitTest {
     private val all = listOf(silverAsh, amiya, amiyaGuard, kroos).associateBy { it.id }
 
     private val operBoxRepository = mockk<OperBoxRepository>()
+    private val loaded = MutableStateFlow(true)
     private val collector = ToolboxResultCollector(
         resourceDataManager = mockk<ResourceDataManager>(relaxed = true) {
             every { operators } returns MutableStateFlow(listOf(silverAsh, amiya, kroos).associateBy { it.id })
@@ -38,6 +44,12 @@ class ToolboxResultCollectorRecruitTest {
         depotRepository = mockk(relaxed = true),
         operBoxRepository = operBoxRepository,
     )
+
+    @Before
+    fun setUp() {
+        loaded.value = true
+        every { operBoxRepository.isLoaded } returns loaded
+    }
 
     private fun syncedWith(vararg pairs: Pair<CharacterInfo, Int>) {
         every { operBoxRepository.snapshotOf(any()) } returns OperBoxSnapshot(
@@ -242,6 +254,48 @@ class ToolboxResultCollectorRecruitTest {
         lookup.of(amiya.id, amiya.name, 5, 5)
 
         verify(exactly = 1) { operBoxRepository.snapshotOf("profile-a") }
+    }
+
+    /**
+     * 未知潜能要有独立排序键：未知既不能抢在「未获得」前面，也不能靠 -1 哨兵混进未获得那一档。
+     *
+     * 走不到真实回调（`of()` 只在组合 < 4 星且干员非 1 星时返回未知，那种干员星级必然与
+     * 被比对的 1 星不同），所以直接验比较器。
+     */
+    @Test
+    fun unknownOwnership_hasItsOwnSortRank() {
+        val notOwned = RecruitOperator(name = "未获得", level = 6, owned = false, potential = null)
+        val ownedLow = RecruitOperator(name = "已拥有低潜", level = 6, owned = true, potential = 1)
+        val ownedHigh = RecruitOperator(name = "已拥有高潜", level = 6, owned = true, potential = 5)
+        val unknown = RecruitOperator(name = "未知", level = 6, owned = null, potential = null)
+        val fiveStar = RecruitOperator(name = "五星", level = 5, owned = true, potential = 0)
+
+        val sorted = listOf(ownedHigh, unknown, fiveStar, ownedLow, notOwned)
+            .sortedWith(recruitOperOrder({ it.level }, { it.owned }, { it.potential }))
+
+        assertEquals(
+            listOf("未获得", "已拥有低潜", "已拥有高潜", "未知", "五星"),
+            sorted.map { it.name },
+        )
+    }
+
+    /** 结果先到、干员箱后装载：装载完成后要补算一次，不能永远停在未知 */
+    @Test
+    fun rosterLoadedAfterResult_recomputesOwnership() = runBlocking {
+        // 未装载时读到的就是没识别过的空快照
+        every { operBoxRepository.snapshotOf(any()) } returns OperBoxSnapshot()
+        loaded.value = false
+
+        collector.onRecruitResult(recruitResult(oper(silverAsh.id, silverAsh.name, 6)))
+
+        assertNull(onlyOperator().owned)
+        // 先把名单备好再放行装载，避免协程在两步之间醒来读到旧快照
+        synced(silverAsh)
+        loaded.value = true
+        withTimeout(5_000L) {
+            while (onlyOperator().owned == null) delay(10L)
+        }
+        assertEquals(true, onlyOperator().owned)
     }
 
     @Test
