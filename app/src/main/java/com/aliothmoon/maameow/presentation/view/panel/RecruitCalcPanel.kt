@@ -27,12 +27,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.toolbox.RecruitCalcResult
+import com.aliothmoon.maameow.presentation.components.RecruitOperChip
 import com.aliothmoon.maameow.presentation.components.RecruitTimeSelector
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxViewModel
 import com.aliothmoon.maameow.utils.i18n.asString
@@ -274,18 +273,39 @@ private fun RecruitResultItem(result: RecruitCalcResult) {
                         }
                     }
                 }
-                // 干员列表
+                // 干员列表：头像 + 名字 + 潜能后缀，未获得的标红
                 if (result.operators.isNotEmpty()) {
-                    Text(
-                        text = result.operators.joinToString("  ") { it.name },
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
-                            lineHeight = 16.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        result.operators.forEach { oper ->
+                            RecruitOperChip(
+                                name = oper.name,
+                                operId = oper.id,
+                                owned = oper.owned,
+                                potential = oper.potential,
+                                avatarSize = 20.dp,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    // 末尾备注：红色 = 未获得，括号内 = 潜能
+                    if (result.operators.any { it.owned == false }) {
+                        Text(
+                            text = stringResource(R.string.recruit_oper_not_owned_legend),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (result.operators.any { it.potential != null }) {
+                        Text(
+                            text = stringResource(R.string.recruit_oper_potential_legend),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

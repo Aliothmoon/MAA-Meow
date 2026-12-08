@@ -811,7 +811,7 @@ class SubTaskHandler(
 
             "RecruitResult" -> {
                 val level = subDetails?.getIntValue("level") ?: 0
-                val recruitTooltip = buildRecruitResultTooltip(subDetails)
+                val recruitTooltip = buildRecruitResultTooltip(subDetails, recruitOwnedLookup())
                 sessionLogger.append(
                     LogItem(
                         content = "$level ★ Tags",
@@ -819,7 +819,7 @@ class SubTaskHandler(
                         recruitTooltip = recruitTooltip
                     )
                 )
-                toolboxResultCollector.onRecruitResult(subDetails)
+                toolboxResultCollector.onRecruitResult(subDetails, runProfileId)
                 if (level >= 5) {
                     notificationCenter.notifyRecruitHighRarity(level)
                 }
@@ -1221,8 +1221,13 @@ class SubTaskHandler(
     /**
      * 参考 WPF ToolboxViewModel.UpdateRecruitResult。颜色由 UI 层按主题渲染。
      * JSON：details.result = [{ level, tags[], opers[{ id, name, level }] }, ...]
+     *
+     * [owned] 用来给干员标「是否已获得 + 潜能」，来源见 [recruitOwnedLookup]。
      */
-    private fun buildRecruitResultTooltip(details: JSONObject?): List<RecruitCombination>? {
+    private fun buildRecruitResultTooltip(
+        details: JSONObject?,
+        owned: RecruitOwnedLookup?,
+    ): List<RecruitCombination>? {
         val resultArray = details?.getJSONArray("result") ?: return null
         if (resultArray.isEmpty()) return null
 
@@ -1242,8 +1247,17 @@ class SubTaskHandler(
                     val operLevel = oper.getIntValue("level")
                     val localizedName =
                         resourceDataManager.getLocalizedCharacterName(operName) ?: operName
-                    RecruitOper(starLevel = operLevel, name = localizedName)
-                }.sortedByDescending { it.starLevel }
+                    // 头像按 id 取；core 旧版本不带 id 时留空，UI 退化成只显示名字
+                    val operId = oper.getString("id").orEmpty()
+                    val ownership = owned?.of(operId, operName, operLevel, tagLevel)
+                    RecruitOper(
+                        starLevel = operLevel,
+                        name = localizedName,
+                        id = operId,
+                        owned = ownership?.owned,
+                        potential = ownership?.potential,
+                    )
+                }.sortedWith(recruitOperOrder({ it.starLevel }, { it.potential }))
             } else {
                 emptyList()
             }
@@ -1253,6 +1267,15 @@ class SubTaskHandler(
 
         return combos.takeIf { it.isNotEmpty() }
     }
+
+    /**
+     * 公招结果比对「是否已获得」用的干员箱。
+     *
+     * 按开跑那一档读（[runProfileId]）；拿到不到就退化成「未知」，
+     * 日志照常出、只是不做强调——回调热路径不能因为比对失败把整条公招结果丢掉。
+     */
+    private fun recruitOwnedLookup(): RecruitOwnedLookup? =
+        runCatching { toolboxResultCollector.recruitOwnedLookup(runProfileId) }.getOrNull()
 
     /**
      * 像素画进度写运行日志
