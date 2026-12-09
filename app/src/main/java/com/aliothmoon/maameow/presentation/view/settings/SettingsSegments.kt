@@ -452,13 +452,39 @@ fun SettingAboutHeader() {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            VersionPill(BuildConfig.VERSION_NAME, MaterialTheme.colorScheme.primary)
+            SettingPill(BuildConfig.VERSION_NAME, MaterialTheme.colorScheme.primary)
         }
     }
 }
 
 @Composable
-private fun VersionPill(text: String, color: Color) {
+internal fun SettingsNoticeBanner(icon: ImageVector, text: String) {
+    val shape = RoundedCornerShape(MaaDesignTokens.CornerRadius.card)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = MaaDesignTokens.Spacing.md, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+@Composable
+internal fun SettingPill(text: String, color: Color) {
     Surface(shape = CircleShape, color = color.copy(alpha = 0.12f)) {
         Text(
             text = text,

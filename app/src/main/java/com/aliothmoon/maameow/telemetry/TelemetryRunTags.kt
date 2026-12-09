@@ -5,6 +5,8 @@ import android.os.PowerManager
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
+import com.aliothmoon.maameow.domain.models.LabFeature
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.service.GameExitCause
@@ -25,6 +27,7 @@ internal object TelemetryRunTags {
     fun collect(
         context: Context,
         settings: AppSettingsManager,
+        labSettings: LabSettingsManager,
         taskChainState: TaskChainState,
         fileSystem: MaaFileSystem,
         screenPowerOff: ScreenPowerController.Origin?,
@@ -45,6 +48,14 @@ internal object TelemetryRunTags {
         put("hardware_screen_off", settings.useHardwareScreenOff.value.toString())
         // 定时策略的硬件熄屏不看全局开关，另记开跑时屏是否被关着
         put("screen_power_off", screenPowerOff?.name?.lowercase() ?: "none")
+        putAll(labTags(labSettings.states()))
+    }
+
+    internal fun labTags(states: Map<LabFeature, Boolean>): Map<String, String> = buildMap {
+        for ((feature, enabled) in states) {
+            if (!feature.telemetryEnabled) continue
+            put(feature.telemetryTagKey, enabled.toString())
+        }
     }
 
     private fun gameVersion(context: Context, clientType: String): String {

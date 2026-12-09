@@ -55,6 +55,7 @@ import com.aliothmoon.maameow.presentation.view.settings.AchievementDebugView
 import com.aliothmoon.maameow.presentation.view.settings.AchievementView
 import com.aliothmoon.maameow.presentation.view.settings.ErrorLogView
 import com.aliothmoon.maameow.presentation.view.settings.GamePackageSettingsView
+import com.aliothmoon.maameow.presentation.view.settings.LabSettingsView
 import com.aliothmoon.maameow.presentation.view.settings.YituliuSettingsView
 import com.aliothmoon.maameow.presentation.view.settings.LogHistoryView
 import com.aliothmoon.maameow.presentation.view.settings.LiveUpdateSettingsView
@@ -293,6 +294,9 @@ fun AppNavigation(
                     }
                     composable(Routes.YITULIU) {
                         YituliuSettingsView(navController = navController)
+                    }
+                    composable(Routes.LAB) {
+                        LabSettingsView(navController = navController)
                     }
                 }
             }

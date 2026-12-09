@@ -3205,4 +3205,15 @@
     <string name="panel_depot_unplanned_empty">모든 물품에 계획이 등록되어 있습니다</string>
     <string name="panel_depot_plan_removed">「%1$s」 삭제됨</string>
     <string name="panel_depot_undo_remove">실행 취소</string>
+    <!-- 실험실 -->
+    <string name="settings_section_lab">실험실</string>
+    <string name="settings_lab_title">실험적 기능</string>
+    <string name="settings_lab_desc">검증 중인 새 기능과 호환성 수정 사항을 미리 사용해 봅니다</string>
+    <string name="search_keywords_lab">실험 실험실 테스트 베타 미리보기 lab experimental</string>
+    <string name="settings_lab_enabled_count">%1$d개 켜짐</string>
+    <string name="settings_lab_disclaimer">실험실의 항목은 아직 검증 단계에 있으며 기본값은 꺼짐입니다. 이후 버전에서 변경, 정식 편입 또는 제거될 수 있습니다.</string>
+    <string name="settings_lab_empty_title">현재 기기에서 사용할 수 있는 실험 항목이 없습니다</string>
+    <string name="settings_lab_empty_desc">실험실에는 현재 기기와 시스템에 적용되는 테스트 항목만 표시됩니다.</string>
+    <string name="settings_lab_reset_all">모두 끄기</string>
+    <string name="settings_lab_reset_done">모든 실험실 기능을 껐습니다</string>
 </resources>

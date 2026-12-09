@@ -3207,4 +3207,15 @@
     <string name="oper_progress_result_recognition">识别或操作失败</string>
     <string name="oper_progress_log_detail">%1$s：%2$s%3$s</string>
     <string name="oper_progress_log_summary">干员培养本轮处理结果：成功 %1$d，失败 %2$d，跳过 %3$d（专精启动也计入成功）</string>
+    <!-- 实验室 -->
+    <string name="settings_section_lab">实验室</string>
+    <string name="settings_lab_title">实验性功能</string>
+    <string name="settings_lab_desc">抢先体验仍在验证中的新特性与兼容性修复</string>
+    <string name="search_keywords_lab">实验 实验室 测试 灰度 尝鲜 lab experimental beta</string>
+    <string name="settings_lab_enabled_count">已开启 %1$d 项</string>
+    <string name="settings_lab_disclaimer">实验室中的项目仍处于验证阶段，默认关闭，后续版本可能会调整、转正或移除。</string>
+    <string name="settings_lab_empty_title">当前设备暂无可用实验项</string>
+    <string name="settings_lab_empty_desc">实验室仅展示适用于当前机型与系统的测试项目。</string>
+    <string name="settings_lab_reset_all">全部关闭</string>
+    <string name="settings_lab_reset_done">已关闭所有实验室功能</string>
 </resources>

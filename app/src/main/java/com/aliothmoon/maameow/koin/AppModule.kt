@@ -53,6 +53,7 @@ import com.aliothmoon.maameow.data.notification.provider.ServerChanProvider
 import com.aliothmoon.maameow.data.notification.provider.SmtpProvider
 import com.aliothmoon.maameow.data.notification.provider.TelegramProvider
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.preferences.ConfigBackupManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.preferences.UnlockGestureStore
@@ -140,6 +141,7 @@ import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteGameAudioAdapter
 import com.aliothmoon.maameow.manager.RemoteScreenPowerController
+import com.aliothmoon.maameow.manager.LabRemoteSync
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.ShizukuReadinessProvider
 import com.aliothmoon.maameow.overlay.OverlayController
@@ -210,6 +212,8 @@ val appModule = module {
 
 
     single { AppSettingsManager(androidContext(), get()) }
+    single { LabSettingsManager.create(androidContext()) }
+    singleOf(::LabRemoteSync)
     single { UnlockGestureStore(get()) } bind UnlockGestureReader::class
     singleOf(::BackgroundImageStore)
     singleOf(::AchievementRepository)
@@ -415,7 +419,7 @@ val appModule = module {
             closeGameOnEnd = { settings.closeAppOnTaskEnd.value },
         )
     }
-    single { LogExportService(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { LogExportService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     singleOf(::ToolboxExportService)
 
 

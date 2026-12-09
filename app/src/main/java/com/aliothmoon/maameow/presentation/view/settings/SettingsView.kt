@@ -199,6 +199,7 @@ fun SettingsView(
     val showChangelog by viewModel.showChangelog.collectAsStateWithLifecycle()
     val currentChangelog by viewModel.currentChangelog.collectAsStateWithLifecycle()
     val debugMode by viewModel.debugMode.collectAsStateWithLifecycle()
+    val enabledLabCount by viewModel.enabledLabCount.collectAsStateWithLifecycle()
     val autoCheckUpdate by viewModel.autoCheckUpdate.collectAsStateWithLifecycle()
     val autoDownloadPolicy by viewModel.autoDownloadPolicy.collectAsStateWithLifecycle()
     val startupBackend by viewModel.startupBackend.collectAsStateWithLifecycle()
@@ -1086,6 +1087,32 @@ fun SettingsView(
                     }
                 }
 
+                // 实验室
+                item {
+                    SettingsSection(
+                        title = stringResource(R.string.settings_section_lab),
+                        sectionKey = SettingsSections.LAB,
+                        revealToken = revealToken(SettingsSections.LAB),
+                    ) {
+                        SettingsSegment {
+                            SettingSearchTarget(R.string.settings_lab_title) {
+                                SettingClickItem(
+                                    title = stringResource(R.string.settings_lab_title),
+                                    description = stringResource(R.string.settings_lab_desc),
+                                    icon = Icons.Rounded.Science,
+                                    badge = if (enabledLabCount > 0) {
+                                        stringResource(R.string.settings_lab_enabled_count, enabledLabCount)
+                                    } else {
+                                        null
+                                    },
+                                    contentColor = contentColor,
+                                    onClick = { navController.navigate(Routes.LAB) },
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // 关于
                 item {
                     SettingsSection(
@@ -1194,6 +1221,7 @@ private fun SettingClickItem(
     description: String = "",
     info: String? = null,
     icon: ImageVector? = null,
+    badge: String? = null,
     trailing: RowTrailing = RowTrailing.CHEVRON,
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
@@ -1205,7 +1233,19 @@ private fun SettingClickItem(
         titleColor = contentColor,
         descriptionColor = MaterialTheme.colorScheme.onSurfaceVariant,
         leading = icon?.let { { SettingIcon(it) } },
-        trailing = if (trailing == RowTrailing.NONE) null else ({ RowTrailingIcon(trailing) }),
+        trailing = when {
+            badge != null -> ({
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
+                ) {
+                    SettingPill(badge, MaterialTheme.colorScheme.primary)
+                    if (trailing != RowTrailing.NONE) RowTrailingIcon(trailing)
+                }
+            })
+            trailing == RowTrailing.NONE -> null
+            else -> ({ RowTrailingIcon(trailing) })
+        },
         onClick = onClick,
     )
 }

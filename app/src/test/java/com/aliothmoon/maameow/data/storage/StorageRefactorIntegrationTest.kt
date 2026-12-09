@@ -349,6 +349,7 @@ class StorageRefactorIntegrationTest {
             taskChainState = mockk(relaxed = true),
             achievementRepository = achievementRepo,
             scheduleAlarmManager = mockk<ScheduleAlarmManager>(relaxed = true),
+            labSettingsManager = mockk(relaxed = true),
             applicationLogWriter = null,
         )
         val zip = exportService.exportZip()

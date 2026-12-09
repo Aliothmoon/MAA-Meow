@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import android.util.Log
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
@@ -110,6 +111,9 @@ object RemoteServiceManager {
     @Volatile
     private var appSettingsRef: AppSettingsManager? = null
 
+    @Volatile
+    private var labSettingsRef: LabSettingsManager? = null
+
     // 起进程时的身份（uid），guarded by lock
     private var boundIdentity: Int? = null
     val state: StateFlow<ServiceState> = _state.asStateFlow()
@@ -127,6 +131,12 @@ object RemoteServiceManager {
     private val connectorCallbacks = object : RemoteServiceConnectorBackend.Callbacks {
         override fun onConnected(backend: RemoteBackend, binder: IBinder) {
             val service: RemoteService
+            // 发布 Connected 前先下发实验室开关
+            labSettingsRef?.let { lab ->
+                runCatching {
+                    RemoteService.Stub.asInterface(binder).setLabFlags(lab.remoteEnabledIds.value.toTypedArray())
+                }.onFailure { Timber.w(it, "handshake setLabFlags failed") }
+            }
             synchronized(lock) {
                 if (boundBackend != backend) {
                     ServiceBootLogger.event(
@@ -209,9 +219,11 @@ object RemoteServiceManager {
     fun initialize(
         context: Context,
         appSettings: AppSettingsManager,
+        labSettings: LabSettingsManager,
         pathConfig: MaaPathConfig,
     ) {
         appSettingsRef = appSettings
+        labSettingsRef = labSettings
         ServiceBootLogger.init(File(pathConfig.debugDir))
         ShizukuManager.initSui(context.packageName)
         RemoteAccessCoordinator.initialize(appSettings)

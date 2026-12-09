@@ -21,6 +21,7 @@ import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.log.ApplicationLogWriter
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.AppSettingsSnapshot
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.MaaCoreVersion
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
@@ -62,6 +63,7 @@ class LogExportService(
     private val taskChainState: TaskChainState,
     private val achievementRepository: AchievementRepository,
     private val scheduleAlarmManager: ScheduleAlarmManager,
+    private val labSettingsManager: LabSettingsManager,
     private val applicationLogWriter: ApplicationLogWriter? = null,
     private val outputMirror: OutputMirror? = null,
 ) {
@@ -194,7 +196,12 @@ class LogExportService(
     }
 
     private suspend fun buildSettingsSnapshot(): String? =
-        runCatching { AppSettingsSnapshot.format(appSettingsManager.settings.first()) }
+        runCatching {
+            AppSettingsSnapshot.format(
+                settings = appSettingsManager.settings.first(),
+                labStates = labSettingsManager.states(),
+            )
+        }
             .onFailure { Timber.w(it, "Failed to snapshot app settings") }
             .getOrNull()
 

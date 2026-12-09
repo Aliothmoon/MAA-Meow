@@ -8,6 +8,7 @@
         <exclude domain="file" path="unlock" />
         <exclude domain="file" path="announcement" />
         <exclude domain="file" path="datastore/webui_auth.preferences_pb" />
+        <exclude domain="file" path="datastore/lab_settings.preferences_pb" />
         <exclude domain="external" path="Maa/debug" />
         <exclude domain="external" path="Maa/.out" />
         <exclude domain="external" path="Maa/cache" />
@@ -17,6 +18,7 @@
         <exclude domain="file" path="maa" />
         <exclude domain="file" path="unlock" />
         <exclude domain="file" path="datastore/webui_auth.preferences_pb" />
+        <exclude domain="file" path="datastore/lab_settings.preferences_pb" />
         <exclude domain="external" path="Maa/debug" />
         <exclude domain="external" path="Maa/.out" />
         <exclude domain="external" path="Maa/cache" />

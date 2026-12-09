@@ -28,6 +28,7 @@ import com.aliothmoon.maameow.remote.internal.GestureRecorder
 import com.aliothmoon.maameow.remote.internal.LegacyElevatedFiles
 import com.aliothmoon.maameow.remote.internal.PermissionGrantHelper
 import com.aliothmoon.maameow.remote.internal.PowerController
+import com.aliothmoon.maameow.remote.internal.RemoteLabFlags
 import com.aliothmoon.maameow.remote.internal.PrimaryDisplayManager
 import com.aliothmoon.maameow.remote.internal.ProcessExitQuery
 import com.aliothmoon.maameow.remote.internal.ProcessLiveness
@@ -728,6 +729,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun setForceFullscreenOnVirtualDisplay(enabled: Boolean) {
         Ln.i("$TAG: setForceFullscreenOnVirtualDisplay($enabled)")
         ActivityUtils.forceFullscreenOnVirtualDisplay = enabled
+    }
+
+    override fun setLabFlags(enabledIds: Array<out String>?) {
+        RemoteLabFlags.update(enabledIds?.toList().orEmpty())
     }
 
     override fun setPackageNetworkingEnabled(packageName: String?, enabled: Boolean): Boolean {

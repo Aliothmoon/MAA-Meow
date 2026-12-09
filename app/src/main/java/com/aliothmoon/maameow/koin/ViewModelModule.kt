@@ -14,6 +14,7 @@ import com.aliothmoon.maameow.presentation.viewmodel.SettingsViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.TaskOverrideEditorViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.UpdateViewModel
+import com.aliothmoon.maameow.presentation.viewmodel.LabSettingsViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.YituliuSettingsViewModel
 import com.aliothmoon.maameow.schedule.ui.ScheduleEditViewModel
 import com.aliothmoon.maameow.schedule.ui.ScheduleListViewModel
@@ -44,6 +45,7 @@ val viewModelModule = module {
     viewModelOf(::NotificationSettingsViewModel)
     viewModelOf(::TaskOverrideEditorViewModel)
     viewModelOf(::YituliuSettingsViewModel)
+    viewModelOf(::LabSettingsViewModel)
 }
 
 

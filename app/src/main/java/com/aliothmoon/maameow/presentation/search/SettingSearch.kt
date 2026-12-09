@@ -21,12 +21,13 @@ object SettingsSections {
     const val DATA = "settings_section_data"
     const val NOTIFICATION = "settings_section_notification"
     const val ACHIEVEMENT = "settings_section_achievement"
+    const val LAB = "settings_section_lab"
     const val ABOUT = "settings_section_about"
 
     /** 与设置页分区顺序一致 */
     val ORDER = listOf(
         UPDATE, LOG, DISPLAY, RUNTIME, BACKGROUND_RUN, THIRD_PARTY,
-        TASK, DATA, NOTIFICATION, ACHIEVEMENT, ABOUT,
+        TASK, DATA, NOTIFICATION, ACHIEVEMENT, LAB, ABOUT,
     )
 }
 
@@ -79,6 +80,7 @@ object SettingSearchIndex {
     private val notification =
         section(SettingsSections.NOTIFICATION, R.string.settings_section_notification)
     private val achievement = section(SettingsSections.ACHIEVEMENT, R.string.settings_section_achievement)
+    private val lab = section(SettingsSections.LAB, R.string.settings_section_lab)
     private val about = section(SettingsSections.ABOUT, R.string.settings_section_about)
 
     private val wakeUnlockPage = SettingLocation.Page(
@@ -167,6 +169,13 @@ object SettingSearchIndex {
         SettingSearchEntry(
             R.string.settings_achievement_snackbar_title, achievement,
             R.string.settings_achievement_snackbar_desc,
+        ),
+
+        SettingSearchEntry(
+            R.string.settings_lab_title,
+            lab,
+            R.string.settings_lab_desc,
+            keywordsRes = R.string.search_keywords_lab,
         ),
 
         SettingSearchEntry(R.string.settings_about_faq_title, about, R.string.settings_about_faq_desc),

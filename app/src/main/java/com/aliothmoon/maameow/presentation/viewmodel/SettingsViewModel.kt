@@ -13,6 +13,7 @@ import com.aliothmoon.maameow.constant.OFFICIAL_SHIZUKU_PACKAGE
 import com.aliothmoon.maameow.data.model.update.UpdateChannel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.ConfigBackupManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.domain.models.AutoDownloadPolicy
 import com.aliothmoon.maameow.domain.models.RemoteBackend
@@ -65,6 +66,7 @@ class SettingsViewModel(
     private val backgroundImageStore: BackgroundImageStore,
     private val compositionService: MaaCompositionService,
     private val livePublisher: LiveUpdatePublisher,
+    private val labSettingsManager: LabSettingsManager,
 ) : ViewModel() {
 
     // ========== 导入导出 ==========
@@ -122,6 +124,10 @@ class SettingsViewModel(
     }
 
     // ========== 现有设置 ==========
+
+    val enabledLabCount: StateFlow<Int> = labSettingsManager.enabledIds
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), labSettingsManager.enabledIds.value.size)
 
     val debugMode: StateFlow<Boolean> = appSettingsManager.debugMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)

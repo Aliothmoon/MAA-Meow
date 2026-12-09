@@ -31,6 +31,7 @@ Every record carries:
 - In background mode, the configured virtual display mode (Auto / Legacy / VDM), the actual backend used (Legacy / VDM), whether Auto upgraded or fell back, whether it obtained an independent display group, and its permission tier
 - Elevation backend, whether Shizuku runs as root or adb, and whether the app is exempt from battery optimization
 - Whether each of four behavior-changing switches is on: MAA task override, force fullscreen on the virtual display, deploy-with-pause, and turning off display power for Screen Off
+- States of Labs switches applicable to this device (`lab.<feature>` = true / false; only attached when the feature applies to the current device and OS, used to evaluate adoption and stability)
 - Whether the display was already turned off by Screen Off when the run started, and whether that was done manually or by a schedule
 - Device model, OS version, vendor ROM name and version, SoC, total memory and ABI
 - The device and OS information the Sentry SDK adds on its own: battery level, free memory and storage, screen size, language and time zone, connection type, whether the device is rooted, and similar

@@ -178,7 +178,10 @@ fun ThemeColorSettingsView(
         ) {
             if (wallpaperOverride) {
                 item(key = "wallpaper_override") {
-                    WallpaperOverrideBanner()
+                    SettingsNoticeBanner(
+                        icon = Icons.Rounded.Info,
+                        text = stringResource(R.string.settings_theme_color_background_override),
+                    )
                 }
             }
 
@@ -241,32 +244,6 @@ fun ThemeColorSettingsView(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun WallpaperOverrideBanner() {
-    val shape = RoundedCornerShape(MaaDesignTokens.CornerRadius.card)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = MaaDesignTokens.Spacing.md, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(MaaDesignTokens.Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Info,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.size(18.dp),
-        )
-        Text(
-            text = stringResource(R.string.settings_theme_color_background_override),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-        )
     }
 }
 

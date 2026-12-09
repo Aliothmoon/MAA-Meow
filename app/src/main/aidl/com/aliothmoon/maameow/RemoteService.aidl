@@ -157,4 +157,7 @@ interface RemoteService {
 
     // 升级迁移用的通用清理：只删落在本包名几个根目录下的路径，返回删掉的条目数
     int runCleanup(in String[] paths) = 84;
+
+    // 下发已启用的提权侧实验室开关
+    void setLabFlags(in String[] enabledIds) = 85;
 }

@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.telemetry
 
 import com.aliothmoon.maameow.constant.VirtualDisplayUpgradeOutcome
+import com.aliothmoon.maameow.domain.models.LabFeature
 import com.aliothmoon.maameow.domain.models.WorkerExit
 import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.GameExitCause
@@ -290,6 +291,23 @@ class TelemetryTagsTest {
         assertEquals("background_kill", TelemetryRunTags.gameExitKind(GameExitCause.Kind.BACKGROUND_KILL))
         assertEquals("low_memory", TelemetryRunTags.gameExitKind(GameExitCause.Kind.LOW_MEMORY))
         assertEquals("unknown", TelemetryRunTags.gameExitKind(null))
+    }
+
+    @Test
+    fun `实验室遥测仅输出允许上报项的布尔状态`() {
+        val states = linkedMapOf(
+            LabFeature("xiaomi_fix", 1, 2) to true,
+            LabFeature("universal_off", 1, 2) to false,
+            LabFeature("no_telemetry", 1, 2, telemetryEnabled = false) to true,
+        )
+
+        assertEquals(
+            mapOf(
+                "lab.xiaomi_fix" to "true",
+                "lab.universal_off" to "false",
+            ),
+            TelemetryRunTags.labTags(states),
+        )
     }
 
     // ==================== 用户 ID ====================

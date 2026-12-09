@@ -11,6 +11,7 @@ import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.core.OutputMirror
 import com.aliothmoon.maameow.data.notification.NotificationSettingsManager
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
 import com.aliothmoon.maameow.data.resource.MaaCoreVersion
@@ -53,6 +54,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -73,6 +75,7 @@ import java.util.concurrent.ConcurrentHashMap
 class TelemetryController(
     private val context: Context,
     private val settings: AppSettingsManager,
+    private val labSettings: LabSettingsManager,
     private val notificationSettings: NotificationSettingsManager,
     private val pathConfig: MaaPathConfig,
     private val fileSystem: MaaFileSystem,
@@ -162,6 +165,11 @@ class TelemetryController(
             RemoteServiceManager.state
                 .filterIsInstance<RemoteServiceManager.ServiceState.Connected>()
                 .collect { collectDeathForensics() }
+        }
+        scope.launch {
+            labSettings.enabledIds.drop(1).collect {
+                if (active) syncLabTags()
+            }
         }
     }
 
@@ -544,8 +552,12 @@ class TelemetryController(
     }
 
     private fun refreshRunTags() {
-        TelemetryRunTags.collect(context, settings, taskChainState, fileSystem, screenPower.poweredOff)
+        TelemetryRunTags.collect(context, settings, labSettings, taskChainState, fileSystem, screenPower.poweredOff)
             .forEach { (key, value) -> setEnvTag(key, value) }
+    }
+
+    private fun syncLabTags() {
+        TelemetryRunTags.labTags(labSettings.states()).forEach { (key, value) -> setEnvTag(key, value) }
     }
 
     private fun setEnvTag(key: String, value: String) {

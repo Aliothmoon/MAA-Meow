@@ -16,6 +16,7 @@ import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.data.datasource.AppDownloader
 import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
 import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
@@ -32,6 +33,7 @@ import com.aliothmoon.maameow.koin.floatingWindowModule
 import com.aliothmoon.maameow.koin.useCaseModule
 import com.aliothmoon.maameow.koin.viewModelModule
 import com.aliothmoon.maameow.manager.LogcatRetention
+import com.aliothmoon.maameow.manager.LabRemoteSync
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.overlay.OverlayController
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
@@ -73,6 +75,7 @@ class MaaApplication : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initialization = CompletableDeferred<Unit>()
     private val appSettingsManager: AppSettingsManager by inject()
+    private val labSettingsManager: LabSettingsManager by inject()
     private val pathConfig: MaaPathConfig by inject()
     private val crashHandler: CrashHandler by inject()
     private val unifiedStateDispatcher: UnifiedStateDispatcher by inject()
@@ -107,7 +110,10 @@ class MaaApplication : Application() {
         NightModeBootstrap.applyCached(this)
 
         applicationScope.launch(Dispatchers.Main) {
+            // 提前触发注入，让两份 DataStore 并行读盘
+            val lab = labSettingsManager
             appSettingsManager.awaitLoaded()
+            lab.awaitLoaded()
             LocaleBootstrap.applyPersisted(app, appSettingsManager)
             NightModeBootstrap.follow(app, applicationScope, appSettingsManager)
             // 背景图解码与后续初始化并行，首帧就能带上
@@ -130,7 +136,8 @@ class MaaApplication : Application() {
         get<OutputMirror>().start()
         telemetry.setup()
         applicationScope.launch { get<ProcessExitRecorder>().recordSelf() }
-        RemoteServiceManager.initialize(this, appSettingsManager, pathConfig)
+        RemoteServiceManager.initialize(this, appSettingsManager, labSettingsManager, pathConfig)
+        get<LabRemoteSync>().start()
         overlayController.setup()
         unifiedStateDispatcher.start()
         get<GameMetadataLoader>().start()
