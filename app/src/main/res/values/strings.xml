@@ -3217,8 +3217,8 @@
     <string name="settings_lab_reset_all">全部关闭</string>
     <string name="settings_lab_reset_done">已关闭所有实验室功能</string>
     <string name="settings_lab_not_applicable">当前设备不适用</string>
-    <string name="lab_hyperos_dim_keep_alive_title">后台运行防主屏变暗</string>
+    <string name="lab_hyperos_dim_keep_alive_title">HyperOS 后台运行防主屏变暗</string>
     <string name="lab_hyperos_dim_keep_alive_desc">修复小米机型后台运行约 3 分钟后主屏变暗、点击失效</string>
-    <string name="lab_magicos_skip_proximity_wnd_title">唤醒时跳过防误触遮罩</string>
+    <string name="lab_magicos_skip_proximity_wnd_title">MagicOS / EMUI 唤醒时跳过防误触遮罩</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">唤醒解锁时临时关闭荣耀 / 华为的防误触遮罩，结束后恢复</string>
 </resources>

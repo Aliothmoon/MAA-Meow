@@ -3215,8 +3215,8 @@
     <string name="settings_lab_reset_all">모두 끄기</string>
     <string name="settings_lab_reset_done">모든 실험실 기능을 껐습니다</string>
     <string name="settings_lab_not_applicable">현재 기기에는 적용되지 않습니다</string>
-    <string name="lab_hyperos_dim_keep_alive_title">백그라운드 실행 중 메인 화면 어두워짐 방지</string>
+    <string name="lab_hyperos_dim_keep_alive_title">HyperOS 백그라운드 실행 중 메인 화면 어두워짐 방지</string>
     <string name="lab_hyperos_dim_keep_alive_desc">Xiaomi 기기에서 백그라운드 실행 약 3분 후 메인 화면이 어두워져 탭이 동작하지 않는 문제를 수정합니다</string>
-    <string name="lab_magicos_skip_proximity_wnd_title">깨울 때 오작동 방지 화면 건너뛰기</string>
+    <string name="lab_magicos_skip_proximity_wnd_title">MagicOS / EMUI 깨울 때 오작동 방지 화면 건너뛰기</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">깨우기 및 잠금 해제 중 Honor / Huawei 오작동 방지를 잠시 끄고 끝나면 복원합니다</string>
 </resources>

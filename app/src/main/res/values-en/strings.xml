@@ -3159,8 +3159,8 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="settings_lab_reset_all">Turn off all</string>
     <string name="settings_lab_reset_done">All lab features turned off</string>
     <string name="settings_lab_not_applicable">Not applicable to this device</string>
-    <string name="lab_hyperos_dim_keep_alive_title">Prevent primary screen dimming in background</string>
+    <string name="lab_hyperos_dim_keep_alive_title">HyperOS: Prevent primary screen dimming in background</string>
     <string name="lab_hyperos_dim_keep_alive_desc">Fixes taps failing after the primary screen dims about 3 minutes into a background run on Xiaomi devices</string>
-    <string name="lab_magicos_skip_proximity_wnd_title">Skip accidental-touch overlay on wake</string>
+    <string name="lab_magicos_skip_proximity_wnd_title">MagicOS / EMUI: Skip accidental-touch overlay on wake</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">Temporarily turns off Honor / Huawei accidental-touch protection during wake-up and unlock, then restores it</string>
 </resources>
