@@ -5,11 +5,14 @@ import com.aliothmoon.maameow.remote.recovery.RecoveryJournalFile
 import com.aliothmoon.maameow.remote.recovery.RecoveryJournalStore
 import com.aliothmoon.maameow.third.Ln
 import com.aliothmoon.maameow.utils.device.Rom
+import com.aliothmoon.maameow.utils.device.RomDetector
 import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.runs
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import org.junit.After
 import org.junit.AfterClass
@@ -37,6 +40,7 @@ class TouchDisableModeGuardTest {
         every { Ln.i(any()) } just runs
         every { Ln.w(any()) } just runs
         every { Ln.e(any()) } just runs
+        every { RomDetector.current } returns MAGIC_OS
         TouchDisableModeGuard.resetForTest()
         RemoteLabFlags.update(setOf(LabFeatures.MAGICOS_SKIP_PROXIMITY_WND))
         journalFile = File(tempDir.root, "recovery/journal.json")
@@ -64,7 +68,8 @@ class TouchDisableModeGuardTest {
             Rom("other", ""),
         )
         for (rom in otherRoms) {
-            val token = TouchDisableModeGuard.suppress(rom = rom)
+            every { RomDetector.current } returns rom
+            val token = TouchDisableModeGuard.suppress()
             assertFalse(token.active)
             TouchDisableModeGuard.release(token)
         }
@@ -79,7 +84,7 @@ class TouchDisableModeGuardTest {
         val fake = FakePort(stored = "1")
         TouchDisableModeGuard.port = fake
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS)
+        val token = TouchDisableModeGuard.suppress()
         assertFalse(token.active)
         TouchDisableModeGuard.release(token)
 
@@ -101,7 +106,8 @@ class TouchDisableModeGuardTest {
             val infos = mutableListOf<String>()
             val warns = mutableListOf<String>()
 
-            val token = TouchDisableModeGuard.suppress(rom = rom, onInfo = infos::add, onWarn = warns::add)
+            every { RomDetector.current } returns rom
+            val token = TouchDisableModeGuard.suppress(onInfo = infos::add, onWarn = warns::add)
 
             assertTrue("expected active token for $rom", token.active)
             assertEquals("1", journalSeenAtWrite)
@@ -125,7 +131,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val infos = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onInfo = infos::add)
+        val token = TouchDisableModeGuard.suppress(onInfo = infos::add)
 
         assertTrue(token.active)
         assertEquals("0", fake.stored)
@@ -142,7 +148,7 @@ class TouchDisableModeGuardTest {
         val fake = FakePort(stored = "0")
         TouchDisableModeGuard.port = fake
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS)
+        val token = TouchDisableModeGuard.suppress()
 
         assertFalse(token.active)
         assertEquals("0", fake.stored)
@@ -159,7 +165,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val warns = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onWarn = warns::add)
+        val token = TouchDisableModeGuard.suppress(onWarn = warns::add)
 
         assertFalse(token.active)
         assertTrue(fake.ops.none { it.startsWith("write:") })
@@ -173,7 +179,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val warns = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onWarn = warns::add)
+        val token = TouchDisableModeGuard.suppress(onWarn = warns::add)
 
         assertFalse(token.active)
         assertTrue(fake.ops.none { it.startsWith("write:") })
@@ -188,7 +194,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val warns = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onWarn = warns::add)
+        val token = TouchDisableModeGuard.suppress(onWarn = warns::add)
 
         assertFalse(token.active)
         assertEquals("1", fake.stored)
@@ -206,7 +212,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val infos = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onInfo = infos::add)
+        val token = TouchDisableModeGuard.suppress(onInfo = infos::add)
 
         assertTrue(token.active)
         assertEquals("0", fake.stored)
@@ -230,7 +236,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val warns = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onWarn = warns::add)
+        val token = TouchDisableModeGuard.suppress(onWarn = warns::add)
 
         assertFalse(token.active)
         assertEquals("1", fake.stored)
@@ -244,7 +250,7 @@ class TouchDisableModeGuardTest {
         TouchDisableModeGuard.port = fake
         val warns = mutableListOf<String>()
 
-        val token = TouchDisableModeGuard.suppress(rom = MAGIC_OS, onWarn = warns::add)
+        val token = TouchDisableModeGuard.suppress(onWarn = warns::add)
         assertTrue(token.active)
         assertEquals("0", fake.stored)
 
@@ -266,7 +272,7 @@ class TouchDisableModeGuardTest {
         val fake = FakePort(stored = "1")
         TouchDisableModeGuard.port = fake
 
-        val first = TouchDisableModeGuard.suppress(rom = MAGIC_OS)
+        val first = TouchDisableModeGuard.suppress()
         assertTrue(first.active)
         fake.failWrite = setOf(TouchDisableBackend.BINDER, TouchDisableBackend.CMD)
         TouchDisableModeGuard.release(first)
@@ -274,7 +280,7 @@ class TouchDisableModeGuardTest {
 
         // 恢复可用后再次冷唤醒，必须复用上次遗留的 pendingRestoreValue 并在本轮收尾恢复
         fake.failWrite = emptySet()
-        val second = TouchDisableModeGuard.suppress(rom = MAGIC_OS)
+        val second = TouchDisableModeGuard.suppress()
         assertTrue(second.active)
         TouchDisableModeGuard.release(second)
 
@@ -287,8 +293,8 @@ class TouchDisableModeGuardTest {
         val fake = FakePort(stored = "1")
         TouchDisableModeGuard.port = fake
 
-        val outer = TouchDisableModeGuard.suppress(rom = MAGIC_OS)
-        val inner = TouchDisableModeGuard.suppress(rom = MAGIC_OS)
+        val outer = TouchDisableModeGuard.suppress()
+        val inner = TouchDisableModeGuard.suppress()
         assertTrue(outer.active)
         assertTrue(inner.active)
         assertEquals(1, fake.ops.count { it == "write:binder:0" })
@@ -351,10 +357,16 @@ class TouchDisableModeGuardTest {
 
         @JvmStatic
         @BeforeClass
-        fun mockStatics() = mockkStatic(Ln::class)
+        fun mockStatics() {
+            mockkStatic(Ln::class)
+            mockkObject(RomDetector)
+        }
 
         @JvmStatic
         @AfterClass
-        fun unmockStatics() = unmockkStatic(Ln::class)
+        fun unmockStatics() {
+            unmockkObject(RomDetector)
+            unmockkStatic(Ln::class)
+        }
     }
 }

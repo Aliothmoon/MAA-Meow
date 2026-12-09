@@ -66,6 +66,27 @@ class LabSettingsViewModelTest {
         job.cancel()
     }
 
+    @Test
+    fun inapplicableFeatureIsListedButCannotBeEnabled() = runTest(testDispatcher) {
+        val inapplicable = LabFeature(id = "flag_c", titleRes = 5, descriptionRes = 6, applicable = { false })
+        every { LabFeatures.all } returns listOf(featureA, inapplicable)
+        val manager = LabSettingsManager(FakePreferencesDataStore())
+        manager.awaitLoaded()
+
+        val vm = LabSettingsViewModel(manager)
+        val job = backgroundScope.launch { vm.items.collect {} }
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, false), vm.items.value.map { it.applicable })
+
+        vm.setEnabled(inapplicable, true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(false, false), vm.items.value.map { it.enabled })
+
+        job.cancel()
+    }
+
     companion object {
         @JvmStatic
         @BeforeClass

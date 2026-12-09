@@ -6,7 +6,6 @@ import com.aliothmoon.maameow.remote.recovery.RecoveryJournalStore
 import com.aliothmoon.maameow.third.Command
 import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
-import com.aliothmoon.maameow.utils.device.Rom
 import com.aliothmoon.maameow.utils.device.RomDetector
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -109,11 +108,12 @@ internal object TouchDisableModeGuard {
 
     @Synchronized
     fun suppress(
-        rom: Rom = RomDetector.current,
         onInfo: (String) -> Unit = { Ln.i("$TAG: $it") },
         onWarn: (String) -> Unit = { Ln.w("$TAG: $it") },
     ): SuppressToken {
-        if (!rom.isMagicOrEmui || !RemoteLabFlags.isEnabled(LabFeatures.MAGICOS_SKIP_PROXIMITY_WND)) {
+        if (!RomDetector.current.isMagicOrEmui ||
+            !RemoteLabFlags.isEnabled(LabFeatures.MAGICOS_SKIP_PROXIMITY_WND)
+        ) {
             return SuppressToken.NOOP
         }
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.domain.models.LabFeature
+import com.aliothmoon.maameow.domain.models.LabFeatures
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -13,6 +14,7 @@ import kotlinx.coroutines.launch
 data class LabFeatureUiItem(
     val feature: LabFeature,
     val enabled: Boolean,
+    val applicable: Boolean,
 )
 
 class LabSettingsViewModel(
@@ -40,7 +42,11 @@ class LabSettingsViewModel(
     }
 
     private fun buildItems(enabledIds: Set<String>): List<LabFeatureUiItem> =
-        labSettingsManager.applicableFeatures.map { feature ->
-            LabFeatureUiItem(feature = feature, enabled = feature.id in enabledIds)
+        LabFeatures.all.map { feature ->
+            LabFeatureUiItem(
+                feature = feature,
+                enabled = feature.id in enabledIds,
+                applicable = feature in labSettingsManager.applicableFeatures,
+            )
         }
 }

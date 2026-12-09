@@ -426,7 +426,7 @@ val appModule = module {
 
     singleOf(::BorderOverlayManager)
     singleOf(::ScreenSaverOverlayManager) { bind<ScreenSaverController>() }
-    single { PrimaryScreenKeepOnSync(get()) }
+    singleOf(::PrimaryScreenKeepOnSync)
     singleOf(::RemoteScreenPowerController) { bind<ScreenPowerController>() }
     singleOf(::OverlayViewModelOwner)
     singleOf(::OverlayController)

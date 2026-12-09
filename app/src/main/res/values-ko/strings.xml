@@ -3212,12 +3212,11 @@
     <string name="search_keywords_lab">실험 실험실 테스트 베타 미리보기 lab experimental</string>
     <string name="settings_lab_enabled_count">%1$d개 켜짐</string>
     <string name="settings_lab_disclaimer">실험실의 항목은 아직 검증 단계에 있으며 기본값은 꺼짐입니다. 이후 버전에서 변경, 정식 편입 또는 제거될 수 있습니다.</string>
-    <string name="settings_lab_empty_title">현재 기기에서 사용할 수 있는 실험 항목이 없습니다</string>
-    <string name="settings_lab_empty_desc">실험실에는 현재 기기와 시스템에 적용되는 테스트 항목만 표시됩니다.</string>
     <string name="settings_lab_reset_all">모두 끄기</string>
     <string name="settings_lab_reset_done">모든 실험실 기능을 껐습니다</string>
+    <string name="settings_lab_not_applicable">현재 기기에는 적용되지 않습니다</string>
     <string name="lab_hyperos_dim_keep_alive_title">백그라운드 실행 중 메인 화면 어두워짐 방지</string>
-    <string name="lab_hyperos_dim_keep_alive_desc">Xiaomi 기기에서 화면 켜짐을 유지하면 약 3분 후 메인 화면이 어두워지며 터치가 차단되어 백그라운드 작업의 탭이 동작하지 않습니다. 켜면 백그라운드 실행 중 메인 화면 활동을 주기적으로 갱신하며, 이미 꺼진 화면은 깨우지 않습니다.</string>
+    <string name="lab_hyperos_dim_keep_alive_desc">Xiaomi 기기에서 백그라운드 실행 약 3분 후 메인 화면이 어두워져 탭이 동작하지 않는 문제를 수정합니다</string>
     <string name="lab_magicos_skip_proximity_wnd_title">깨울 때 오작동 방지 화면 건너뛰기</string>
-    <string name="lab_magicos_skip_proximity_wnd_desc">Honor / Huawei 기기에서 꺼진 화면을 깨울 때 오작동 방지 화면이 표시되어 자동 잠금 해제와 제스처 녹화를 막을 수 있습니다. 켜면 깨우기 및 잠금 해제 중에만 오작동 방지 모드를 잠시 끄고 끝나면 복원합니다.</string>
+    <string name="lab_magicos_skip_proximity_wnd_desc">깨우기 및 잠금 해제 중 Honor / Huawei 오작동 방지를 잠시 끄고 끝나면 복원합니다</string>
 </resources>

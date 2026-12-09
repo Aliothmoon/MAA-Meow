@@ -6,7 +6,7 @@ import com.aliothmoon.maameow.utils.device.RomDetector
 
 /**
  * [id] 发布后不可改：同时是持久化键、提权同步键与 Sentry tag（`lab.<id>`）
- * [applicable] 为 false 时隐藏、不生效、不上报
+ * [applicable] 为 false 时置灰、不生效、不上报
  */
 class LabFeature(
     val id: String,
