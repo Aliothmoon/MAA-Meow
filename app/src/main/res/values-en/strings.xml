@@ -3155,7 +3155,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="settings_lab_desc">Try experimental features and compatibility fixes under evaluation</string>
     <string name="search_keywords_lab">lab labs experimental preview feature flag test</string>
     <string name="settings_lab_enabled_count">%1$d enabled</string>
-    <string name="settings_lab_disclaimer">Features in Labs are still under evaluation and off by default. They may change, graduate to regular settings, or be removed in future releases.</string>
+    <string name="settings_lab_disclaimer">These are new features and device compatibility fixes still under evaluation, and may be unstable. Turn them on as needed, and turn them off first if anything goes wrong.</string>
     <string name="settings_lab_reset_all">Turn off all</string>
     <string name="settings_lab_reset_done">All lab features turned off</string>
     <string name="settings_lab_not_applicable">Not applicable to this device</string>

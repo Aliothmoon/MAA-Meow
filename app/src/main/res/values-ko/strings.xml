@@ -3211,7 +3211,7 @@
     <string name="settings_lab_desc">검증 중인 새 기능과 호환성 수정 사항을 미리 사용해 봅니다</string>
     <string name="search_keywords_lab">실험 실험실 테스트 베타 미리보기 lab experimental</string>
     <string name="settings_lab_enabled_count">%1$d개 켜짐</string>
-    <string name="settings_lab_disclaimer">실험실의 항목은 아직 검증 단계에 있으며 기본값은 꺼짐입니다. 이후 버전에서 변경, 정식 편입 또는 제거될 수 있습니다.</string>
+    <string name="settings_lab_disclaimer">검증 중인 새 기능과 기기 호환성 수정으로, 불안정할 수 있습니다. 필요할 때만 켜고, 이상이 생기면 먼저 꺼 주세요.</string>
     <string name="settings_lab_reset_all">모두 끄기</string>
     <string name="settings_lab_reset_done">모든 실험실 기능을 껐습니다</string>
     <string name="settings_lab_not_applicable">현재 기기에는 적용되지 않습니다</string>

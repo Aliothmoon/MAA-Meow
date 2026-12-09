@@ -3213,7 +3213,7 @@
     <string name="settings_lab_desc">抢先体验仍在验证中的新特性与兼容性修复</string>
     <string name="search_keywords_lab">实验 实验室 测试 灰度 尝鲜 lab experimental beta</string>
     <string name="settings_lab_enabled_count">已开启 %1$d 项</string>
-    <string name="settings_lab_disclaimer">实验室中的项目仍处于验证阶段，默认关闭，后续版本可能会调整、转正或移除。</string>
+    <string name="settings_lab_disclaimer">尚在验证的新功能与机型兼容修复，可能不稳定。按需开启，出现异常请先关闭。</string>
     <string name="settings_lab_reset_all">全部关闭</string>
     <string name="settings_lab_reset_done">已关闭所有实验室功能</string>
     <string name="settings_lab_not_applicable">当前设备不适用</string>
