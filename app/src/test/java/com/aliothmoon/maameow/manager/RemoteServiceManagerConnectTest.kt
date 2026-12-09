@@ -33,7 +33,7 @@ class RemoteServiceManagerConnectTest {
 
     @Test
     fun connected_returnsNull() = runBlocking {
-        coEvery { RemoteServiceManager.getInstance(any()) } returns mockk()
+        coEvery { RemoteServiceManager.getInstance(any(), any()) } returns mockk()
 
         assertNull(RemoteServiceManager.awaitConnected())
     }
@@ -41,7 +41,7 @@ class RemoteServiceManagerConnectTest {
     @Test
     fun spawnFailure_isReturned() = runBlocking {
         val failure = TimeoutException("binder not attached within 10000ms; launcher log tail: x")
-        coEvery { RemoteServiceManager.getInstance(any()) } throws failure
+        coEvery { RemoteServiceManager.getInstance(any(), any()) } throws failure
 
         // 跨 withContext 抛出时协程栈恢复会复制一份，比内容不比实例
         val returned = RemoteServiceManager.awaitConnected()
@@ -51,7 +51,7 @@ class RemoteServiceManagerConnectTest {
 
     @Test
     fun callerWaitTimeout_isReturnedNotRethrown() = runBlocking {
-        coEvery { RemoteServiceManager.getInstance(any()) } coAnswers {
+        coEvery { RemoteServiceManager.getInstance(any(), any()) } coAnswers {
             withTimeout(1) { delay(1_000) }
             error("unreachable")
         }
@@ -61,7 +61,7 @@ class RemoteServiceManagerConnectTest {
 
     @Test
     fun callerCancellation_propagates() = runBlocking {
-        coEvery { RemoteServiceManager.getInstance(any()) } coAnswers { awaitCancellation() }
+        coEvery { RemoteServiceManager.getInstance(any(), any()) } coAnswers { awaitCancellation() }
         var returned = false
 
         val job = launch {

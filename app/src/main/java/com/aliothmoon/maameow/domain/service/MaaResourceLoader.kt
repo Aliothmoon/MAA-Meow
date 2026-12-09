@@ -258,7 +258,7 @@ class MaaResourceLoader(
 
         var inCoreLoad = false
         return try {
-            useRemoteService { srv ->
+            useRemoteService(reason = "resource-load") { srv ->
                 // 连上时已并行触发，这里幂等等它跑完，保证 Ready 之前特权侧已初始化
                 srv.setup()
                 srv.setForceFullscreenOnVirtualDisplay(appSettings.forceFullscreenOnVirtualDisplay.value)

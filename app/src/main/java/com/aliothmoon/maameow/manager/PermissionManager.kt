@@ -62,7 +62,7 @@ class PermissionManager(
                 .distinctUntilChanged()
                 .filter { (_, granted) -> granted }
                 .collect {
-                    RemoteServiceManager.bind()
+                    RemoteServiceManager.bind("access-granted")
                 }
         }
 
@@ -213,7 +213,7 @@ class PermissionManager(
             return
         }
         appSettings.setStartupBackend(backend)
-        RemoteServiceManager.unbind()
+        RemoteServiceManager.unbind("backend-switch")
         refresh()
     }
 

@@ -202,6 +202,7 @@ fun BackgroundTaskView(
     val maaState by compositionService.state.collectAsStateWithLifecycle()
     val gameOnDisplay by viewModel.gameOnDisplay.collectAsStateWithLifecycle()
     val isTaskActive = maaState != MaaExecutionState.IDLE && maaState != MaaExecutionState.ERROR
+    val canStart = !isTaskActive && !state.isStartPending
     val runMode by appSettingsManager.runMode.collectAsStateWithLifecycle()
     val permissionState by permissionManager.state.collectAsStateWithLifecycle()
     val markers by viewModel.markers.collectAsStateWithLifecycle()
@@ -601,7 +602,7 @@ fun BackgroundTaskView(
                                                             toolboxViewModel.onStartGacha(once = true)
                                                         }
                                                     },
-                                                    enabled = !isTaskActive,
+                                                    enabled = canStart,
                                                     colors = if (startBlocked) {
                                                         ButtonDefaults.buttonColors(
                                                             containerColor = MaterialTheme.colorScheme.onSurface.copy(
@@ -617,7 +618,7 @@ fun BackgroundTaskView(
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(8.dp),
                                                 ) {
-                                                    if (maaState == MaaExecutionState.STARTING) {
+                                                    if (maaState == MaaExecutionState.STARTING || state.isStartPending) {
                                                         StartBarProgress(visible = showStartBar, color = MaterialTheme.colorScheme.onPrimary)
                                                     } else {
                                                         Text(
@@ -632,7 +633,7 @@ fun BackgroundTaskView(
                                                             toolboxViewModel.onStartGacha(once = false)
                                                         }
                                                     },
-                                                    enabled = !isTaskActive,
+                                                    enabled = canStart,
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(8.dp),
                                                 ) {
@@ -685,7 +686,7 @@ fun BackgroundTaskView(
                                                             }
                                                         }
                                                     },
-                                                    enabled = !isTaskActive,
+                                                    enabled = canStart,
                                                     colors = if (startBlocked) {
                                                         ButtonDefaults.buttonColors(
                                                             containerColor = MaterialTheme.colorScheme.onSurface.copy(
@@ -701,7 +702,7 @@ fun BackgroundTaskView(
                                                     modifier = Modifier.weight(1f),
                                                     shape = RoundedCornerShape(8.dp)
                                                 ) {
-                                                    if (maaState == MaaExecutionState.STARTING) {
+                                                    if (maaState == MaaExecutionState.STARTING || state.isStartPending) {
                                                         StartBarProgress(visible = showStartBar, color = MaterialTheme.colorScheme.onPrimary)
                                                     } else {
                                                         Text(
@@ -799,7 +800,7 @@ fun BackgroundTaskView(
                                                     onRunFromNode = { nodeId ->
                                                         guardedStart { viewModel.onStartTasksFrom(nodeId) }
                                                     },
-                                                    canRunFromNode = !isTaskActive,
+                                                    canRunFromNode = canStart,
                                                     onSwitchProfile = viewModel::onSwitchProfile,
                                                     onRenameProfile = viewModel::onRenameProfile,
                                                     onDuplicateProfile = viewModel::onDuplicateProfile,

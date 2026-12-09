@@ -300,78 +300,85 @@ class ExpandedControlPanelViewModel(
         launchManualStart(TaskStartContext(mode = TaskStartMode.MANUAL, fromNodeId = nodeId))
     }
 
+    /** 等热更期间 Core 仍是 IDLE，不拦会叠出第二次启动 */
     private fun launchManualStart(context: TaskStartContext) {
+        if (_state.value.isStartPending) return
+        _state.update { it.copy(isStartPending = true) }
         viewModelScope.launch {
-            // 与链同时取，准备期间切换配置不串
-            val runProfileId = context.profileId ?: chainState.profileId.value
-            val profileRunDurationLimit = chainState.activeRunDurationLimitMinutes
-            val plan = when (
-                val decision = prepareTaskStart(
-                    chain = chainState.chain.value,
-                    context = context.copy(profileId = runProfileId),
-                )
-            ) {
-                is TaskStartDecision.Ready -> {
-                    pendingStartContext = null
-                    decision.plan
-                }
-
-                is TaskStartDecision.Blocked -> {
-                    pendingStartContext = null
-                    val message = decision.message
-                    Timber.w("Validation failed: %s", message.resolve(application))
-                    showDialog(application.createStartBlockedDialog(message))
-                    return@launch
-                }
-
-                is TaskStartDecision.RequiresConfirmation -> {
-                    pendingStartContext = context.acknowledged(decision.acknowledgement)
-                    showDialog(
-                        application.createStartWarningDialog(decision.acknowledgement, decision.message)
+            try {
+                // 与链同时取，准备期间切换配置不串
+                val runProfileId = context.profileId ?: chainState.profileId.value
+                val profileRunDurationLimit = chainState.activeRunDurationLimitMinutes
+                val plan = when (
+                    val decision = prepareTaskStart(
+                        chain = chainState.chain.value,
+                        context = context.copy(profileId = runProfileId),
                     )
+                ) {
+                    is TaskStartDecision.Ready -> {
+                        pendingStartContext = null
+                        decision.plan
+                    }
+
+                    is TaskStartDecision.Blocked -> {
+                        pendingStartContext = null
+                        val message = decision.message
+                        Timber.w("Validation failed: %s", message.resolve(application))
+                        showDialog(application.createStartBlockedDialog(message))
+                        return@launch
+                    }
+
+                    is TaskStartDecision.RequiresConfirmation -> {
+                        pendingStartContext = context.acknowledged(decision.acknowledgement)
+                        showDialog(
+                            application.createStartWarningDialog(decision.acknowledgement, decision.message)
+                        )
+                        return@launch
+                    }
+                }
+
+                if (plan.params.isEmpty()) {
+                    // 只有旁路任务，不起 Core；界面上没运行态，靠 Toast 报开始与结果
+                    // 旁路任务跑完才返回，先切页才能边跑边看日志
+                    onTabChange(PanelTab.LOG)
+                    sideTaskRunner.runWithoutCore(plan.sideTasks) { _effects.send(UiEffect.toast(it)) }
                     return@launch
                 }
-            }
 
-            if (plan.params.isEmpty()) {
-                // 只有旁路任务，不起 Core；界面上没运行态，靠 Toast 报开始与结果
-                // 旁路任务跑完才返回，先切页才能边跑边看日志
-                onTabChange(PanelTab.LOG)
-                sideTaskRunner.runWithoutCore(plan.sideTasks) { _effects.send(UiEffect.toast(it)) }
-                return@launch
-            }
+                Timber.i("=== Task JSON List (%d tasks) ===", plan.params.size)
+                plan.params.forEachIndexed { index, params ->
+                    Timber.i("[%d] Type: %s", index, params.type.value)
+                    Timber.i("    Params: %s", params.params)
+                }
+                Timber.i("=== End Task JSON List ===")
 
-            Timber.i("=== Task JSON List (%d tasks) ===", plan.params.size)
-            plan.params.forEachIndexed { index, params ->
-                Timber.i("[%d] Type: %s", index, params.type.value)
-                Timber.i("    Params: %s", params.params)
-            }
-            Timber.i("=== End Task JSON List ===")
-
-            val result = compositionService.start(
-                tasks = plan.params,
-                clientType = plan.clientType,
-                profileRunDurationLimitMinutes = profileRunDurationLimit,
-                preflightLogs = plan.logs,
-                fallbacks = plan.fallbacks,
-                profileId = plan.profileId,
-            )
-            val message = application.formatStartResult(result)
-            if (result is MaaCompositionService.StartResult.Success) {
-                // 晚于 startSession 发出，拉取日志才有会话接住
-                sideTaskRunner.launch(plan.sideTasks)
-                achievementReporter.reportTaskStarted(
-                    taskCount = plan.params.size,
-                    launchesGame = plan.launchesGame,
-                    gameAliveBeforeStart = plan.gameAliveBeforeStart,
+                val result = compositionService.start(
+                    tasks = plan.params,
+                    clientType = plan.clientType,
+                    profileRunDurationLimitMinutes = profileRunDurationLimit,
+                    preflightLogs = plan.logs,
+                    fallbacks = plan.fallbacks,
+                    profileId = plan.profileId,
                 )
-                // 成功时用 Toast 简短提示
-                _effects.send(UiEffect.toast(message))
-                onTabChange(PanelTab.LOG)
-            } else {
-                // 失败时通过 StateFlow 通知 UI 展示 OverlayDialog
-                Timber.w("Start failed: %s", message.resolve(application))
-                showDialog(application.createStartFailedDialog(message))
+                val message = application.formatStartResult(result)
+                if (result is MaaCompositionService.StartResult.Success) {
+                    // 晚于 startSession 发出，拉取日志才有会话接住
+                    sideTaskRunner.launch(plan.sideTasks)
+                    achievementReporter.reportTaskStarted(
+                        taskCount = plan.params.size,
+                        launchesGame = plan.launchesGame,
+                        gameAliveBeforeStart = plan.gameAliveBeforeStart,
+                    )
+                    // 成功时用 Toast 简短提示
+                    _effects.send(UiEffect.toast(message))
+                    onTabChange(PanelTab.LOG)
+                } else {
+                    // 失败时通过 StateFlow 通知 UI 展示 OverlayDialog
+                    Timber.w("Start failed: %s", message.resolve(application))
+                    showDialog(application.createStartFailedDialog(message))
+                }
+            } finally {
+                _state.update { it.copy(isStartPending = false) }
             }
         }
     }

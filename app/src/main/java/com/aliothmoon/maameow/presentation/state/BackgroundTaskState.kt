@@ -13,4 +13,5 @@ data class BackgroundTaskState(
     val isAddingTask: Boolean = false,
     val isProfileMode: Boolean = false,
     val dialog: PanelDialogUiState? = null,
+    val isStartPending: Boolean = false,
 )

@@ -127,12 +127,13 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     fun setDebugMode(enabled: Boolean) {
+        if (coreBusy(R.string.settings_game_package_busy)) return
         viewModelScope.launch {
             appSettingsManager.setDebugMode(enabled)
             achievementReporter.reportDebugModeChanged(enabled)
             val state = RemoteServiceManager.state.value
             if (state is RemoteServiceManager.ServiceState.Connected) {
-                RemoteServiceManager.unbind()
+                RemoteServiceManager.unbind("debug-mode")
             }
             if (enabled) {
                 Misc.restartApp(app)
@@ -179,6 +180,7 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), RemoteBackend.SHIZUKU)
 
     fun setStartupBackend(backend: RemoteBackend) {
+        if (backend != appSettingsManager.startupBackend.value && coreBusy(R.string.settings_game_package_busy)) return
         viewModelScope.launch {
             permissionManager.setStartupBackend(backend)
         }

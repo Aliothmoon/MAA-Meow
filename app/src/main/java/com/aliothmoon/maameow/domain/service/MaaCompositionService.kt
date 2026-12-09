@@ -226,6 +226,13 @@ class MaaCompositionService(
     /** 启动途中进程死亡已由死亡处理结束会话并通知，启动流程随后的失败不再重复上报 */
     private val startEndedByDeath = AtomicBoolean(false)
 
+    @Volatile
+    private var startUnbindMark = 0
+
+    /** 启动期间服务被主动断开过，之后的失败都算它连带的 */
+    private fun unboundDuringStart(result: StartResult) =
+        result !is StartResult.ServiceUnbound && RemoteServiceManager.explicitUnbindCount != startUnbindMark
+
     sealed class StartResult {
         data class Success(val version: String) : StartResult()
 
@@ -280,6 +287,9 @@ class MaaCompositionService(
 
         /** 提权侧调用卡死，进程已重启 */
         data object RemoteCallStuck : StartResult()
+
+        /** 启动途中服务被主动断开 */
+        data object ServiceUnbound : StartResult()
     }
 
     sealed class StopResult {
@@ -444,6 +454,13 @@ class MaaCompositionService(
             Timber.w("Start failed after the run was ended by process death: %s", sessionStatus)
             return result
         }
+        if (unboundDuringStart(result)) {
+            Timber.w("Start failed after the service was unbound: %s", sessionStatus)
+            return failStart(
+                context.getString(R.string.runlog_remote_unbound_during_start), "REMOTE_UNBOUND",
+                StartResult.ServiceUnbound,
+            )
+        }
         telemetry.onStartFailed(sessionStatus, cause)
         setRunState(MaaExecutionState.ERROR)
         sessionLogger.appendAndWait(message, LogLevel.ERROR)
@@ -460,6 +477,13 @@ class MaaCompositionService(
         if (startEndedByDeath.get()) {
             Timber.w("Start rejected after the run was ended by process death: %s", sessionStatus)
             return result
+        }
+        if (unboundDuringStart(result)) {
+            Timber.w("Start rejected after the service was unbound: %s", sessionStatus)
+            return rejectStart(
+                context.getString(R.string.runlog_remote_unbound_during_start), "REMOTE_UNBOUND",
+                StartResult.ServiceUnbound,
+            )
         }
         telemetry.onStartFailed(sessionStatus, cause ?: (result as? StartResult.ResourceError)?.exception)
         setRunState(MaaExecutionState.IDLE)
@@ -1061,6 +1085,7 @@ class MaaCompositionService(
         return withContext(Dispatchers.IO) {
             // 上一轮的标记不能吞掉这一轮的失败上报
             startEndedByDeath.set(false)
+            startUnbindMark = RemoteServiceManager.explicitUnbindCount
             checkPreconditions(mode, clientType)?.let { return@withContext it }
 
             var enteredStarting = false
@@ -1068,7 +1093,7 @@ class MaaCompositionService(
                 grantSelfBatteryExemption()
                 setRunState(MaaExecutionState.STARTING)
                 enteredStarting = true
-                useRemoteService { service ->
+                useRemoteService(reason = "task-start") { service ->
                     if (mode == RunMode.BACKGROUND
                         && runCatching { service.isSmartResolutionEnabled() }.getOrDefault(false)
                     ) {

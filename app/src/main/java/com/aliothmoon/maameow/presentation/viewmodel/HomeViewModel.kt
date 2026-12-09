@@ -13,6 +13,7 @@ import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
+import com.aliothmoon.maameow.domain.state.isIdle
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.manager.RemoteServiceManager.useRemoteService
@@ -370,7 +371,7 @@ class HomeViewModel(
                     }
                     Timber.i("onOpenRemoteService: Reloading MaaCore resources")
                 } else {
-                    RemoteServiceManager.bind(force = true)
+                    RemoteServiceManager.bind("home-open", force = true)
                     Timber.i("onOpenRemoteService: Service binding started")
                 }
                 _uiState.update { it.copy(isLoading = false) }
@@ -387,13 +388,17 @@ class HomeViewModel(
     }
 
     private fun onCloseRemoteService() {
+        if (!compositionService.state.value.isIdle) {
+            viewModelScope.launch { _effects.send(UiEffect.toast(R.string.home_toast_close_service_busy)) }
+            return
+        }
         viewModelScope.launch {
             try {
                 _uiState.update { it.copy(isLoading = true) }
 
                 // 先关闭依赖远程服务的入口，避免继续操作已断开的 Binder。
                 overlayController.hideAll()
-                RemoteServiceManager.unbind()
+                RemoteServiceManager.unbind("home-close")
 
                 Timber.i("onCloseRemoteService: Service unbound")
                 _uiState.update { it.copy(isLoading = false) }

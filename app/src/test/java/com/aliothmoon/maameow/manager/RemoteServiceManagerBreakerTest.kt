@@ -44,7 +44,7 @@ class RemoteServiceManagerBreakerTest {
     fun sameBackend_threeQuickDeaths_refusesBind() {
         repeat(3) { connectThenDie(RemoteBackend.SHIZUKU) }
 
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
 
         assertRefused(true)
     }
@@ -53,7 +53,7 @@ class RemoteServiceManagerBreakerTest {
     fun twoQuickDeaths_stillBinds() {
         repeat(2) { connectThenDie(RemoteBackend.SHIZUKU) }
 
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
 
         assertRefused(false)
     }
@@ -63,7 +63,7 @@ class RemoteServiceManagerBreakerTest {
         repeat(3) { connectThenDie(RemoteBackend.SHIZUKU) }
         configure(RemoteBackend.ROOT)
 
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
 
         assertRefused(false)
     }
@@ -72,7 +72,7 @@ class RemoteServiceManagerBreakerTest {
     fun force_resetsCount() {
         repeat(3) { connectThenDie(RemoteBackend.SHIZUKU) }
 
-        RemoteServiceManager.bind(force = true)
+        RemoteServiceManager.bind("test", force = true)
 
         assertRefused(false)
     }
@@ -87,7 +87,7 @@ class RemoteServiceManagerBreakerTest {
             recipient.captured.binderDied()
         }
 
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
 
         assertRefused(true)
     }
@@ -96,10 +96,10 @@ class RemoteServiceManagerBreakerTest {
     fun switchingBackAfterOtherBackend_startsFromZero() {
         repeat(3) { connectThenDie(RemoteBackend.SHIZUKU) }
         configure(RemoteBackend.ROOT)
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
         configure(RemoteBackend.SHIZUKU)
 
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
 
         assertRefused(false)
     }
@@ -109,7 +109,7 @@ class RemoteServiceManagerBreakerTest {
         repeat(2) { connectThenDie(RemoteBackend.SHIZUKU) }
         connectThenDie(RemoteBackend.SHIZUKU, aliveMs = 60_000)
 
-        RemoteServiceManager.bind()
+        RemoteServiceManager.bind("test")
 
         assertRefused(false)
     }

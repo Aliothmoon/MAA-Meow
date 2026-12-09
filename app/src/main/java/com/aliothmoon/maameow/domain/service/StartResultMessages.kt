@@ -56,4 +56,7 @@ fun resolveStartResultMessage(result: MaaCompositionService.StartResult): UiText
 
         is MaaCompositionService.StartResult.RemoteCallStuck ->
             uiTextOf(R.string.task_start_error_remote_call_stuck)
+
+        is MaaCompositionService.StartResult.ServiceUnbound ->
+            uiTextOf(R.string.task_start_error_service_unbound)
     }

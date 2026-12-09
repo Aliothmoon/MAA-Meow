@@ -138,9 +138,9 @@ class MaaCompositionServiceTest {
         every { RemoteServiceManager.getInstanceOrNull() } answers {
             (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
         }
-        coEvery { RemoteServiceManager.useRemoteService<Any?>(any(), any()) } coAnswers {
+        coEvery { RemoteServiceManager.useRemoteService<Any?>(any(), any(), any()) } coAnswers {
             serviceState.value = RemoteServiceManager.ServiceState.Connected(remote)
-            secondArg<suspend (RemoteService) -> Any?>().invoke(remote)
+            thirdArg<suspend (RemoteService) -> Any?>().invoke(remote)
         }
         coEvery {
             RemoteServiceManager.callOrRestart<Any?>(any(), any(), any(), any(), any())
@@ -354,7 +354,7 @@ class MaaCompositionServiceTest {
             telemetry = telemetry,
         )
         // 启动中进程死了：死亡处理先置 ERROR，随后调用方拿到 DeadObjectException
-        coEvery { RemoteServiceManager.useRemoteService<MaaCompositionService.StartResult>(any(), any()) } coAnswers {
+        coEvery { RemoteServiceManager.useRemoteService<MaaCompositionService.StartResult>(any(), any(), any()) } coAnswers {
             deaths.emit(ServiceDeathInfo(ServiceDeathInfo.Cause.CORE_DIED, pid = 42))
             withTimeout(3_000) { service.state.first { it == MaaExecutionState.ERROR } }
             throw DeadObjectException()
@@ -394,6 +394,69 @@ class MaaCompositionServiceTest {
 
         assertEquals(MaaCompositionService.StartResult.EnvironmentUnsupported, result)
         coVerify(exactly = 1) { telemetry.onStartFailed("ENVIRONMENT_UNSUPPORTED", any()) }
+    }
+
+    /** 资源已加载，worker 在 useRemoteService 里才没了 */
+    private fun startAndBreak(
+        unbind: Boolean,
+        telemetry: RunTelemetry,
+        inside: () -> Unit = {},
+    ): MaaCompositionService.StartResult = runBlocking {
+        var unbinds = 0
+        every { RemoteServiceManager.explicitUnbindCount } answers { unbinds }
+        val remote = mockk<RemoteService>(relaxed = true)
+        coEvery { RemoteServiceManager.useRemoteService<MaaCompositionService.StartResult>(any(), any(), any()) } coAnswers {
+            if (unbind) unbinds++
+            inside()
+            thirdArg<suspend (RemoteService) -> MaaCompositionService.StartResult>().invoke(remote)
+        }
+        val service = createService(
+            appSettings = mockk(relaxed = true) {
+                every { runMode } returns MutableStateFlow(RunMode.BACKGROUND)
+                every { runDurationLimitEnabled } returns MutableStateFlow(false)
+                every { runDurationLimitMinutes } returns MutableStateFlow(0)
+                every { virtualDisplayBackend } returns MutableStateFlow(VirtualDisplayBackend.LEGACY)
+            },
+            resourceLoader = mockk(relaxed = true) {
+                coEvery { ensureLoaded(any()) } returns Result.success(Unit)
+                every { loadedCoreOrNull() } returns null
+            },
+            taskChainState = mockk(relaxed = true) { every { profileId } returns MutableStateFlow("") },
+            telemetry = telemetry,
+        )
+        service.start(emptyList(), CLIENT, null)
+    }
+
+    @Test
+    fun coreGoneAfterUnbind_failsAsServiceUnboundNotCoreNotLoaded() {
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+
+        val result = startAndBreak(unbind = true, telemetry = telemetry)
+
+        assertEquals(MaaCompositionService.StartResult.ServiceUnbound, result)
+        coVerify(exactly = 1) { telemetry.onStartFailed("REMOTE_UNBOUND", any()) }
+        coVerify(exactly = 0) { telemetry.onStartFailed("CORE_NOT_LOADED", any()) }
+    }
+
+    @Test
+    fun coreGoneWithoutUnbind_staysCoreNotLoaded() {
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+
+        val result = startAndBreak(unbind = false, telemetry = telemetry)
+
+        assertTrue(result is MaaCompositionService.StartResult.ResourceError)
+        coVerify(exactly = 1) { telemetry.onStartFailed("CORE_NOT_LOADED", any()) }
+    }
+
+    @Test
+    fun deadBinderAfterUnbind_failsAsServiceUnboundNotRemoteAccessUnavailable() {
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+
+        val result = startAndBreak(unbind = true, telemetry = telemetry) { throw DeadObjectException() }
+
+        assertEquals(MaaCompositionService.StartResult.ServiceUnbound, result)
+        coVerify(exactly = 1) { telemetry.onStartFailed("REMOTE_UNBOUND", any()) }
+        coVerify(exactly = 0) { telemetry.onStartFailed("REMOTE_ACCESS_UNAVAILABLE", any()) }
     }
 
     // ==================== 预加载资源 ====================

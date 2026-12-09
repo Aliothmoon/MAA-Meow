@@ -616,6 +616,7 @@
     <string name="home_toast_open_shizuku_failed">Shizuku를 열지 못했습니다. Shizuku가 설치되어 있는지 확인하세요</string>
     <string name="home_toast_open_service_failed">서비스 시작 실패: %1$s</string>
     <string name="home_toast_close_service_failed">서비스 종료 실패: %1$s</string>
+    <string name="home_toast_close_service_busy">작업이 실행 중입니다. 먼저 중지한 후 서비스를 종료하세요</string>
     <string name="home_toast_change_resolution_failed">해상도 변경 실패: %1$s</string>
     <string name="home_toast_resolution_too_small">화면 크기 %1$dx%2$d이(가) 최소 요구 사항 1280x720보다 작습니다</string>
     <string name="home_toast_reset_resolution_failed">해상도 초기화 실패: %1$s</string>
@@ -2068,6 +2069,7 @@
     <string name="task_start_error_connect_timeout">MaaCore 시작 시간이 초과되었습니다. 다시 시도하세요</string>
     <string name="task_start_error_start_failed">MaaCore를 시작하지 못했습니다. 작업 설정을 확인하세요</string>
     <string name="task_start_error_remote_call_stuck">서비스가 응답하지 않아 다시 시작했습니다. 작업을 다시 시작하세요</string>
+    <string name="task_start_error_service_unbound">시작 중에 서비스 연결이 해제되었습니다. 작업을 다시 시작하세요</string>
     <string name="task_start_success">MAA 시작 성공</string>
     <string name="task_start_dialog_failed_title">시작 실패</string>
     <string name="task_start_dialog_view_log">로그 보기</string>
@@ -2828,6 +2830,7 @@
     <string name="runlog_maa_start_failed">MaaCore 시작 실패</string>
     <string name="runlog_remote_connect_failed">원격 서비스에 연결할 수 없음: %1$s</string>
     <string name="runlog_remote_call_stuck">원격 서비스가 응답하지 않아 다시 시작했습니다. 이번 시작은 취소되었습니다</string>
+    <string name="runlog_remote_unbound_during_start">시작 중에 권한 서비스 연결이 해제되어(서비스 종료, 백엔드 전환 등) 이번 시작이 취소되었습니다</string>
     <string name="runlog_task_stopping">작업 중지 중...</string>
     <string name="runlog_task_stopped">작업 중지됨, 상태: %1$s</string>
     <string name="runlog_run_duration_limit_reached">실행 시간 상한(%1$d분)에 도달하여 작업을 중지합니다</string>

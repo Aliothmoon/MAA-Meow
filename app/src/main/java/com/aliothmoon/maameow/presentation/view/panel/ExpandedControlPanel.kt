@@ -174,8 +174,8 @@ fun ExpandedControlPanel(
                                     inputFocusManager.clear()
                                     viewModel.onStartTasksFrom(nodeId)
                                 },
-                                canRunFromNode = maaState == MaaExecutionState.IDLE ||
-                                        maaState == MaaExecutionState.ERROR,
+                                canRunFromNode = (maaState == MaaExecutionState.IDLE ||
+                                        maaState == MaaExecutionState.ERROR) && !uiState.isStartPending,
                                 onSwitchProfile = viewModel::onSwitchProfile,
                                 onRenameProfile = viewModel::onRenameProfile,
                                 onDuplicateProfile = viewModel::onDuplicateProfile,
@@ -230,7 +230,7 @@ fun ExpandedControlPanel(
                                 else -> viewModel.onStartTasks()
                             }
                         },
-                        isStarting = maaState == MaaExecutionState.STARTING
+                        isStarting = maaState == MaaExecutionState.STARTING || uiState.isStartPending
                     )
                 }
             }

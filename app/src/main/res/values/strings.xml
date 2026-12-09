@@ -631,6 +631,7 @@
     <string name="home_toast_open_shizuku_failed">打开 Shizuku 失败，请确认已安装 Shizuku</string>
     <string name="home_toast_open_service_failed">打开服务失败: %1$s</string>
     <string name="home_toast_close_service_failed">关闭服务失败: %1$s</string>
+    <string name="home_toast_close_service_busy">任务运行中，请先停止任务再关闭服务</string>
     <string name="home_toast_change_resolution_failed">修改分辨率失败: %1$s</string>
     <string name="home_toast_resolution_too_small">屏幕尺寸 %1$dx%2$d 小于最低要求 1280x720</string>
     <string name="home_toast_reset_resolution_failed">重置分辨率失败: %1$s</string>
@@ -2088,6 +2089,7 @@
     <string name="task_start_error_connect_timeout">启动 MaaCore 超时，请重试</string>
     <string name="task_start_error_start_failed">MaaCore 启动失败，请检查任务配置</string>
     <string name="task_start_error_remote_call_stuck">服务无响应，已自动重启，请重新启动任务</string>
+    <string name="task_start_error_service_unbound">启动途中服务被断开，请重新启动任务</string>
     <string name="task_start_success">Maa启动成功</string>
     <string name="task_start_dialog_failed_title">启动失败</string>
     <string name="task_start_dialog_view_log">查看日志</string>
@@ -2848,6 +2850,7 @@
     <string name="runlog_maa_start_failed">MaaCore 启动失败</string>
     <string name="runlog_remote_connect_failed">无法连接远程服务：%1$s</string>
     <string name="runlog_remote_call_stuck">远程服务无响应，已自动重启服务，本次启动取消</string>
+    <string name="runlog_remote_unbound_during_start">启动途中提权服务被主动断开（关闭服务、切换后端等），本次启动取消</string>
     <string name="runlog_task_stopping">正在停止任务...</string>
     <string name="runlog_task_stopped">任务停止，状态: %1$s</string>
     <string name="runlog_run_duration_limit_reached">已达到运行时长上限（%1$d 分钟），停止任务</string>

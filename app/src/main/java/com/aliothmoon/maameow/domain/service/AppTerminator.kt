@@ -44,7 +44,7 @@ class AppTerminator(
             if (sleep || screenPower.poweredOff != null) {
                 wakeUnlockEngine.lockAndSleep()
             }
-            withContext(Dispatchers.IO) { RemoteServiceManager.unbind() }
+            withContext(Dispatchers.IO) { RemoteServiceManager.unbind("app-exit") }
             withContext(Dispatchers.Main) {
                 context.getSystemService(ActivityManager::class.java)
                     .appTasks.forEach { it.finishAndRemoveTask() }

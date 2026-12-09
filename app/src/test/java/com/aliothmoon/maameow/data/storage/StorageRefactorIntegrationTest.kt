@@ -183,8 +183,8 @@ class StorageRefactorIntegrationTest {
         mockkObject(RemoteServiceManager)
         every { RemoteServiceManager.state } returns MutableStateFlow(RemoteServiceManager.ServiceState.Connected(remoteService))
         every { RemoteServiceManager.getInstanceOrNull() } returns remoteService
-        coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any()) } coAnswers {
-            secondArg<suspend (RemoteService) -> Result<Unit>>().invoke(remoteService)
+        coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any(), any()) } coAnswers {
+            thirdArg<suspend (RemoteService) -> Result<Unit>>().invoke(remoteService)
         }
 
         val gamePackages = MutableStateFlow(mapOf("Official" to "com.custom.ark", "YoStarEN" to "com.custom.en"))

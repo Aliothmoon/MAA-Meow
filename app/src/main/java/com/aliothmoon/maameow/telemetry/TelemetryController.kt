@@ -648,7 +648,7 @@ class TelemetryController(
         /**
          * 算故障的启动失败，取值同 MaaCompositionService 里的会话状态码
          *
-         * 横屏、分辨率、后端没授权、服务还在连这几种是用户侧条件，不报
+         * 横屏、分辨率、后端没授权、服务还在连、启动途中主动断开服务这几种是用户侧条件，不报
          */
         val REPORTED_START_FAILURES = setOf(
             "RESOURCE_ERROR",

@@ -24,7 +24,8 @@ data class FloatingPanelState(
     val isEditMode: Boolean = false,
     val isAddingTask: Boolean = false,
     val isProfileMode: Boolean = false,
-    val dialog: PanelDialogUiState? = null
+    val dialog: PanelDialogUiState? = null,
+    val isStartPending: Boolean = false,
 )
 
 enum class PanelDialogType {

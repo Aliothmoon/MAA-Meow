@@ -285,7 +285,7 @@ val appModule = module {
                         BackendBlock(uiTextOf(R.string.runlog_backend_not_granted, backend.display))
 
                     // 先连上，否则拉起失败会被报成锁屏或拉起界面失败
-                    else -> RemoteServiceManager.awaitConnected()?.let {
+                    else -> RemoteServiceManager.awaitConnected("launch-check")?.let {
                         Timber.w(it, "launch: elevated service connect failed")
                         BackendBlock(
                             reason = uiTextOf(R.string.runlog_backend_connect_failed, backend.display),

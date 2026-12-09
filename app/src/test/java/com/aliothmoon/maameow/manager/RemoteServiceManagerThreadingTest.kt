@@ -26,7 +26,7 @@ class RemoteServiceManagerThreadingTest {
         every { RootManager.isAvailable() } returns false
         every { RootManager.isGranted() } returns false
         mockkObject(RemoteServiceManager)
-        coEvery { RemoteServiceManager.getInstance(any()) } returns mockk<RemoteService>()
+        coEvery { RemoteServiceManager.getInstance(any(), any()) } returns mockk<RemoteService>()
 
         val caller = Thread.currentThread()
         val actionThread = RemoteServiceManager.useRemoteService { Thread.currentThread() }

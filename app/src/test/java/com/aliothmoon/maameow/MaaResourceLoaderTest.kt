@@ -75,7 +75,7 @@ class MaaResourceLoaderTest {
             coVerify(exactly = 0) { env.coreSession.restartProcess() }
             val core = env.coreSession.getOrNull()!!
             verify(exactly = 1) { core.mountLayers(match { it.contentEquals(arrayOf(MaaVfsPaths.HOT_UPDATE_ROOT)) }, any()) }
-            verify(exactly = 0) { RemoteServiceManager.unbind() }
+            verify(exactly = 0) { RemoteServiceManager.unbind(any()) }
         }
     }
 
@@ -254,7 +254,7 @@ class MaaResourceLoaderTest {
 
             assertTrue(env.loader.load("Official").isSuccess)
             coVerify(exactly = 1) { env.coreSession.restartProcess() }
-            verify(exactly = 0) { RemoteServiceManager.unbind() }
+            verify(exactly = 0) { RemoteServiceManager.unbind(any()) }
         }
     }
 
@@ -591,9 +591,9 @@ class MaaResourceLoaderTest {
     fun ensureLoaded_doesNotWaitForever_afterLoadCallerWasCancelled() = runBlocking {
         withEnv { env ->
             val gate = CompletableDeferred<Unit>()
-            coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any()) } coAnswers {
+            coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any(), any()) } coAnswers {
                 gate.await()
-                secondArg<suspend (RemoteService) -> Result<Unit>>().invoke(env.currentService())
+                thirdArg<suspend (RemoteService) -> Result<Unit>>().invoke(env.currentService())
             }
             val caller = launch(Dispatchers.Default) { env.loader.load("Official") }
             withTimeout(2_000) { env.loader.state.first { it is MaaResourceLoader.State.Loading } }
@@ -734,15 +734,15 @@ class MaaResourceLoaderTest {
         )
         clearMocks(RemoteServiceManager)
         every { RemoteServiceManager.state } returns serviceState
-        every { RemoteServiceManager.unbind() } answers {
+        every { RemoteServiceManager.unbind(any()) } answers {
             serviceState.value = RemoteServiceManager.ServiceState.Disconnected
         }
         every { RemoteServiceManager.getInstanceOrNull() } answers {
             (serviceState.value as? RemoteServiceManager.ServiceState.Connected)?.service
         }
-        coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any()) } coAnswers {
+        coEvery { RemoteServiceManager.useRemoteService<Result<Unit>>(any(), any(), any()) } coAnswers {
             serviceState.value = RemoteServiceManager.ServiceState.Connected(service)
-            secondArg<suspend (RemoteService) -> Result<Unit>>().invoke(service)
+            thirdArg<suspend (RemoteService) -> Result<Unit>>().invoke(service)
         }
 
         block(

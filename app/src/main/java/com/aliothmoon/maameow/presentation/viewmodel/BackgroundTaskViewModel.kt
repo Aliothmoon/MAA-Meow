@@ -658,11 +658,19 @@ class BackgroundTaskViewModel(
         launchManualStart(TaskStartContext(mode = TaskStartMode.MANUAL, fromNodeId = nodeId))
     }
 
-    private fun launchManualStart(context: TaskStartContext) {
+    /** 等热更期间 Core 仍是 IDLE，不拦会叠出第二次启动 */
+    private fun launchManualStart(context: TaskStartContext, beforeStart: suspend () -> Unit = {}) {
+        if (_state.value.isStartPending) return
+        _state.update { it.copy(isStartPending = true) }
         viewModelScope.launch {
-            val message = startTasksInternal(context = context)
-            if (message != null && state.value.dialog == null) {
-                showStartFailedDialog(message)
+            try {
+                beforeStart()
+                val message = startTasksInternal(context = context)
+                if (message != null && state.value.dialog == null) {
+                    showStartFailedDialog(message)
+                }
+            } finally {
+                _state.update { it.copy(isStartPending = false) }
             }
         }
     }
@@ -825,15 +833,11 @@ class BackgroundTaskViewModel(
                 _state.update { it.copy(dialog = null) }
                 pendingStart = null
                 if (pending != null) {
-                    viewModelScope.launch {
+                    launchManualStart(pending.context) {
                         if (dontRemind
                             && pending.acknowledgement == TaskStartAcknowledgement.COLOROS_PERMISSION_MONITOR_ENABLED
                         ) {
                             appSettingsManager.setSkipColorOsPermissionMonitorWarning(true)
-                        }
-                        val message = startTasksInternal(context = pending.context)
-                        if (message != null && state.value.dialog == null) {
-                            showStartFailedDialog(message)
                         }
                     }
                 }

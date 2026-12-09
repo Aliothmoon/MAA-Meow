@@ -362,6 +362,7 @@
     <string name="home_toast_open_shizuku_failed">Failed to open Shizuku. Please make sure Shizuku is installed</string>
     <string name="home_toast_open_service_failed">Failed to open service: %1$s</string>
     <string name="home_toast_close_service_failed">Failed to close service: %1$s</string>
+    <string name="home_toast_close_service_busy">A task is running. Stop it before closing services</string>
     <string name="home_toast_change_resolution_failed">Failed to change resolution: %1$s</string>
     <string name="home_toast_resolution_too_small">Screen size %1$dx%2$d is below the 1280x720 minimum</string>
     <string name="home_toast_reset_resolution_failed">Failed to reset resolution: %1$s</string>
@@ -2031,6 +2032,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="task_start_error_connect_timeout">Timed out while starting MaaCore. Please try again</string>
     <string name="task_start_error_start_failed">MaaCore failed to start. Check the task configuration</string>
     <string name="task_start_error_remote_call_stuck">The service stopped responding and was restarted. Please start the task again</string>
+    <string name="task_start_error_service_unbound">The service was disconnected during startup. Please start the task again</string>
     <string name="task_start_success">MAA started successfully</string>
     <string name="task_start_dialog_failed_title">Start failed</string>
     <string name="task_start_dialog_view_log">View logs</string>
@@ -2790,6 +2792,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="runlog_maa_start_failed">Failed to start MaaCore</string>
     <string name="runlog_remote_connect_failed">Cannot connect to remote service: %1$s</string>
     <string name="runlog_remote_call_stuck">Remote service stopped responding and was restarted; this start was canceled</string>
+    <string name="runlog_remote_unbound_during_start">The privileged service was disconnected during startup (services closed, backend switched, etc.); this start was canceled</string>
     <string name="runlog_task_stopping">Stopping tasks...</string>
     <string name="runlog_task_stopped">Tasks stopped, status: %1$s</string>
     <string name="runlog_run_duration_limit_reached">Run duration limit reached (%1$d min), stopping tasks</string>
