@@ -120,6 +120,30 @@ class RecoveryJournalTest {
         assertNull(RecoveryJournalFile.read(file))
     }
 
+    @Test
+    fun touchDisableModeRestoreValue_persistsDeletesAndIsBackwardCompatible() {
+        val file = File(tempDir.root, "recovery/journal.json")
+        val session = RecoveryJournalSession(file, ownerPid = 55, bootId = "boot-a")
+
+        assertTrue(session.setTouchDisableModeRestoreValue("1"))
+        assertTrue(file.exists())
+        val saved = RecoveryJournalFile.read(file)
+        assertNotNull(saved)
+        assertEquals("1", saved!!.touchDisableModeRestoreValue)
+
+        assertTrue(session.setTouchDisableModeRestoreValue(null))
+        assertFalse(file.exists())
+
+        val legacyFile = File(tempDir.root, "recovery/legacy.json").apply {
+            parentFile?.mkdirs()
+            writeText("""{"version":1,"ownerPid":12,"bootId":"b1","displaySizeForced":true}""")
+        }
+        val legacy = RecoveryJournalFile.read(legacyFile)
+        assertNotNull(legacy)
+        assertTrue(legacy!!.displaySizeForced)
+        assertNull(legacy.touchDisableModeRestoreValue)
+    }
+
     companion object {
         // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次
         @JvmStatic

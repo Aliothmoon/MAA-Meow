@@ -1,6 +1,8 @@
 package com.aliothmoon.maameow.utils.device
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RomDetectorTest {
@@ -59,5 +61,18 @@ class RomDetectorTest {
         assertEquals(Rom("myos", "14.0"), detect("ro.build.rom.id" to "MyOS14.0"))
         assertEquals(Rom("other", ""), detect("ro.build.rom.id" to "lineage_21"))
         assertEquals(Rom("other", ""), detect())
+    }
+
+    @Test
+    fun `isMagicOrEmui 仅命中荣耀与华为系 ROM`() {
+        assertTrue(Rom("magicos", "10.0").isMagicOrEmui)
+        assertTrue(Rom("harmonyos", "4.2.0").isMagicOrEmui)
+        assertTrue(Rom("emui", "10.1.0").isMagicOrEmui)
+
+        assertFalse(Rom("hyperos", "2.0").isMagicOrEmui)
+        assertFalse(Rom("miui", "V14").isMagicOrEmui)
+        assertFalse(Rom("coloros", "V14.0.0").isMagicOrEmui)
+        assertFalse(Rom("originos", "4").isMagicOrEmui)
+        assertFalse(Rom("other", "").isMagicOrEmui)
     }
 }

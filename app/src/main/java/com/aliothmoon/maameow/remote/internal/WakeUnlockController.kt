@@ -231,129 +231,131 @@ object WakeUnlockController {
         val dm = ServiceManager.getDisplayManager()
         val wm = ServiceManager.getWindowManager()
 
-        val wake = when (val check = wakeAndRequireKeyguard(pm, dm, wm, trace)) {
-            is WakeCheck.Done -> return check.resultCode
-            is WakeCheck.Ready -> check
-        }
+        return withColdWakeProximityGuard(pm, trace) {
+            val wake = when (val check = wakeAndRequireKeyguard(pm, dm, wm, trace)) {
+                is WakeCheck.Done -> return check.resultCode
+                is WakeCheck.Ready -> check
+            }
 
-        val secure = wm.isKeyguardSecure(0) ?: false
-        trace.i("keyguard locked, secure=$secure")
+            val secure = wm.isKeyguardSecure(0) ?: false
+            trace.i("keyguard locked, secure=$secure")
 
-        if (!wake.wasOn) {
-            Thread.sleep(POST_WAKE_DISMISS_DELAY_MS)
-            keyguardGoneBeforeInject(wm, "dismiss", trace)?.let { return it }
-        }
+            if (!wake.wasOn) {
+                Thread.sleep(POST_WAKE_DISMISS_DELAY_MS)
+                keyguardGoneBeforeInject(wm, "dismiss", trace)?.let { return it }
+            }
 
-        val dismissWatcher = KeyguardDismissWatcher { event ->
-            trace.i("dismissKeyguard callback: ${event.label}")
-        }
-        if (!wm.dismissKeyguard(dismissWatcher.proxy)) {
-            trace.w("dismissKeyguard unavailable on this ROM")
-            return WakeUnlockResult.UNSUPPORTED
-        }
-        trace.i("dismissKeyguard requested")
+            val dismissWatcher = KeyguardDismissWatcher { event ->
+                trace.i("dismissKeyguard callback: ${event.label}")
+            }
+            if (!wm.dismissKeyguard(dismissWatcher.proxy)) {
+                trace.w("dismissKeyguard unavailable on this ROM")
+                return WakeUnlockResult.UNSUPPORTED
+            }
+            trace.i("dismissKeyguard requested")
 
-        if (!secure) {
-            return if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
-                trace.i("unlocked (insecure keyguard)")
+            if (!secure) {
+                return if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
+                    trace.i("unlocked (insecure keyguard)")
+                    WakeUnlockResult.OK
+                } else {
+                    trace.w("insecure keyguard did not dismiss")
+                    logFailureSnapshot(pm, dm, dismissWatcher, trace)
+                    WakeUnlockResult.CREDENTIAL_REJECTED
+                }
+            }
+
+            if (credential.isEmpty()) {
+                trace.w("secure keyguard but no credential configured")
+                return WakeUnlockResult.CREDENTIAL_REQUIRED
+            }
+            if (credential.any { !it.isDigit() }) {
+                trace.w("only numeric PIN is supported")
+                return WakeUnlockResult.CREDENTIAL_REQUIRED
+            }
+
+            // bouncer 弹出期间 isKeyguardLocked 仍为 true；轮询等待，中途若被系统取消则补请求一次 dismissKeyguard
+            val coldWake = !wake.wasOn
+            val settleMs = bouncerSettleMs(wake.wakeCostMs, coldWake = coldWake)
+            val settleStartMs = SystemClock.elapsedRealtime()
+            when (
+                awaitBouncerReady(
+                    initialSettleMs = settleMs,
+                    maxTotalMs = BOUNCER_SETTLE_MAX_MS,
+                    redismissDelayMs = POST_WAKE_DISMISS_DELAY_MS,
+                    retrySettleMs = BOUNCER_SETTLE_MS,
+                    isKeyguardLocked = { wm.isKeyguardLocked },
+                    consumeRetryableDismiss = dismissWatcher::consumeRetryable,
+                    retryDismiss = { wm.dismissKeyguard(dismissWatcher.proxy) },
+                    onRetry = { event, ok ->
+                        trace.w("dismissKeyguard ${event.label} during settle, retrying once (ok=$ok)")
+                    },
+                )
+            ) {
+                SettleOutcome.ALREADY_UNLOCKED -> {
+                    trace.i("keyguard gone before PIN injection, skipped")
+                    return WakeUnlockResult.OK
+                }
+
+                SettleOutcome.UNSUPPORTED -> {
+                    trace.w("isKeyguardLocked unavailable before PIN injection")
+                    return WakeUnlockResult.UNSUPPORTED
+                }
+
+                SettleOutcome.READY_TO_INJECT -> Unit
+            }
+            val actualSettleMs = SystemClock.elapsedRealtime() - settleStartMs
+            // 位数不进任何日志：logcat 也会在提权进程死亡时被补报
+            trace.i("injecting PIN after ${actualSettleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=$coldWake)")
+
+            val injectStartMs = SystemClock.elapsedRealtime()
+            var events = 0
+            var eventsOk = 0
+            var firstFailureReason: String? = null
+            fun injectKeyStep(ok: Boolean) {
+                events++
+                if (ok) {
+                    eventsOk++
+                } else if (firstFailureReason == null) {
+                    firstFailureReason = InputControlUtils.getLastInjectFailure()
+                }
+            }
+            for (c in credential) {
+                val keyCode = KeyEvent.KEYCODE_0 + (c - '0')
+                injectKeyStep(InputControlUtils.keyDown(keyCode, 0))
+                injectKeyStep(InputControlUtils.keyUp(keyCode, 0))
+                Thread.sleep(DIGIT_GAP_MS)
+            }
+            // 部分 ROM 输完自动解锁，仍锁着才补 ENTER
+            if (wm.isKeyguardLocked != false) {
+                injectKeyStep(InputControlUtils.keyDown(KeyEvent.KEYCODE_ENTER, 0))
+                injectKeyStep(InputControlUtils.keyUp(KeyEvent.KEYCODE_ENTER, 0))
+            }
+            val delivery = Delivery.of(eventsOk, events)
+            val padMs = PIN_INJECT_BUDGET_MS - (SystemClock.elapsedRealtime() - injectStartMs)
+            if (padMs > 0) Thread.sleep(padMs)
+            val reasonNote = if (delivery != Delivery.ALL && !firstFailureReason.isNullOrBlank()) {
+                ", reason=$firstFailureReason"
+            } else {
+                ""
+            }
+            trace.i("PIN injected, delivery=${delivery.label}$reasonNote")
+
+            val pollStartMs = SystemClock.elapsedRealtime()
+            if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
+                trace.i("unlocked (PIN accepted) after ${SystemClock.elapsedRealtime() - pollStartMs}ms")
                 WakeUnlockResult.OK
             } else {
-                trace.w("insecure keyguard did not dismiss")
+                // 不重试，避免连续输错触发系统锁定
+                val cause = if (delivery == Delivery.ALL) {
+                    "wrong PIN, or bouncer was not ready and swallowed the keys"
+                } else {
+                    "key delivery=${delivery.label}: events likely blocked by the system"
+                }
+                trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after PIN injection — $cause")
                 logFailureSnapshot(pm, dm, dismissWatcher, trace)
                 WakeUnlockResult.CREDENTIAL_REJECTED
             }
-        }
-
-        if (credential.isEmpty()) {
-            trace.w("secure keyguard but no credential configured")
-            return WakeUnlockResult.CREDENTIAL_REQUIRED
-        }
-        if (credential.any { !it.isDigit() }) {
-            trace.w("only numeric PIN is supported")
-            return WakeUnlockResult.CREDENTIAL_REQUIRED
-        }
-
-        // bouncer 弹出期间 isKeyguardLocked 仍为 true；轮询等待，中途若被系统取消则补请求一次 dismissKeyguard
-        val coldWake = !wake.wasOn
-        val settleMs = bouncerSettleMs(wake.wakeCostMs, coldWake = coldWake)
-        val settleStartMs = SystemClock.elapsedRealtime()
-        when (
-            awaitBouncerReady(
-                initialSettleMs = settleMs,
-                maxTotalMs = BOUNCER_SETTLE_MAX_MS,
-                redismissDelayMs = POST_WAKE_DISMISS_DELAY_MS,
-                retrySettleMs = BOUNCER_SETTLE_MS,
-                isKeyguardLocked = { wm.isKeyguardLocked },
-                consumeRetryableDismiss = dismissWatcher::consumeRetryable,
-                retryDismiss = { wm.dismissKeyguard(dismissWatcher.proxy) },
-                onRetry = { event, ok ->
-                    trace.w("dismissKeyguard ${event.label} during settle, retrying once (ok=$ok)")
-                },
-            )
-        ) {
-            SettleOutcome.ALREADY_UNLOCKED -> {
-                trace.i("keyguard gone before PIN injection, skipped")
-                return WakeUnlockResult.OK
-            }
-
-            SettleOutcome.UNSUPPORTED -> {
-                trace.w("isKeyguardLocked unavailable before PIN injection")
-                return WakeUnlockResult.UNSUPPORTED
-            }
-
-            SettleOutcome.READY_TO_INJECT -> Unit
-        }
-        val actualSettleMs = SystemClock.elapsedRealtime() - settleStartMs
-        // 位数不进任何日志：logcat 也会在提权进程死亡时被补报
-        trace.i("injecting PIN after ${actualSettleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=$coldWake)")
-
-        val injectStartMs = SystemClock.elapsedRealtime()
-        var events = 0
-        var eventsOk = 0
-        var firstFailureReason: String? = null
-        fun injectKeyStep(ok: Boolean) {
-            events++
-            if (ok) {
-                eventsOk++
-            } else if (firstFailureReason == null) {
-                firstFailureReason = InputControlUtils.getLastInjectFailure()
-            }
-        }
-        for (c in credential) {
-            val keyCode = KeyEvent.KEYCODE_0 + (c - '0')
-            injectKeyStep(InputControlUtils.keyDown(keyCode, 0))
-            injectKeyStep(InputControlUtils.keyUp(keyCode, 0))
-            Thread.sleep(DIGIT_GAP_MS)
-        }
-        // 部分 ROM 输完自动解锁，仍锁着才补 ENTER
-        if (wm.isKeyguardLocked != false) {
-            injectKeyStep(InputControlUtils.keyDown(KeyEvent.KEYCODE_ENTER, 0))
-            injectKeyStep(InputControlUtils.keyUp(KeyEvent.KEYCODE_ENTER, 0))
-        }
-        val delivery = Delivery.of(eventsOk, events)
-        val padMs = PIN_INJECT_BUDGET_MS - (SystemClock.elapsedRealtime() - injectStartMs)
-        if (padMs > 0) Thread.sleep(padMs)
-        val reasonNote = if (delivery != Delivery.ALL && !firstFailureReason.isNullOrBlank()) {
-            ", reason=$firstFailureReason"
-        } else {
-            ""
-        }
-        trace.i("PIN injected, delivery=${delivery.label}$reasonNote")
-
-        val pollStartMs = SystemClock.elapsedRealtime()
-        return if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
-            trace.i("unlocked (PIN accepted) after ${SystemClock.elapsedRealtime() - pollStartMs}ms")
-            WakeUnlockResult.OK
-        } else {
-            // 不重试，避免连续输错触发系统锁定
-            val cause = if (delivery == Delivery.ALL) {
-                "wrong PIN, or bouncer was not ready and swallowed the keys"
-            } else {
-                "key delivery=${delivery.label}: events likely blocked by the system"
-            }
-            trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after PIN injection — $cause")
-            logFailureSnapshot(pm, dm, dismissWatcher, trace)
-            WakeUnlockResult.CREDENTIAL_REJECTED
         }
     }
 
@@ -372,58 +374,60 @@ object WakeUnlockController {
         val dm = ServiceManager.getDisplayManager()
         val wm = ServiceManager.getWindowManager()
 
-        val wake = when (val check = wakeAndRequireKeyguard(pm, dm, wm, trace)) {
-            is WakeCheck.Done -> return check.resultCode
-            is WakeCheck.Ready -> check
-        }
-
-        // 与录制一致，在 keyguard 还在时采样
-        val screen = ScreenGeometry.current() ?: run {
-            trace.w("screen geometry unavailable")
-            return WakeUnlockResult.UNSUPPORTED
-        }
-        if (screen.rotation != gesture.rotation) {
-            trace.w("rotation ${screen.rotation} != recorded ${gesture.rotation}")
-            return WakeUnlockResult.GESTURE_SCREEN_MISMATCH
-        }
-        if (screen.width != gesture.screenWidth || screen.height != gesture.screenHeight) {
-            trace.w(
-                "screen ${screen.width}x${screen.height} != recorded" +
-                        " ${gesture.screenWidth}x${gesture.screenHeight}, scaling"
-            )
-        }
-
-        // 录制起点就是亮屏后的锁屏首屏，这里不能再 dismissKeyguard 打乱状态
-        val coldWake = !wake.wasOn
-        val settleMs = gestureSettleMs(wake.wakeCostMs, coldWake = coldWake)
-        Thread.sleep(settleMs)
-        keyguardGoneBeforeInject(wm, "gesture", trace)?.let { return it }
-        val actions = UnlockGestureReplay.timeline(gesture, screen.width, screen.height)
-        if (actions.none { it is InjectAction.Down }) {
-            trace.w("gesture has nothing to replay")
-            return WakeUnlockResult.GESTURE_EMPTY
-        }
-        pm.userActivity(0)
-        // 不报步数：点按录的手势步数就是 PIN 位数
-        trace.i("replaying gesture after ${settleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=$coldWake)")
-        val stats = UnlockGestureReplay.execute(actions, onKeepAwake = { pm.userActivity(0) })
-        pm.userActivity(0)
-        trace.i("replay done, injected $stats")
-
-        val pollStartMs = SystemClock.elapsedRealtime()
-        return if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
-            trace.i("unlocked (gesture accepted) after ${SystemClock.elapsedRealtime() - pollStartMs}ms")
-            WakeUnlockResult.OK
-        } else {
-            // 与 PIN 一致：不重试，避免连错触发系统锁定
-            val cause = if (stats.allAccepted) {
-                "all injected: stale trajectory, or keyguard ignores injected events"
-            } else {
-                "some injections not delivered: events likely blocked by the system"
+        return withColdWakeProximityGuard(pm, trace) {
+            val wake = when (val check = wakeAndRequireKeyguard(pm, dm, wm, trace)) {
+                is WakeCheck.Done -> return check.resultCode
+                is WakeCheck.Ready -> check
             }
-            trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after gesture replay — $cause")
-            logFailureSnapshot(pm, dm, dismissWatcher = null, trace = trace)
-            WakeUnlockResult.CREDENTIAL_REJECTED
+
+            // 与录制一致，在 keyguard 还在时采样
+            val screen = ScreenGeometry.current() ?: run {
+                trace.w("screen geometry unavailable")
+                return WakeUnlockResult.UNSUPPORTED
+            }
+            if (screen.rotation != gesture.rotation) {
+                trace.w("rotation ${screen.rotation} != recorded ${gesture.rotation}")
+                return WakeUnlockResult.GESTURE_SCREEN_MISMATCH
+            }
+            if (screen.width != gesture.screenWidth || screen.height != gesture.screenHeight) {
+                trace.w(
+                    "screen ${screen.width}x${screen.height} != recorded" +
+                            " ${gesture.screenWidth}x${gesture.screenHeight}, scaling"
+                )
+            }
+
+            // 录制起点就是亮屏后的锁屏首屏，这里不能再 dismissKeyguard 打乱状态
+            val coldWake = !wake.wasOn
+            val settleMs = gestureSettleMs(wake.wakeCostMs, coldWake = coldWake)
+            Thread.sleep(settleMs)
+            keyguardGoneBeforeInject(wm, "gesture", trace)?.let { return it }
+            val actions = UnlockGestureReplay.timeline(gesture, screen.width, screen.height)
+            if (actions.none { it is InjectAction.Down }) {
+                trace.w("gesture has nothing to replay")
+                return WakeUnlockResult.GESTURE_EMPTY
+            }
+            pm.userActivity(0)
+            // 不报步数：点按录的手势步数就是 PIN 位数
+            trace.i("replaying gesture after ${settleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=$coldWake)")
+            val stats = UnlockGestureReplay.execute(actions, onKeepAwake = { pm.userActivity(0) })
+            pm.userActivity(0)
+            trace.i("replay done, injected $stats")
+
+            val pollStartMs = SystemClock.elapsedRealtime()
+            if (pollUntil(KEYGUARD_GONE_TIMEOUT_MS) { wm.isKeyguardLocked == false }) {
+                trace.i("unlocked (gesture accepted) after ${SystemClock.elapsedRealtime() - pollStartMs}ms")
+                WakeUnlockResult.OK
+            } else {
+                // 与 PIN 一致：不重试，避免连错触发系统锁定
+                val cause = if (stats.allAccepted) {
+                    "all injected: stale trajectory, or keyguard ignores injected events"
+                } else {
+                    "some injections not delivered: events likely blocked by the system"
+                }
+                trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after gesture replay — $cause")
+                logFailureSnapshot(pm, dm, dismissWatcher = null, trace = trace)
+                WakeUnlockResult.CREDENTIAL_REJECTED
+            }
         }
     }
 
@@ -464,8 +468,39 @@ object WakeUnlockController {
             }
         }
 
+    /**
+     * 冷唤醒（息屏/AOD）期间临时压制荣耀/华为系 touch_disable_mode，覆盖整个解锁流程后在 finally 恢复；
+     * 已亮屏时不动系统设置，避免干扰正常使用。
+     */
+    private inline fun <T> withColdWakeProximityGuard(
+        pm: PowerManager,
+        trace: WakeTrace,
+        block: () -> T,
+    ): T {
+        val token = if (pm.isScreenOnOrNull(0) == false) {
+            TouchDisableModeGuard.suppress(onInfo = trace::i, onWarn = trace::w)
+        } else {
+            TouchDisableModeGuard.SuppressToken.NOOP
+        }
+        return try {
+            block()
+        } finally {
+            TouchDisableModeGuard.release(token, onInfo = trace::i, onWarn = trace::w)
+        }
+    }
+
     /** 只亮屏，不碰 keyguard；录制手势时用，和回放走同一条唤醒路径 */
-    fun wakeScreen(): Boolean = ensureScreenOn(ServiceManager.getPowerManager(), WakeTrace())
+    fun wakeScreen(): Boolean {
+        val pm = ServiceManager.getPowerManager()
+        val dm = ServiceManager.getDisplayManager()
+        val trace = WakeTrace()
+        return withColdWakeProximityGuard(pm, trace) {
+            val initialDisplay = dm.getDisplayState(0)
+            if (!ensureScreenOn(pm, trace)) return@withColdWakeProximityGuard false
+            waitForDisplayOn(dm, initialDisplay)
+            true
+        }
+    }
 
     /** 每次解锁换一份 trace，异常时也留下已走到的步骤 */
     private inline fun <T> traced(what: String, block: (WakeTrace) -> T): T {

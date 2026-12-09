@@ -37,6 +37,7 @@ import com.aliothmoon.maameow.remote.internal.ScreenManager
 import com.aliothmoon.maameow.remote.internal.StaleFrameGuard
 import com.aliothmoon.maameow.remote.internal.SystemLogDump
 import com.aliothmoon.maameow.remote.internal.ThreadDump
+import com.aliothmoon.maameow.remote.internal.TouchDisableModeGuard
 import java.util.concurrent.atomic.AtomicBoolean
 import com.aliothmoon.maameow.remote.internal.WakeUnlockController
 import com.aliothmoon.maameow.remote.internal.XmsfFirewall
@@ -82,6 +83,7 @@ class RemoteServiceImpl : RemoteService.Stub() {
             RecoveryCoordinator.runEmergencyCleanupUnderLease {
                 cleanupStep("display size") { ScreenManager.destroy() }
                 cleanupStep("display power") { PowerController.destroy() }
+                cleanupStep("touch disable mode") { TouchDisableModeGuard.restoreIfNeeded() }
                 cleanupStep("game audio") { GameAudioMuteController.restoreAll() }
                 cleanupStep("xmsf firewall") { XmsfFirewall.restoreIfNeeded() }
             }
@@ -663,16 +665,23 @@ class RemoteServiceImpl : RemoteService.Stub() {
     override fun lockAndSleep(): Int = WakeUnlockController.lockAndSleep()
 
     /** @return [com.aliothmoon.maameow.constant.WakeUnlockResult] */
-    override fun testUnlock(type: String?, payload: String?): Int =
-        WakeUnlockController.testUnlock(type.orEmpty(), payload.orEmpty())
+    override fun testUnlock(type: String?, payload: String?): Int {
+        ensureRecoveryReady()
+        return WakeUnlockController.testUnlock(type.orEmpty(), payload.orEmpty())
+    }
 
-    override fun wakeAndLaunch(type: String?, payload: String?, launchIntent: Intent?): WakeOutcome =
-        WakeUnlockController.wakeAndLaunch(type, payload.orEmpty(), launchIntent)
+    override fun wakeAndLaunch(type: String?, payload: String?, launchIntent: Intent?): WakeOutcome {
+        ensureRecoveryReady()
+        return WakeUnlockController.wakeAndLaunch(type, payload.orEmpty(), launchIntent)
+    }
 
     override fun getLastWakeTrace(sinceElapsedMs: Long): String =
         WakeUnlockController.lastTrace(sinceElapsedMs)
 
-    override fun startGestureRecord(timeoutMs: Int) = GestureRecorder.start(timeoutMs)
+    override fun startGestureRecord(timeoutMs: Int) {
+        ensureRecoveryReady()
+        GestureRecorder.start(timeoutMs)
+    }
 
     /** @return [com.aliothmoon.maameow.domain.models.GestureRecordResult] 的 JSON */
     override fun pollGestureRecord(): String = GestureRecorder.poll()

@@ -3216,4 +3216,6 @@
     <string name="settings_lab_empty_desc">실험실에는 현재 기기와 시스템에 적용되는 테스트 항목만 표시됩니다.</string>
     <string name="settings_lab_reset_all">모두 끄기</string>
     <string name="settings_lab_reset_done">모든 실험실 기능을 껐습니다</string>
+    <string name="lab_magicos_skip_proximity_wnd_title">깨울 때 오작동 방지 화면 건너뛰기</string>
+    <string name="lab_magicos_skip_proximity_wnd_desc">Honor / Huawei 기기에서 꺼진 화면을 깨울 때 오작동 방지 화면이 표시되어 자동 잠금 해제와 제스처 녹화를 막을 수 있습니다. 켜면 깨우기 및 잠금 해제 중에만 오작동 방지 모드를 잠시 끄고 끝나면 복원합니다.</string>
 </resources>

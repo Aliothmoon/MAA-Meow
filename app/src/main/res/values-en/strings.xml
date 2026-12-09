@@ -3160,4 +3160,6 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="settings_lab_empty_desc">Labs only shows experimental features applicable to your device and system.</string>
     <string name="settings_lab_reset_all">Turn off all</string>
     <string name="settings_lab_reset_done">All lab features turned off</string>
+    <string name="lab_magicos_skip_proximity_wnd_title">Skip accidental-touch overlay on wake</string>
+    <string name="lab_magicos_skip_proximity_wnd_desc">On Honor / Huawei devices, waking from screen-off may show an accidental-touch overlay that blocks auto-unlock and gesture recording. When enabled, accidental-touch protection is turned off only during wake-up and unlock, then restored.</string>
 </resources>

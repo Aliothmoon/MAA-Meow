@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.remote.recovery
 import com.aliothmoon.maameow.remote.internal.GameAudioMuteController
 import com.aliothmoon.maameow.remote.internal.PowerController
 import com.aliothmoon.maameow.remote.internal.ScreenManager
+import com.aliothmoon.maameow.remote.internal.TouchDisableModeGuard
 import com.aliothmoon.maameow.remote.internal.XmsfFirewall
 import com.aliothmoon.maameow.third.Ln
 
@@ -11,6 +12,7 @@ interface RecoveryActions {
     fun restorePanelIfAwake(): Boolean
     fun restoreAudio(record: AudioMuteRecord, sameBoot: Boolean): Boolean
     fun restoreXmsf(): Boolean
+    fun restoreTouchDisableMode(value: String): Boolean
 }
 
 object SystemRecoveryActions : RecoveryActions {
@@ -20,6 +22,8 @@ object SystemRecoveryActions : RecoveryActions {
         GameAudioMuteController.restoreStandalone(record, sameBoot)
 
     override fun restoreXmsf(): Boolean = XmsfFirewall.restoreIfNeeded()
+    override fun restoreTouchDisableMode(value: String): Boolean =
+        TouchDisableModeGuard.restoreStandalone(value)
 }
 
 object RecoveryExecutor {
@@ -36,7 +40,8 @@ object RecoveryExecutor {
         Ln.i(
             "$TAG: recovering ownerPid=${journal.ownerPid} sameBoot=$sameBoot " +
                 "display=${journal.displaySizeForced} panel=${journal.panelOff} " +
-                "audio=${journal.mutedAudio.size} xmsf=${journal.xmsfCut}"
+                "audio=${journal.mutedAudio.size} xmsf=${journal.xmsfCut} " +
+                "touchDisable=${journal.touchDisableModeRestoreValue != null}"
         )
 
         var remainDisplay = false
@@ -73,6 +78,14 @@ object RecoveryExecutor {
             }
         }
 
+        var remainTouchDisable: String? = null
+        val pendingTouchDisable = journal.touchDisableModeRestoreValue
+        if (pendingTouchDisable != null) {
+            // Settings.System 持久化跨重启，无论 sameBoot 与否都须恢复
+            val ok = runStep("touch_disable_mode") { actions.restoreTouchDisableMode(pendingTouchDisable) }
+            if (!ok) remainTouchDisable = pendingTouchDisable
+        }
+
         return RecoveryJournal(
             ownerPid = 0,
             bootId = currentBootId,
@@ -80,6 +93,7 @@ object RecoveryExecutor {
             panelOff = remainPanel,
             xmsfCut = remainXmsf,
             mutedAudio = remainAudio,
+            touchDisableModeRestoreValue = remainTouchDisable,
         )
     }
 

@@ -10,6 +10,7 @@ import io.mockk.unmockkStatic
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
@@ -37,13 +38,22 @@ class RecoveryExecutorTest {
             panelOff = true,
             xmsfCut = true,
             mutedAudio = linkedMapOf(recA.key to recA, recB.key to recB),
+            touchDisableModeRestoreValue = "1",
         )
 
         val remaining = RecoveryExecutor.recover(journal, currentBootId = "boot-1", actions = actions)
 
         assertTrue(remaining.isEmpty)
+        assertNull(remaining.touchDisableModeRestoreValue)
         assertEquals(
-            listOf("display_size", "panel", "audio:com.game.a:true", "audio:com.game.b:true", "xmsf"),
+            listOf(
+                "display_size",
+                "panel",
+                "audio:com.game.a:true",
+                "audio:com.game.b:true",
+                "xmsf",
+                "touch_disable_mode:1",
+            ),
             actions.calls,
         )
     }
@@ -60,13 +70,14 @@ class RecoveryExecutorTest {
             panelOff = true,
             xmsfCut = true,
             mutedAudio = linkedMapOf(recAppOps.key to recAppOps, recPlayers.key to recPlayers),
+            touchDisableModeRestoreValue = "1",
         )
 
         val remaining = RecoveryExecutor.recover(journal, currentBootId = "boot-new", actions = actions)
 
         assertTrue(remaining.isEmpty)
         assertEquals(
-            listOf("display_size", "audio:com.game.a:false", "audio:com.game.b:false"),
+            listOf("display_size", "audio:com.game.a:false", "audio:com.game.b:false", "touch_disable_mode:1"),
             actions.calls,
         )
     }
@@ -78,6 +89,7 @@ class RecoveryExecutorTest {
             panelThrows = true,
             failAudio = setOf("com.game.b"),
             xmsfOk = false,
+            touchDisableOk = false,
         )
         val recA = AudioMuteRecord("com.game.a", 10100, AudioMuteKind.APPOPS, 0)
         val recB = AudioMuteRecord("com.game.b", 10101, AudioMuteKind.APPOPS, 3)
@@ -88,6 +100,7 @@ class RecoveryExecutorTest {
             panelOff = true,
             xmsfCut = true,
             mutedAudio = linkedMapOf(recA.key to recA, recB.key to recB),
+            touchDisableModeRestoreValue = "1",
         )
 
         val remaining = RecoveryExecutor.recover(journal, currentBootId = "boot-1", actions = actions)
@@ -97,6 +110,7 @@ class RecoveryExecutorTest {
         assertTrue(remaining.panelOff)
         assertTrue(remaining.xmsfCut)
         assertEquals(mapOf(recB.key to recB), remaining.mutedAudio)
+        assertEquals("1", remaining.touchDisableModeRestoreValue)
     }
 
     private class FakeActions(
@@ -104,6 +118,7 @@ class RecoveryExecutorTest {
         private val panelThrows: Boolean = false,
         private val failAudio: Set<String> = emptySet(),
         private val xmsfOk: Boolean = true,
+        private val touchDisableOk: Boolean = true,
     ) : RecoveryActions {
         val calls = mutableListOf<String>()
 
@@ -126,6 +141,11 @@ class RecoveryExecutorTest {
         override fun restoreXmsf(): Boolean {
             calls += "xmsf"
             return xmsfOk
+        }
+
+        override fun restoreTouchDisableMode(value: String): Boolean {
+            calls += "touch_disable_mode:$value"
+            return touchDisableOk
         }
     }
 

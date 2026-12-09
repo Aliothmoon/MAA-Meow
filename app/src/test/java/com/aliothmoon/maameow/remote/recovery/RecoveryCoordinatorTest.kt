@@ -193,6 +193,7 @@ class RecoveryCoordinatorTest {
             override fun restorePanelIfAwake() = true
             override fun restoreAudio(record: AudioMuteRecord, sameBoot: Boolean) = true
             override fun restoreXmsf() = true
+            override fun restoreTouchDisableMode(value: String) = true
         }
 
         val crashThread = Thread {
@@ -508,6 +509,11 @@ class RecoveryCoordinatorTest {
 
         override fun restoreXmsf(): Boolean {
             calls += "xmsf"
+            return true
+        }
+
+        override fun restoreTouchDisableMode(value: String): Boolean {
+            calls += "touch_disable_mode:$value"
             return true
         }
     }

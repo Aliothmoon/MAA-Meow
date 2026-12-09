@@ -5,6 +5,7 @@ import java.util.Locale
 internal data class Rom(val name: String, val version: String) {
     val isXiaomi: Boolean get() = name == "hyperos" || name == "miui"
     val isColorOs: Boolean get() = name == "coloros"
+    val isMagicOrEmui: Boolean get() = name == "magicos" || name == "harmonyos" || name == "emui"
 }
 
 /**

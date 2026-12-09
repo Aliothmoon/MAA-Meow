@@ -42,9 +42,11 @@ data class RecoveryJournal(
     val panelOff: Boolean = false,
     val xmsfCut: Boolean = false,
     val mutedAudio: Map<String, AudioMuteRecord> = emptyMap(),
+    val touchDisableModeRestoreValue: String? = null,
 ) {
     val isEmpty: Boolean
-        get() = !displaySizeForced && !panelOff && !xmsfCut && mutedAudio.isEmpty()
+        get() = !displaySizeForced && !panelOff && !xmsfCut && mutedAudio.isEmpty() &&
+            touchDisableModeRestoreValue == null
 
     companion object {
         const val CURRENT_VERSION = 1
@@ -157,6 +159,10 @@ class RecoveryJournalSession(
         update { if (xmsfCut == cut) this else copy(xmsfCut = cut) }
 
     @Synchronized
+    fun setTouchDisableModeRestoreValue(value: String?): Boolean =
+        update { if (touchDisableModeRestoreValue == value) this else copy(touchDisableModeRestoreValue = value) }
+
+    @Synchronized
     fun putMutedAudio(record: AudioMuteRecord): Boolean = update {
         val current = mutedAudio[record.key]
         if (current == record) return@update this
@@ -233,6 +239,9 @@ object RecoveryJournalStore {
 
     fun setXmsfCut(cut: Boolean): Boolean =
         session?.setXmsfCut(cut) ?: true
+
+    fun setTouchDisableModeRestoreValue(value: String?): Boolean =
+        session?.setTouchDisableModeRestoreValue(value) ?: true
 
     fun putMutedAudio(record: AudioMuteRecord): Boolean =
         session?.putMutedAudio(record) ?: true
