@@ -86,15 +86,15 @@ fun LabSettingsView(
                 SettingsGroupCard {
                     SettingsDividedColumn {
                         items.forEach { item ->
-                            val description = stringResource(item.feature.descriptionRes)
                             SettingsSegment {
                                 SettingSwitchItem(
                                     title = stringResource(item.feature.titleRes),
                                     description = if (item.applicable) {
-                                        description
+                                        null
                                     } else {
-                                        "$description\n${stringResource(R.string.settings_lab_not_applicable)}"
+                                        stringResource(R.string.settings_lab_not_applicable)
                                     },
+                                    info = stringResource(item.feature.descriptionRes),
                                     contentColor = contentColor,
                                     checked = item.enabled,
                                     enabled = item.applicable,

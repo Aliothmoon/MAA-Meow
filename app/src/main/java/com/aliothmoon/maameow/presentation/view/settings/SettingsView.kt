@@ -1098,7 +1098,7 @@ fun SettingsView(
                             SettingSearchTarget(R.string.settings_lab_title) {
                                 SettingClickItem(
                                     title = stringResource(R.string.settings_lab_title),
-                                    description = stringResource(R.string.settings_lab_desc),
+                                    info = stringResource(R.string.settings_lab_desc),
                                     icon = Icons.Rounded.Science,
                                     badge = if (enabledLabCount > 0) {
                                         stringResource(R.string.settings_lab_enabled_count, enabledLabCount)
