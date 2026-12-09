@@ -30,6 +30,7 @@ import com.aliothmoon.maameow.domain.launch.LaunchSession
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.TaskExecutionService
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
+import com.aliothmoon.maameow.manager.PrimaryScreenKeepOnSync
 import com.aliothmoon.maameow.overlay.screensaver.ScreenSaverOverlayManager
 import com.aliothmoon.maameow.presentation.PallasDrunkHost
 import com.aliothmoon.maameow.presentation.ProvideInputFocusManager
@@ -78,6 +79,7 @@ class MainActivity : AppCompatActivity(), PipHost {
     private val achievementRepository: AchievementRepository by inject()
     private val compositionService: MaaCompositionService by inject()
     private val screenSaverManager: ScreenSaverOverlayManager by inject()
+    private val primaryScreenKeepOnSync: PrimaryScreenKeepOnSync by inject()
     private val pallasDrunkState: PallasDrunkState by inject()
     private val backgroundTaskViewModel: BackgroundTaskViewModel by viewModel()
 
@@ -216,13 +218,21 @@ class MainActivity : AppCompatActivity(), PipHost {
                     // 确保系统不会自动休眠/锁屏而中断正在运行的任务，硬件熄屏也无需再维护状态。
                     // 倒计时也常亮，免得待机触发后又锁屏
                     hwFeatureEnabled || taskActive || saverShowing || launching
-                }.distinctUntilChanged().collect { keepOn ->
-                    if (keepOn) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }.distinctUntilChanged()
+                    .let { flow ->
+                        try {
+                            flow.collect { keepOn ->
+                                if (keepOn) {
+                                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                } else {
+                                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                }
+                                primaryScreenKeepOnSync.setActivityKeepOn(keepOn)
+                            }
+                        } finally {
+                            primaryScreenKeepOnSync.setActivityKeepOn(false)
+                        }
                     }
-                }
             }
         }
     }

@@ -138,6 +138,7 @@ import com.aliothmoon.maameow.maa.callback.TaskChainHandler
 import com.aliothmoon.maameow.maa.callback.TaskChainStatusTracker
 import com.aliothmoon.maameow.maa.callback.ToolboxResultCollector
 import com.aliothmoon.maameow.manager.PermissionManager
+import com.aliothmoon.maameow.manager.PrimaryScreenKeepOnSync
 import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteGameAudioAdapter
 import com.aliothmoon.maameow.manager.RemoteScreenPowerController
@@ -425,6 +426,7 @@ val appModule = module {
 
     singleOf(::BorderOverlayManager)
     singleOf(::ScreenSaverOverlayManager) { bind<ScreenSaverController>() }
+    single { PrimaryScreenKeepOnSync(get()) }
     singleOf(::RemoteScreenPowerController) { bind<ScreenPowerController>() }
     singleOf(::OverlayViewModelOwner)
     singleOf(::OverlayController)

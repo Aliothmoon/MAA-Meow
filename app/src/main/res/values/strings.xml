@@ -3218,6 +3218,8 @@
     <string name="settings_lab_empty_desc">实验室仅展示适用于当前机型与系统的测试项目。</string>
     <string name="settings_lab_reset_all">全部关闭</string>
     <string name="settings_lab_reset_done">已关闭所有实验室功能</string>
+    <string name="lab_hyperos_dim_keep_alive_title">后台运行防主屏变暗</string>
+    <string name="lab_hyperos_dim_keep_alive_desc">小米机型主屏常亮约 3 分钟后会转入变暗态并拦截触控，后台任务的点击随之失效。开启后，在后台运行期间定期刷新主屏活动；主屏已熄灭时不会唤醒</string>
     <string name="lab_magicos_skip_proximity_wnd_title">唤醒时跳过防误触遮罩</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">荣耀 / 华为机型从息屏唤醒时可能弹出防误触遮罩，挡住自动解锁与手势录制。开启后，仅在唤醒解锁期间临时关闭防误触模式，结束后自动恢复</string>
 </resources>

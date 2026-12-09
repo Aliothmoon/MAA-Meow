@@ -34,6 +34,7 @@ import com.aliothmoon.maameow.koin.useCaseModule
 import com.aliothmoon.maameow.koin.viewModelModule
 import com.aliothmoon.maameow.manager.LogcatRetention
 import com.aliothmoon.maameow.manager.LabRemoteSync
+import com.aliothmoon.maameow.manager.PrimaryScreenKeepOnSync
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.overlay.OverlayController
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
@@ -138,6 +139,7 @@ class MaaApplication : Application() {
         applicationScope.launch { get<ProcessExitRecorder>().recordSelf() }
         RemoteServiceManager.initialize(this, appSettingsManager, labSettingsManager, pathConfig)
         get<LabRemoteSync>().start()
+        get<PrimaryScreenKeepOnSync>().start()
         overlayController.setup()
         unifiedStateDispatcher.start()
         get<GameMetadataLoader>().start()

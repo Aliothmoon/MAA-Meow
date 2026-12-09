@@ -577,6 +577,10 @@ class RemoteServiceImpl : RemoteService.Stub() {
         }
     }
 
+    override fun setPrimaryScreenKeepOn(enabled: Boolean) {
+        PowerController.setPrimaryScreenKeepOn(enabled)
+    }
+
     private fun syncUserActivityKeepAlive() = synchronized(keepAliveLock) {
         val target = PowerController.targetKeepAliveDisplay(
             backgroundDisplayId(),

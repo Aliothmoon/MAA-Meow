@@ -32,9 +32,17 @@ class LabFeature(
 
 object LabFeatures {
     // 提权进程按 id 查 RemoteLabFlags，用 const 免得触发 all 的初始化
+    const val HYPEROS_DIM_KEEP_ALIVE = "hyperos_dim_keep_alive"
     const val MAGICOS_SKIP_PROXIMITY_WND = "magicos_skip_proximity_wnd"
 
     val all: List<LabFeature> = listOf(
+        LabFeature(
+            id = HYPEROS_DIM_KEEP_ALIVE,
+            titleRes = R.string.lab_hyperos_dim_keep_alive_title,
+            descriptionRes = R.string.lab_hyperos_dim_keep_alive_desc,
+            syncToRemote = true,
+            applicable = { RomDetector.current.isXiaomi },
+        ),
         LabFeature(
             id = MAGICOS_SKIP_PROXIMITY_WND,
             titleRes = R.string.lab_magicos_skip_proximity_wnd_title,

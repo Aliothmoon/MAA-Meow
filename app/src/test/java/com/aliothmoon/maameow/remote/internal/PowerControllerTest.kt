@@ -2,14 +2,19 @@ package com.aliothmoon.maameow.remote.internal
 
 import android.os.IBinder
 import com.aliothmoon.maameow.constant.AndroidVersions
+import com.aliothmoon.maameow.domain.models.LabFeatures
 import com.aliothmoon.maameow.third.Ln
 import com.aliothmoon.maameow.third.wrappers.SurfaceControl
+import com.aliothmoon.maameow.utils.device.Rom
+import com.aliothmoon.maameow.utils.device.RomDetector
 import io.mockk.clearStaticMockk
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.runs
+import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.util.concurrent.CountDownLatch
@@ -38,6 +43,7 @@ class PowerControllerTest {
     @Before
     fun setUp() {
         clearStaticMockk(SurfaceControl::class, Ln::class)
+        every { RomDetector.current } returns Rom("other", "")
         PowerController.systemAwake = { awake }
         every { SurfaceControl.getBuiltInDisplay() } returns display
         every { SurfaceControl.setDisplayPowerMode(any(), any()) } returns true
@@ -45,11 +51,14 @@ class PowerControllerTest {
         every { Ln.w(any()) } just runs
         every { Ln.e(any()) } just runs
         every { Ln.e(any(), any()) } just runs
+        RemoteLabFlags.update(setOf(LabFeatures.HYPEROS_DIM_KEEP_ALIVE))
     }
 
     @After
     fun tearDown() {
         PowerController.stopUserActivityKeepAlive()
+        PowerController.setPrimaryScreenKeepOn(false)
+        RemoteLabFlags.update(emptySet())
         PowerController.setDisplayPower(true)
         PowerController.systemAwake = defaultSystemAwake
         PowerController.ops = defaultOps
@@ -61,11 +70,17 @@ class PowerControllerTest {
         // 静态 mock 每个用例重挂一次要 0.2 秒左右，整类只挂一次，用例之间清掉记录与桩
         @JvmStatic
         @BeforeClass
-        fun mockStatics() = mockkStatic(SurfaceControl::class, Ln::class)
+        fun mockStatics() {
+            mockkStatic(SurfaceControl::class, Ln::class)
+            mockkObject(RomDetector)
+        }
 
         @JvmStatic
         @AfterClass
-        fun unmockStatics() = unmockkStatic(SurfaceControl::class, Ln::class)
+        fun unmockStatics() {
+            unmockkObject(RomDetector)
+            unmockkStatic(SurfaceControl::class, Ln::class)
+        }
     }
 
     /** 关屏失败也留恢复标记，多屏可能只关掉了一部分 */
@@ -305,11 +320,153 @@ class PowerControllerTest {
         verify(exactly = 1) { Ln.w(match { it.contains("wake failed") }) }
     }
 
+    @Test
+    fun keepAlive_xiaomiOwnGroupPrimaryKeepOn_pokesPrimaryPeriodicallyAndStopsOnClear() {
+        every { RomDetector.current } returns Rom("hyperos", "2.0")
+        val poked = mutableListOf<Int>()
+        val sleepEntered = LinkedBlockingQueue<CountDownLatch>()
+        val fake = FakeOps(groupId = 1, displayAwake = true, primaryAwake = true) {
+            synchronized(poked) { poked += it }
+        }
+        PowerController.ops = fake
+        PowerController.sleepMs = {
+            val gate = CountDownLatch(1)
+            sleepEntered.put(gate)
+            assertTrue(gate.await(5, TimeUnit.SECONDS))
+        }
+
+        PowerController.setPrimaryScreenKeepOn(true)
+        PowerController.startUserActivityKeepAlive(46)
+
+        // 第 0 拍立即刷新主屏，第 8 拍再次刷新主屏；第 9 拍关闭常亮后不再刷新
+        repeat(10) { tick ->
+            val gate = sleepEntered.poll(2, TimeUnit.SECONDS)!!
+            if (tick == 8) PowerController.setPrimaryScreenKeepOn(false)
+            if (tick == 9) PowerController.stopUserActivityKeepAlive()
+            gate.countDown()
+        }
+
+        val primaryPokes = synchronized(poked) { poked.count { it == PrimaryDisplayManager.DISPLAY_ID } }
+        val vdPokes = synchronized(poked) { poked.count { it == 46 } }
+        assertEquals(2, primaryPokes)
+        assertEquals(10, vdPokes)
+        assertTrue(fake.wokenDisplays.isEmpty())
+    }
+
+    @Test
+    fun keepAlive_nonXiaomiOrKeepOnOff_neverPokesPrimary() {
+        val poked = mutableListOf<Int>()
+        val sleepEntered = LinkedBlockingQueue<CountDownLatch>()
+        val fake = FakeOps(groupId = 1, displayAwake = true, primaryAwake = true) {
+            synchronized(poked) { poked += it }
+        }
+        PowerController.ops = fake
+        PowerController.sleepMs = {
+            val gate = CountDownLatch(1)
+            sleepEntered.put(gate)
+            assertTrue(gate.await(5, TimeUnit.SECONDS))
+        }
+
+        PowerController.setPrimaryScreenKeepOn(true)
+        PowerController.startUserActivityKeepAlive(46)
+        repeat(3) { tick ->
+            val gate = sleepEntered.poll(2, TimeUnit.SECONDS)!!
+            if (tick == 2) PowerController.stopUserActivityKeepAlive()
+            gate.countDown()
+        }
+
+        assertEquals(0, synchronized(poked) { poked.count { it == PrimaryDisplayManager.DISPLAY_ID } })
+    }
+
+    @Test
+    fun keepAlive_xiaomiLabFlagOff_neverPokesPrimary() {
+        every { RomDetector.current } returns Rom("hyperos", "2.0")
+        RemoteLabFlags.update(emptySet())
+        val poked = mutableListOf<Int>()
+        val sleepEntered = LinkedBlockingQueue<CountDownLatch>()
+        val fake = FakeOps(groupId = 1, displayAwake = true, primaryAwake = true) {
+            synchronized(poked) { poked += it }
+        }
+        PowerController.ops = fake
+        PowerController.sleepMs = {
+            val gate = CountDownLatch(1)
+            sleepEntered.put(gate)
+            assertTrue(gate.await(5, TimeUnit.SECONDS))
+        }
+
+        PowerController.setPrimaryScreenKeepOn(true)
+        PowerController.startUserActivityKeepAlive(46)
+        repeat(3) { tick ->
+            val gate = sleepEntered.poll(2, TimeUnit.SECONDS)!!
+            if (tick == 2) PowerController.stopUserActivityKeepAlive()
+            gate.countDown()
+        }
+
+        assertEquals(0, synchronized(poked) { poked.count { it == PrimaryDisplayManager.DISPLAY_ID } })
+        assertEquals(3, synchronized(poked) { poked.count { it == 46 } })
+    }
+
+    @Test
+    fun keepAlive_xiaomiPrimaryAsleepOrUnknown_neverPokesOrWakesPrimary() {
+        every { RomDetector.current } returns Rom("hyperos", "2.0")
+        val poked = mutableListOf<Int>()
+        val sleepEntered = LinkedBlockingQueue<CountDownLatch>()
+        val fake = FakeOps(groupId = 1, displayAwake = true, primaryAwake = false) {
+            synchronized(poked) { poked += it }
+        }
+        PowerController.ops = fake
+        PowerController.sleepMs = {
+            val gate = CountDownLatch(1)
+            sleepEntered.put(gate)
+            assertTrue(gate.await(5, TimeUnit.SECONDS))
+        }
+
+        PowerController.setPrimaryScreenKeepOn(true)
+        PowerController.startUserActivityKeepAlive(46)
+        repeat(9) { tick ->
+            val gate = sleepEntered.poll(2, TimeUnit.SECONDS)!!
+            if (tick == 7) fake.primaryAwake = null
+            if (tick == 8) PowerController.stopUserActivityKeepAlive()
+            gate.countDown()
+        }
+
+        assertEquals(0, synchronized(poked) { poked.count { it == PrimaryDisplayManager.DISPLAY_ID } })
+        assertTrue(fake.wokenDisplays.isEmpty())
+    }
+
+    @Test
+    fun keepAlive_xiaomiSharedGroup0_doesNotDoublePokePrimary() {
+        every { RomDetector.current } returns Rom("hyperos", "2.0")
+        val poked = mutableListOf<Int>()
+        val sleepEntered = LinkedBlockingQueue<CountDownLatch>()
+        val fake = FakeOps(groupId = 0, displayAwake = true, primaryAwake = true) {
+            synchronized(poked) { poked += it }
+        }
+        PowerController.ops = fake
+        PowerController.sleepMs = {
+            val gate = CountDownLatch(1)
+            sleepEntered.put(gate)
+            assertTrue(gate.await(5, TimeUnit.SECONDS))
+        }
+
+        PowerController.setPrimaryScreenKeepOn(true)
+        PowerController.startUserActivityKeepAlive(46)
+        repeat(3) { tick ->
+            val gate = sleepEntered.poll(2, TimeUnit.SECONDS)!!
+            if (tick == 2) PowerController.stopUserActivityKeepAlive()
+            gate.countDown()
+        }
+
+        assertEquals(0, synchronized(poked) { poked.count { it == PrimaryDisplayManager.DISPLAY_ID } })
+        assertEquals(3, synchronized(poked) { poked.count { it == 46 } })
+    }
+
     private class FakeOps(
         var groupId: Int = 1,
         var displayAwake: Boolean? = true,
         var wakeResult: Boolean = true,
         var wakeFlipsAwake: Boolean = true,
+        var primaryAwake: Boolean? = true,
         private val onUserActivity: (Int) -> Unit = {},
     ) : PowerController.DisplayPowerOps {
         var stateChecks = 0
@@ -318,6 +475,7 @@ class PowerControllerTest {
         override fun displayGroupId(displayId: Int): Int = groupId
 
         override fun isDisplayInteractiveOrNull(displayId: Int): Boolean? {
+            if (displayId == PrimaryDisplayManager.DISPLAY_ID) return primaryAwake
             stateChecks++
             return displayAwake
         }

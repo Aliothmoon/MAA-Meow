@@ -160,4 +160,7 @@ interface RemoteService {
 
     // 下发已启用的提权侧实验室开关
     void setLabFlags(in String[] enabledIds) = 85;
+
+    // App 侧正通过 FLAG_KEEP_SCREEN_ON 保持主屏常亮（前景活动或屏保），供 HyperOS 防变暗保活
+    oneway void setPrimaryScreenKeepOn(boolean enabled) = 86;
 }
