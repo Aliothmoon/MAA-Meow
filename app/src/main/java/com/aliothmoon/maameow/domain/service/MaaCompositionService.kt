@@ -454,19 +454,23 @@ class MaaCompositionService(
             Timber.w("Start failed after the run was ended by process death: %s", sessionStatus)
             return result
         }
-        if (unboundDuringStart(result)) {
-            Timber.w("Start failed after the service was unbound: %s", sessionStatus)
-            return failStart(
-                context.getString(R.string.runlog_remote_unbound_during_start), "REMOTE_UNBOUND",
-                StartResult.ServiceUnbound,
-            )
-        }
+        if (unboundDuringStart(result)) return rejectUnbound(message, sessionStatus)
         telemetry.onStartFailed(sessionStatus, cause)
         setRunState(MaaExecutionState.ERROR)
         sessionLogger.appendAndWait(message, LogLevel.ERROR)
         sessionLogger.endSessionAndWait(sessionStatus)
         notificationCenter.notifyStartFailed(message)
         return result
+    }
+
+    /** 人为断开不算故障，统一回 IDLE；原始失败留在会话日志里备查 */
+    private suspend fun rejectUnbound(message: String, sessionStatus: String): StartResult {
+        Timber.w("Start failed after the service was unbound: %s", sessionStatus)
+        sessionLogger.appendToFileOnly("[Unbound] $sessionStatus: $message", LogLevel.WARNING)
+        return rejectStart(
+            context.getString(R.string.runlog_remote_unbound_during_start), "REMOTE_UNBOUND",
+            StartResult.ServiceUnbound,
+        )
     }
 
     /** 服务尚未就绪，任务拒绝启动但不进入 ERROR 状态（服务本身没有故障） */
@@ -478,13 +482,7 @@ class MaaCompositionService(
             Timber.w("Start rejected after the run was ended by process death: %s", sessionStatus)
             return result
         }
-        if (unboundDuringStart(result)) {
-            Timber.w("Start rejected after the service was unbound: %s", sessionStatus)
-            return rejectStart(
-                context.getString(R.string.runlog_remote_unbound_during_start), "REMOTE_UNBOUND",
-                StartResult.ServiceUnbound,
-            )
-        }
+        if (unboundDuringStart(result)) return rejectUnbound(message, sessionStatus)
         telemetry.onStartFailed(sessionStatus, cause ?: (result as? StartResult.ResourceError)?.exception)
         setRunState(MaaExecutionState.IDLE)
         sessionLogger.appendAndWait(message, LogLevel.WARNING)

@@ -30,7 +30,8 @@ import com.aliothmoon.maameow.theme.MaaThemeAlphas
 fun BottomButtons(
     onClose: () -> Unit,
     onStart: () -> Unit,
-    isStarting: Boolean = false
+    isStarting: Boolean = false,
+    canHide: Boolean = !isStarting,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -43,7 +44,7 @@ fun BottomButtons(
                 .height(36.dp),
             shape = RoundedCornerShape(8.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            enabled = !isStarting,
+            enabled = canHide,
             colors = ButtonDefaults.outlinedButtonColors(
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = MaaThemeAlphas.DISABLED)

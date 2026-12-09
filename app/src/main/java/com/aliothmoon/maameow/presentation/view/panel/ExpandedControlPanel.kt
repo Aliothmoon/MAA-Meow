@@ -230,7 +230,9 @@ fun ExpandedControlPanel(
                                 else -> viewModel.onStartTasks()
                             }
                         },
-                        isStarting = maaState == MaaExecutionState.STARTING || uiState.isStartPending
+                        isStarting = maaState == MaaExecutionState.STARTING || uiState.isStartPending,
+                        // 准备阶段可能是整段旁路任务，不能一直锁着隐藏
+                        canHide = maaState != MaaExecutionState.STARTING,
                     )
                 }
             }

@@ -31,6 +31,7 @@ import io.mockk.mockkObject
 import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -396,12 +397,18 @@ class MaaCompositionServiceTest {
         coVerify(exactly = 1) { telemetry.onStartFailed("ENVIRONMENT_UNSUPPORTED", any()) }
     }
 
+    private data class Broken(
+        val result: MaaCompositionService.StartResult,
+        val state: MaaExecutionState,
+        val sessionLogger: MaaSessionLogger,
+    )
+
     /** 资源已加载，worker 在 useRemoteService 里才没了 */
     private fun startAndBreak(
         unbind: Boolean,
         telemetry: RunTelemetry,
         inside: () -> Unit = {},
-    ): MaaCompositionService.StartResult = runBlocking {
+    ): Broken = runBlocking {
         var unbinds = 0
         every { RemoteServiceManager.explicitUnbindCount } answers { unbinds }
         val remote = mockk<RemoteService>(relaxed = true)
@@ -410,6 +417,7 @@ class MaaCompositionServiceTest {
             inside()
             thirdArg<suspend (RemoteService) -> MaaCompositionService.StartResult>().invoke(remote)
         }
+        val sessionLogger = mockk<MaaSessionLogger>(relaxed = true)
         val service = createService(
             appSettings = mockk(relaxed = true) {
                 every { runMode } returns MutableStateFlow(RunMode.BACKGROUND)
@@ -422,29 +430,35 @@ class MaaCompositionServiceTest {
                 every { loadedCoreOrNull() } returns null
             },
             taskChainState = mockk(relaxed = true) { every { profileId } returns MutableStateFlow("") },
+            sessionLogger = sessionLogger,
             telemetry = telemetry,
         )
-        service.start(emptyList(), CLIENT, null)
+        val result = service.start(emptyList(), CLIENT, null)
+        Broken(result, service.state.value, sessionLogger)
     }
 
     @Test
     fun coreGoneAfterUnbind_failsAsServiceUnboundNotCoreNotLoaded() {
         val telemetry = mockk<RunTelemetry>(relaxed = true)
 
-        val result = startAndBreak(unbind = true, telemetry = telemetry)
+        val broken = startAndBreak(unbind = true, telemetry = telemetry)
 
-        assertEquals(MaaCompositionService.StartResult.ServiceUnbound, result)
+        assertEquals(MaaCompositionService.StartResult.ServiceUnbound, broken.result)
+        // 人为断开不算出错，和异常路径一样回 IDLE
+        assertEquals(MaaExecutionState.IDLE, broken.state)
         coVerify(exactly = 1) { telemetry.onStartFailed("REMOTE_UNBOUND", any()) }
         coVerify(exactly = 0) { telemetry.onStartFailed("CORE_NOT_LOADED", any()) }
+        verify { broken.sessionLogger.appendToFileOnly(match { it.startsWith("[Unbound] CORE_NOT_LOADED") }, LogLevel.WARNING) }
     }
 
     @Test
     fun coreGoneWithoutUnbind_staysCoreNotLoaded() {
         val telemetry = mockk<RunTelemetry>(relaxed = true)
 
-        val result = startAndBreak(unbind = false, telemetry = telemetry)
+        val broken = startAndBreak(unbind = false, telemetry = telemetry)
 
-        assertTrue(result is MaaCompositionService.StartResult.ResourceError)
+        assertTrue(broken.result is MaaCompositionService.StartResult.ResourceError)
+        assertEquals(MaaExecutionState.ERROR, broken.state)
         coVerify(exactly = 1) { telemetry.onStartFailed("CORE_NOT_LOADED", any()) }
     }
 
@@ -452,9 +466,10 @@ class MaaCompositionServiceTest {
     fun deadBinderAfterUnbind_failsAsServiceUnboundNotRemoteAccessUnavailable() {
         val telemetry = mockk<RunTelemetry>(relaxed = true)
 
-        val result = startAndBreak(unbind = true, telemetry = telemetry) { throw DeadObjectException() }
+        val broken = startAndBreak(unbind = true, telemetry = telemetry) { throw DeadObjectException() }
 
-        assertEquals(MaaCompositionService.StartResult.ServiceUnbound, result)
+        assertEquals(MaaCompositionService.StartResult.ServiceUnbound, broken.result)
+        assertEquals(MaaExecutionState.IDLE, broken.state)
         coVerify(exactly = 1) { telemetry.onStartFailed("REMOTE_UNBOUND", any()) }
         coVerify(exactly = 0) { telemetry.onStartFailed("REMOTE_ACCESS_UNAVAILABLE", any()) }
     }
