@@ -121,10 +121,7 @@ class ToolboxResultCollectorTest {
         assertEquals(listOf(1), ownedList.map { it.elite })
     }
 
-    /**
-     * 空名单一律当识别失败：照常落库会把整张花名册写成「未拥有」，
-     * 之后公招会把已有干员标成新的。对齐 onDepotResult 的空结果守卫。
-     */
+    /** 空名单视为识别失败，避免覆盖已有干员箱导致公招全员误标未获得 */
     @Test
     fun emptyResult_keepsPreviousOperBox() {
         collector.applyOperBoxResult(emptyList())

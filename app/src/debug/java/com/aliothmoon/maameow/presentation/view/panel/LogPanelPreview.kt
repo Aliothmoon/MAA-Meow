@@ -29,9 +29,11 @@ import com.aliothmoon.maameow.data.model.LogKind
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.model.RecruitCombination
 import com.aliothmoon.maameow.data.model.RecruitOper
+import com.aliothmoon.maameow.data.model.RecruitOperOwnership
 import com.aliothmoon.maameow.data.model.RecruitTagsKind
 import com.aliothmoon.maameow.data.model.RecruitTagsLog
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.maa.callback.recruitOperOrder
 import com.aliothmoon.maameow.theme.MaaMeowTheme
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -85,11 +87,14 @@ private fun combo(level: Int, tags: String, opers: String) = RecruitCombination(
     opers.split(",").map { RecruitOper(it.substringBefore(':').toInt(), it.substringAfter(':')) },
 )
 
-// 带 id、拥有状态与潜能的 6 星干员，用来验证头像与 ( N ) / ( MAX ) / ( !!! NEW !!! ) 后缀
-private fun o6(id: String, name: String, owned: Boolean, potential: Int?) =
-    RecruitOper(6, name, id, owned, potential)
+private fun o6(id: String, name: String, owned: Boolean, potential: Int?) = RecruitOper(
+    starLevel = 6,
+    name = name,
+    id = id,
+    ownership = if (owned) RecruitOperOwnership.Owned(potential) else RecruitOperOwnership.NotOwned,
+)
 
-// 「高级资深干员」单个 tag 就命中全部 36 名可公招 6 星（recruitment.json）
+// 「高级资深干员」单 tag 命中全部 36 名可公招 6 星
 private val seniorPool = listOf(
     o6("char_172_svrash", "银灰", true, 3),
     o6("char_010_chen", "陈", false, null),
@@ -127,7 +132,7 @@ private val seniorPool = listOf(
     o6("char_485_pallas", "帕拉斯", true, 1),
     o6("char_437_mizuki", "水月", true, 4),
     o6("char_479_sleach", "琴柳", false, null),
-)
+).sortedWith(recruitOperOrder)
 
 private val recruitPool = listOf(
     dailyRecruit,
@@ -348,7 +353,6 @@ private fun recruitSamples(): List<LogItem> = listOf(
     tip(15005, "高级资深干员", RecruitTagsKind.SPECIAL),
     result(
         15010,
-        // 真实情况：单 tag 命中全部 36 名可公招 6 星，行内预览必须能收住
         RecruitCombination(6, listOf("高级资深干员"), seniorPool),
         RecruitCombination(
             6, listOf("高级资深干员", "近卫干员"),

@@ -100,15 +100,17 @@ import com.aliothmoon.maameow.data.model.LogColorRole
 import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.model.RecruitCombination
-import com.aliothmoon.maameow.data.model.RecruitOper
 import com.aliothmoon.maameow.data.model.RecruitTagsKind
 import com.aliothmoon.maameow.data.model.RecruitTagsLog
 import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
-import com.aliothmoon.maameow.presentation.components.FULL_POTENTIAL
 import com.aliothmoon.maameow.presentation.components.LocalPageVisible
 import com.aliothmoon.maameow.presentation.components.RainbowFlowText
 import com.aliothmoon.maameow.presentation.components.RainbowStops
+import com.aliothmoon.maameow.presentation.components.RecruitOperA11y
 import com.aliothmoon.maameow.presentation.components.RecruitOperChip
+import com.aliothmoon.maameow.presentation.components.RecruitOperLegend
+import com.aliothmoon.maameow.presentation.components.badge
+import com.aliothmoon.maameow.presentation.components.rememberRecruitOperA11y
 import com.aliothmoon.maameow.presentation.components.runRainbowFlow
 import com.aliothmoon.maameow.theme.LocalReduceMotion
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
@@ -125,7 +127,7 @@ private val ShapeMiddle = RoundedCornerShape(0.dp)
 private val TintShape = RoundedCornerShape(6.dp)
 private const val LINE_MAX_LINES = 8
 
-// 行内公招预览最多铺开几个干员头像；其余折叠成「+N」，完整名单在详情弹窗里
+// 行内最多展开的干员数，完整名单在详情弹窗
 private const val INLINE_OPER_LIMIT = 3
 
 /** 浮层形式的任务执行日志面板，按任务链分组 */
@@ -535,11 +537,8 @@ private data class LogA11y(
     val viewDetails: String,
     val warning: String,
     val error: String,
-    val starFormat: String,
     val recruitResult: String,
-    val recruitOperNotOwned: String,
-    val recruitOperPotential: String,
-    val recruitOperPotentialMax: String,
+    val operA11y: RecruitOperA11y,
 ) {
     fun status(status: LogTaskStatus): String = when (status) {
         LogTaskStatus.DONE -> done
@@ -548,15 +547,7 @@ private data class LogA11y(
         LogTaskStatus.INTERRUPTED -> interrupted
     }
 
-    fun starText(level: Int): String = starFormat.format(level)
-
-    /** 读屏用的一句话描述单个干员：未获得的报出来，潜能也念出来 */
-    fun oper(oper: RecruitOper): String = when {
-        oper.owned == false -> recruitOperNotOwned.format(oper.name)
-        oper.owned != true || oper.potential == null -> oper.name
-        oper.potential == FULL_POTENTIAL -> recruitOperPotentialMax.format(oper.name)
-        else -> recruitOperPotential.format(oper.name, oper.potential)
-    }
+    fun starText(level: Int): String = operA11y.starText(level)
 
     /** null 表示直接读正文 */
     fun describe(item: LogItem, star: Int): String? {
@@ -569,7 +560,7 @@ private data class LogA11y(
             return recruitResult.format(
                 starText(best.starLevel),
                 best.tags.joinToString(" + "),
-                best.opers.joinToString(", ") { oper(it) },
+                best.opers.joinToString(", ") { operA11y.oper(it.name, it.ownership) },
             )
         }
         return when (item.level) {
@@ -594,11 +585,8 @@ private fun rememberLogA11y() = LogA11y(
     viewDetails = stringResource(R.string.panel_log_view_details),
     warning = stringResource(R.string.common_warning),
     error = stringResource(R.string.log_a11y_error),
-    starFormat = stringResource(R.string.log_a11y_star),
     recruitResult = stringResource(R.string.log_a11y_recruit_result),
-    recruitOperNotOwned = stringResource(R.string.log_a11y_recruit_oper_not_owned),
-    recruitOperPotential = stringResource(R.string.log_a11y_recruit_oper_potential),
-    recruitOperPotentialMax = stringResource(R.string.log_a11y_recruit_oper_potential_max),
+    operA11y = rememberRecruitOperA11y(),
 )
 
 /** 等级色只用于图标、底色与特殊徽章，正文保持高对比 */
@@ -785,8 +773,6 @@ private fun RecruitTagsBlock(tags: RecruitTagsLog, star: Int, labelColor: Color,
 private fun RecruitResultPreview(combos: List<RecruitCombination>, modifier: Modifier) {
     val best = combos.maxBy { it.starLevel }
     val scheme = MaterialTheme.colorScheme
-    // 「高级资深干员」单个 tag 就能命中全部 36 名可公招 6 星，全铺开会把一行日志撑成七八行。
-    // 行内只留前几个 + 「+N」，完整名单在详情弹窗里。
     val shown = best.opers.take(INLINE_OPER_LIMIT)
     val hidden = best.opers.size - shown.size
     FlowRow(
@@ -813,15 +799,14 @@ private fun RecruitResultPreview(combos: List<RecruitCombination>, modifier: Mod
             RecruitOperChip(
                 name = oper.name,
                 operId = oper.id,
-                owned = oper.owned,
-                potential = oper.potential,
+                ownership = oper.ownership,
                 avatarSize = 18.dp,
                 contentColor = scheme.onSurfaceVariant,
             )
         }
         if (hidden > 0) {
             Text(
-                text = stringResource(R.string.recruit_oper_more, hidden),
+                text = "+$hidden",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
                 maxLines = 1,
@@ -912,9 +897,6 @@ private fun LogDetailDialog(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val copiedText = stringResource(R.string.panel_log_copied)
-    val newMark = stringResource(R.string.recruit_oper_new)
-    val potentialFormat = stringResource(R.string.recruit_oper_potential)
-    val potentialMaxMark = stringResource(R.string.recruit_oper_potential_max)
     val (icon, iconTint) = detailIcon(logItem)
     val scheme = MaterialTheme.colorScheme
 
@@ -949,12 +931,7 @@ private fun LogDetailDialog(
                     IconButton(
                         onClick = {
                             scope.launch {
-                                clipboard.setClipEntry(
-                                    ClipData.newPlainText(
-                                        "log",
-                                        logItem.toPlainText(newMark, potentialFormat, potentialMaxMark),
-                                    ).toClipEntry()
-                                )
+                                clipboard.setClipEntry(ClipData.newPlainText("log", logItem.toPlainText()).toClipEntry())
                             }
                             Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
                         },
@@ -978,23 +955,10 @@ private fun LogDetailDialog(
                 }
 
                 logItem.recruitTooltip?.let { combos ->
+                    val operA11y = rememberRecruitOperA11y()
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        combos.forEach { RecruitComboCard(it) }
-                        // 末尾备注：红色 = 未获得，括号内 = 潜能
-                        if (combos.any { combo -> combo.opers.any { it.owned == false } }) {
-                            Text(
-                                text = stringResource(R.string.recruit_oper_not_owned_legend),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.error,
-                            )
-                        }
-                        if (combos.any { combo -> combo.opers.any { it.potential != null } }) {
-                            Text(
-                                text = stringResource(R.string.recruit_oper_potential_legend),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
+                        combos.forEach { RecruitComboCard(it, operA11y) }
+                        RecruitOperLegend(combos)
                     }
                 }
 
@@ -1100,24 +1064,16 @@ private fun StarText(level: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RecruitComboCard(combo: RecruitCombination) {
+private fun RecruitComboCard(combo: RecruitCombination, operA11y: RecruitOperA11y) {
     val scheme = MaterialTheme.colorScheme
-    val a11y = rememberLogA11y()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // 弹窗带 tonalElevation，填充色会和底色撞，用描边分隔
             .border(1.dp, scheme.outlineVariant, RoundedCornerShape(10.dp))
-            // 整卡读一次，「★」符号换成「N 星」，潜能与未获得也念出来
+            // 整卡读一次，「★」符号换成「N 星」
             .clearAndSetSemantics {
-                contentDescription = buildString {
-                    append(a11y.starText(combo.starLevel)).append(", ")
-                    append(combo.tags.joinToString(" + "))
-                    combo.opers.groupBy { it.starLevel }.forEach { (star, opers) ->
-                        append("; ").append(a11y.starText(star)).append(": ")
-                        append(opers.joinToString(", ") { a11y.oper(it) })
-                    }
-                }
+                contentDescription = operA11y.comboDescription(combo)
             }
             .padding(10.dp),
         verticalAlignment = Alignment.Top
@@ -1161,8 +1117,7 @@ private fun RecruitComboCard(combo: RecruitCombination) {
                             RecruitOperChip(
                                 name = oper.name,
                                 operId = oper.id,
-                                owned = oper.owned,
-                                potential = oper.potential,
+                                ownership = oper.ownership,
                                 avatarSize = 22.dp,
                                 contentColor = scheme.onSurface,
                             )
@@ -1174,23 +1129,13 @@ private fun RecruitComboCard(combo: RecruitCombination) {
     }
 }
 
-private fun LogItem.toPlainText(
-    newMark: String,
-    potentialFormat: String,
-    potentialMaxMark: String,
-): String = buildString {
+private fun LogItem.toPlainText(): String = buildString {
     append('[').append(formattedTime).append("] ").append(content)
     recruitTooltip?.forEach { combo ->
         append('\n').append(combo.starLevel).append("★ ").append(combo.tags.joinToString(" "))
         append(": ").append(
             combo.opers.joinToString(" ") { oper ->
-                // 复制出去的文本也带上后缀，粘贴到别处仍能看出哪个是新的、各自几潜
-                val suffix = when {
-                    oper.owned == false -> " [$newMark]"
-                    oper.owned != true || oper.potential == null -> ""
-                    oper.potential == FULL_POTENTIAL -> " [$potentialMaxMark]"
-                    else -> " [${potentialFormat.format(oper.potential)}]"
-                }
+                val suffix = oper.ownership.badge?.let { " [$it]" }.orEmpty()
                 "${oper.name}$suffix(${oper.starLevel}★)"
             }
         )

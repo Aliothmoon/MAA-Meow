@@ -1477,14 +1477,10 @@
     <string name="log_a11y_star">%1$d성</string>
     <string name="log_a11y_recruit_result">%1$s 공개모집 결과, 최적 조합 %2$s: %3$s</string>
     <string name="log_a11y_recruit_oper_not_owned">%1$s(미보유)</string>
-    <string name="recruit_oper_new">!!! NEW !!!</string>
-    <string name="recruit_oper_potential">%1$d</string>
-    <string name="recruit_oper_potential_max">MAX</string>
-    <string name="recruit_oper_more">+%1$d</string>
     <string name="recruit_oper_not_owned_legend">빨간색은 미보유를 의미합니다</string>
-    <string name="recruit_oper_potential_legend">괄호 안의 숫자는 잠재력이며, MAX는 이미 최대임을 의미합니다</string>
-    <string name="log_a11y_recruit_oper_potential">%1$s, 잠재력 %2$d</string>
-    <string name="log_a11y_recruit_oper_potential_max">%1$s, 잠재력 최대</string>
+    <string name="recruit_oper_potential_legend">괄호 안의 숫자는 잠재능력이며, MAX는 이미 최대임을 의미합니다</string>
+    <string name="log_a11y_recruit_oper_potential">%1$s, 잠재능력 %2$d</string>
+    <string name="log_a11y_recruit_oper_potential_max">%1$s, 잠재능력 최대</string>
     <string name="panel_log_view_details">자세히 보기</string>
     <string name="panel_log_details_section">세부 정보</string>
     <string name="panel_log_screenshot_section">스크린샷</string>

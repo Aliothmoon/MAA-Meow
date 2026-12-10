@@ -25,14 +25,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.data.model.toolbox.RecruitCalcResult
+import com.aliothmoon.maameow.data.model.RecruitCombination
+import com.aliothmoon.maameow.presentation.components.RecruitOperA11y
 import com.aliothmoon.maameow.presentation.components.RecruitOperChip
+import com.aliothmoon.maameow.presentation.components.RecruitOperLegend
 import com.aliothmoon.maameow.presentation.components.RecruitTimeSelector
+import com.aliothmoon.maameow.presentation.components.hasRecruitOperLegend
+import com.aliothmoon.maameow.presentation.components.rememberRecruitOperA11y
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxViewModel
 import com.aliothmoon.maameow.utils.i18n.asString
 import org.koin.compose.koinInject
@@ -47,6 +53,7 @@ fun RecruitCalcPanel(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val resolvedStatusMessage = statusMessage.asString()
     val config by viewModel.recruitConfig.collectAsStateWithLifecycle()
+    val operA11y = rememberRecruitOperA11y()
 
     LazyColumn(
         modifier = modifier
@@ -186,9 +193,14 @@ fun RecruitCalcPanel(
 
         // 计算结果
         if (results.isNotEmpty()) {
-            val sorted = results.sortedByDescending { it.level }
+            val sorted = results.sortedByDescending { it.starLevel }
             items(sorted, key = { it.tags.joinToString() }) { result ->
-                RecruitResultItem(result)
+                RecruitResultItem(result, operA11y)
+            }
+            if (results.hasRecruitOperLegend()) {
+                item(key = "recruit_oper_legend") {
+                    RecruitOperLegend(results, Modifier.padding(top = 4.dp))
+                }
             }
         }
 
@@ -212,16 +224,16 @@ fun RecruitCalcPanel(
 }
 
 @Composable
-private fun RecruitResultItem(result: RecruitCalcResult) {
+private fun RecruitResultItem(result: RecruitCombination, operA11y: RecruitOperA11y) {
     val levelColor = when {
-        result.level >= 6 -> Color(0xFFFF6B35)
-        result.level >= 5 -> Color(0xFFFFD700)
-        result.level >= 4 -> Color(0xFF9C7CFF)
+        result.starLevel >= 6 -> Color(0xFFFF6B35)
+        result.starLevel >= 5 -> Color(0xFFFFD700)
+        result.starLevel >= 4 -> Color(0xFF9C7CFF)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val bgColor = when {
-        result.level >= 6 -> Color(0xFFFF6B35).copy(alpha = 0.08f)
-        result.level >= 5 -> Color(0xFFFFD700).copy(alpha = 0.08f)
+        result.starLevel >= 6 -> Color(0xFFFF6B35).copy(alpha = 0.08f)
+        result.starLevel >= 5 -> Color(0xFFFFD700).copy(alpha = 0.08f)
         else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
     }
 
@@ -231,6 +243,10 @@ private fun RecruitResultItem(result: RecruitCalcResult) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
+            // 整行一个语义节点，高资 36 人不拆成几十个
+            .clearAndSetSemantics {
+                contentDescription = operA11y.comboDescription(result)
+            }
     ) {
         Row(
             modifier = Modifier.padding(8.dp),
@@ -242,7 +258,7 @@ private fun RecruitResultItem(result: RecruitCalcResult) {
                 color = levelColor.copy(alpha = 0.15f),
             ) {
                 Text(
-                    text = "${result.level}★",
+                    text = "${result.starLevel}★",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = levelColor,
@@ -273,38 +289,22 @@ private fun RecruitResultItem(result: RecruitCalcResult) {
                         }
                     }
                 }
-                // 干员列表：头像 + 名字 + 潜能后缀，未获得的标红
-                if (result.operators.isNotEmpty()) {
+                // 干员列表
+                if (result.opers.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        result.operators.forEach { oper ->
+                        result.opers.forEach { oper ->
                             RecruitOperChip(
                                 name = oper.name,
                                 operId = oper.id,
-                                owned = oper.owned,
-                                potential = oper.potential,
+                                ownership = oper.ownership,
                                 avatarSize = 20.dp,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    }
-                    // 末尾备注：红色 = 未获得，括号内 = 潜能
-                    if (result.operators.any { it.owned == false }) {
-                        Text(
-                            text = stringResource(R.string.recruit_oper_not_owned_legend),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    if (result.operators.any { it.potential != null }) {
-                        Text(
-                            text = stringResource(R.string.recruit_oper_potential_legend),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

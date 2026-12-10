@@ -7,6 +7,7 @@ import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.RecruitCombination
 import com.aliothmoon.maameow.data.model.RecruitOper
+import com.aliothmoon.maameow.data.model.RecruitOperOwnership
 import com.aliothmoon.maameow.data.resource.CharacterInfo
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
@@ -96,12 +97,11 @@ class SubTaskHandlerRecruitResultTest {
         RecruitOwnedLookup(
             resourceDataManager = mockk(relaxed = true) {
                 every { getCharacterById(any()) } answers { all[firstArg<String>()] }
-                every { getCharacterByNameOrAlias(any()) } answers {
-                    all.values.firstOrNull { it.name == firstArg<String>() }
+                every { normalizeCharacterName(any()) } answers {
+                    all.values.firstOrNull { it.name == firstArg<String>() }?.name ?: firstArg()
                 }
             },
-            ownedNames = names.toSet(),
-            potentials = potentials,
+            owned = names.associateWith { potentials[it] ?: 0 },
         )
 
     @Test
@@ -110,8 +110,7 @@ class SubTaskHandlerRecruitResultTest {
 
         recruit(oper(silverAsh.id, silverAsh.name, 6))
 
-        assertEquals(false, loggedOper().owned)
-        assertNull(loggedOper().potential)
+        assertEquals(RecruitOperOwnership.NotOwned, loggedOper().ownership)
     }
 
     @Test
@@ -120,7 +119,7 @@ class SubTaskHandlerRecruitResultTest {
 
         recruit(oper(silverAsh.id, silverAsh.name, 6))
 
-        assertEquals(true, loggedOper().owned)
+        assertEquals(RecruitOperOwnership.Owned(null), loggedOper().ownership)
     }
 
     @Test
@@ -130,10 +129,10 @@ class SubTaskHandlerRecruitResultTest {
 
         recruit(oper(silverAsh.id, silverAsh.name, 6))
 
-        assertEquals(4, loggedOper().potential)
+        assertEquals(RecruitOperOwnership.Owned(4), loggedOper().ownership)
     }
 
-    /** 满潜原样带出来，UI 才画得成 MAX */
+    /** 满潜原样透出，UI 据此画 MAX */
     @Test
     fun fullPotentialIsCarried() {
         every { collector.recruitOwnedLookup(any()) } returns
@@ -141,12 +140,12 @@ class SubTaskHandlerRecruitResultTest {
 
         recruit(oper(silverAsh.id, silverAsh.name, 6))
 
-        assertEquals(6, loggedOper().potential)
+        assertEquals(RecruitOperOwnership.Owned(6), loggedOper().ownership)
     }
 
     @Test
     fun operIdIsCarriedForAvatar() {
-        every { collector.recruitOwnedLookup(any()) } returns ownedNames()
+        every { collector.recruitOwnedLookup(any()) } returns ownedNames("阿米娅")
 
         recruit(oper(silverAsh.id, silverAsh.name, 6))
 
@@ -155,7 +154,7 @@ class SubTaskHandlerRecruitResultTest {
 
     @Test
     fun missingOperId_becomesEmptyString() {
-        every { collector.recruitOwnedLookup(any()) } returns ownedNames()
+        every { collector.recruitOwnedLookup(any()) } returns ownedNames("阿米娅")
 
         recruit(oper(null, silverAsh.name, 6))
 
@@ -168,18 +167,17 @@ class SubTaskHandlerRecruitResultTest {
 
         recruit(oper(silverAsh.id, silverAsh.name, 6))
 
-        assertNull(loggedOper().owned)
-        assertNull(loggedOper().potential)
+        assertEquals(RecruitOperOwnership.Unknown, loggedOper().ownership)
     }
 
     /** tagLevel < 4 且不是 1 星：上游不标，这里也不比 */
     @Test
     fun lowRarity_isUnknown() {
-        every { collector.recruitOwnedLookup(any()) } returns ownedNames()
+        every { collector.recruitOwnedLookup(any()) } returns ownedNames("银灰")
 
         recruitAt(3, oper(kroos.id, kroos.name, 3))
 
-        assertNull(loggedOper().owned)
+        assertEquals(RecruitOperOwnership.Unknown, loggedOper().ownership)
     }
 
     /** tagLevel >= 4 的组合里，低星干员也在比对范围内（上游条件看的是组合星级） */
@@ -189,17 +187,17 @@ class SubTaskHandlerRecruitResultTest {
 
         recruit(oper(kroos.id, kroos.name, 3))
 
-        assertEquals(true, loggedOper().owned)
+        assertEquals(RecruitOperOwnership.Owned(null), loggedOper().ownership)
     }
 
     /** 1 星支援机械不在 tagLevel>=4 的组合里也照样比对，对齐上游 */
     @Test
     fun robotIsComparedInLowLevelCombo() {
-        every { collector.recruitOwnedLookup(any()) } returns ownedNames()
+        every { collector.recruitOwnedLookup(any()) } returns ownedNames("银灰")
 
         recruitAt(1, oper(kroos.id, kroos.name, 1))
 
-        assertEquals(false, loggedOper().owned)
+        assertEquals(RecruitOperOwnership.NotOwned, loggedOper().ownership)
     }
 
     /** 对齐上游 ThenBy(Potential)：同星级里未获得的排最前，潜能低的在前 */
@@ -208,13 +206,13 @@ class SubTaskHandlerRecruitResultTest {
         every { collector.recruitOwnedLookup(any()) } returns
             ownedNames(amiya.name, potentials = mapOf(amiya.name to 1))
 
-        // 传入顺序故意与期望顺序相反（阿米娅已拥有排最后，却先给 core），排序被去掉就断言不过
+        // 传入顺序故意与期望相反（阿米娅已拥有却排最前），去掉排序会断言失败
         recruit(oper(amiya.id, amiya.name, 6), oper(kroos.id, kroos.name, 6), oper(silverAsh.id, silverAsh.name, 6))
 
         val slot = slot<LogItem>()
         verify { logger.append(capture(slot)) }
         val opers = slot.captured.recruitTooltip!!.single().opers
-        // 银灰未获得 → 克洛丝未获得 → 阿米娅潜能 1；未获得之间保持 core 原序（克洛丝先于银灰）
+        // 克洛丝未获得 → 银灰未获得 → 阿米娅潜能 1；未获得之间保持 core 原序
         assertEquals(listOf(kroos.name, silverAsh.name, amiya.name), opers.map { it.name })
     }
 
@@ -239,11 +237,24 @@ class SubTaskHandlerRecruitResultTest {
         val slot = slot<LogItem>()
         verify { logger.append(capture(slot)) }
         assertNull(slot.captured.recruitTooltip)
+        verify { collector.onRecruitResult(emptyList()) }
+    }
+
+    /** 计算面板与日志共用同一份解析结果 */
+    @Test
+    fun calcPanelReceivesTheLoggedCombos() {
+        every { collector.recruitOwnedLookup(any()) } returns ownedNames(silverAsh.name)
+
+        recruit(oper(silverAsh.id, silverAsh.name, 6))
+
+        val slot = slot<LogItem>()
+        verify { logger.append(capture(slot)) }
+        verify { collector.onRecruitResult(slot.captured.recruitTooltip!!) }
     }
 
     @Test
     fun comboWithoutOpers_stillLogsCombo() {
-        every { collector.recruitOwnedLookup(any()) } returns ownedNames()
+        every { collector.recruitOwnedLookup(any()) } returns ownedNames("银灰")
 
         handler.onSubTaskExtraInfo(
             JSONObject.of(

@@ -11,6 +11,7 @@ import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.model.RecruitCombination
 import com.aliothmoon.maameow.data.model.RecruitOper
+import com.aliothmoon.maameow.data.model.RecruitOperOwnership
 import com.aliothmoon.maameow.data.model.RecruitTagsLog
 import com.aliothmoon.maameow.data.model.RecruitTagsKind
 import com.aliothmoon.maameow.data.model.RoguelikeConfig
@@ -811,18 +812,15 @@ class SubTaskHandler(
 
             "RecruitResult" -> {
                 val level = subDetails?.getIntValue("level") ?: 0
-                // 一次回调只取一次干员箱：两个结果视图各查一次的话，
-                // 中间若识别了干员箱或切了档，同一条日志与面板会给出互相矛盾的标记
-                val owned = recruitOwnedLookup()
-                val recruitTooltip = buildRecruitResultTooltip(subDetails, owned)
+                val recruitTooltip = buildRecruitResultTooltip(subDetails, recruitOwnedLookup())
                 sessionLogger.append(
                     LogItem(
                         content = "$level ★ Tags",
                         level = if (level >= 5) LogLevel.RARE else LogLevel.INFO,
-                        recruitTooltip = recruitTooltip
+                        recruitTooltip = recruitTooltip,
                     )
                 )
-                toolboxResultCollector.onRecruitResult(subDetails, runProfileId, owned)
+                toolboxResultCollector.onRecruitResult(recruitTooltip.orEmpty())
                 if (level >= 5) {
                     notificationCenter.notifyRecruitHighRarity(level)
                 }
@@ -1222,10 +1220,8 @@ class SubTaskHandler(
     // ==================== 公招干员信息解析 ====================
 
     /**
-     * 参考 WPF ToolboxViewModel.UpdateRecruitResult。颜色由 UI 层按主题渲染。
+     * 参考 WPF ToolboxViewModel.UpdateRecruitResult，颜色由 UI 层按主题渲染
      * JSON：details.result = [{ level, tags[], opers[{ id, name, level }] }, ...]
-     *
-     * [owned] 用来给干员标「是否已获得 + 潜能」，来源见 [recruitOwnedLookup]。
      */
     private fun buildRecruitResultTooltip(
         details: JSONObject?,
@@ -1234,52 +1230,32 @@ class SubTaskHandler(
         val resultArray = details?.getJSONArray("result") ?: return null
         if (resultArray.isEmpty()) return null
 
-        val combos = (0 until resultArray.size).mapNotNull { i ->
-            val comb = resultArray.getJSONObject(i) ?: return@mapNotNull null
+        val combos = resultArray.mapNotNull { entry ->
+            val comb = entry as? JSONObject ?: return@mapNotNull null
             val tagLevel = comb.getIntValue("level")
-            val tagsArray = comb.getJSONArray("tags")
-            val tags = if (tagsArray != null) {
-                (0 until tagsArray.size).mapNotNull { tagsArray.getString(it) }
-            } else emptyList()
-
-            val opersArray = comb.getJSONArray("opers")
-            val opers = if (opersArray != null && opersArray.isNotEmpty()) {
-                (0 until opersArray.size).mapNotNull { j ->
-                    val oper = opersArray.getJSONObject(j) ?: return@mapNotNull null
-                    val operName = oper.getString("name") ?: return@mapNotNull null
-                    val operLevel = oper.getIntValue("level")
-                    val localizedName =
-                        resourceDataManager.getLocalizedCharacterName(operName) ?: operName
-                    // 头像按 id 取；core 旧版本不带 id 时留空，UI 退化成只显示名字
-                    val operId = oper.getString("id").orEmpty()
-                    val ownership = owned?.of(operId, operName, operLevel, tagLevel)
-                    RecruitOper(
-                        starLevel = operLevel,
-                        name = localizedName,
-                        id = operId,
-                        owned = ownership?.owned,
-                        potential = ownership?.potential,
-                    )
-                }.sortedWith(recruitOperOrder({ it.starLevel }, { it.owned }, { it.potential }))
-            } else {
-                emptyList()
-            }
-
+            val tags = comb.getJSONArray("tags")?.mapNotNull { it?.toString() } ?: emptyList()
+            val opers = comb.getJSONArray("opers")?.mapNotNull { operEntry ->
+                val oper = operEntry as? JSONObject ?: return@mapNotNull null
+                val operName = oper.getString("name") ?: return@mapNotNull null
+                val operId = oper.getString("id").orEmpty()
+                val operLevel = oper.getIntValue("level")
+                RecruitOper(
+                    starLevel = operLevel,
+                    name = resourceDataManager.getLocalizedCharacterName(operName) ?: operName,
+                    id = operId,
+                    ownership = owned?.of(operId, operName, operLevel, tagLevel)
+                        ?: RecruitOperOwnership.Unknown,
+                )
+            }?.sortedWith(recruitOperOrder) ?: emptyList()
             RecruitCombination(starLevel = tagLevel, tags = tags, opers = opers)
         }
 
         return combos.takeIf { it.isNotEmpty() }
     }
 
-    /**
-     * 公招结果比对「是否已获得」用的干员箱。
-     *
-     * 按开跑那一档读（[runProfileId]）；拿到不到就退化成「未知」，
-     * 日志照常出、只是不做强调——回调热路径不能因为比对失败把整条公招结果丢掉。
-     */
     private fun recruitOwnedLookup(): RecruitOwnedLookup? =
         runCatching { toolboxResultCollector.recruitOwnedLookup(runProfileId) }
-            .onFailure { Timber.w(it, "读取公招比对用的干员箱失败，本条结果不标拥有状态") }
+            .onFailure { Timber.w(it, "读取公招比对用干员箱失败，本条结果不标拥有状态") }
             .getOrNull()
 
     /**

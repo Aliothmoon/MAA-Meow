@@ -1438,10 +1438,6 @@
     <string name="log_a11y_star">%1$d-star</string>
     <string name="log_a11y_recruit_result">%1$s recruitment result. Best combination %2$s: %3$s</string>
     <string name="log_a11y_recruit_oper_not_owned">%1$s (not owned)</string>
-    <string name="recruit_oper_new">!!! NEW !!!</string>
-    <string name="recruit_oper_potential">%1$d</string>
-    <string name="recruit_oper_potential_max">MAX</string>
-    <string name="recruit_oper_more">+%1$d</string>
     <string name="recruit_oper_not_owned_legend">Red means not owned</string>
     <string name="recruit_oper_potential_legend">The number in brackets is the potential; MAX means fully maxed</string>
     <string name="log_a11y_recruit_oper_potential">%1$s, potential %2$d</string>
