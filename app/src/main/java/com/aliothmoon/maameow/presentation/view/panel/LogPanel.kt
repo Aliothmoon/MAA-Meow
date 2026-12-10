@@ -106,6 +106,11 @@ import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
 import com.aliothmoon.maameow.presentation.components.LocalPageVisible
 import com.aliothmoon.maameow.presentation.components.RainbowFlowText
 import com.aliothmoon.maameow.presentation.components.RainbowStops
+import com.aliothmoon.maameow.presentation.components.RecruitOperA11y
+import com.aliothmoon.maameow.presentation.components.RecruitOperChip
+import com.aliothmoon.maameow.presentation.components.RecruitOperLegend
+import com.aliothmoon.maameow.presentation.components.badge
+import com.aliothmoon.maameow.presentation.components.rememberRecruitOperA11y
 import com.aliothmoon.maameow.presentation.components.runRainbowFlow
 import com.aliothmoon.maameow.theme.LocalReduceMotion
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
@@ -121,6 +126,9 @@ private val ShapeBottom = RoundedCornerShape(bottomStart = CardRadius, bottomEnd
 private val ShapeMiddle = RoundedCornerShape(0.dp)
 private val TintShape = RoundedCornerShape(6.dp)
 private const val LINE_MAX_LINES = 8
+
+// 行内最多展开的干员数，完整名单在详情弹窗
+private const val INLINE_OPER_LIMIT = 3
 
 /** 浮层形式的任务执行日志面板，按任务链分组 */
 @Composable
@@ -529,8 +537,8 @@ private data class LogA11y(
     val viewDetails: String,
     val warning: String,
     val error: String,
-    val starFormat: String,
     val recruitResult: String,
+    val operA11y: RecruitOperA11y,
 ) {
     fun status(status: LogTaskStatus): String = when (status) {
         LogTaskStatus.DONE -> done
@@ -539,7 +547,7 @@ private data class LogA11y(
         LogTaskStatus.INTERRUPTED -> interrupted
     }
 
-    fun starText(level: Int): String = starFormat.format(level)
+    fun starText(level: Int): String = operA11y.starText(level)
 
     /** null 表示直接读正文 */
     fun describe(item: LogItem, star: Int): String? {
@@ -552,7 +560,7 @@ private data class LogA11y(
             return recruitResult.format(
                 starText(best.starLevel),
                 best.tags.joinToString(" + "),
-                best.opers.joinToString(", ") { it.name },
+                best.opers.joinToString(", ") { operA11y.oper(it.name, it.ownership) },
             )
         }
         return when (item.level) {
@@ -577,8 +585,8 @@ private fun rememberLogA11y() = LogA11y(
     viewDetails = stringResource(R.string.panel_log_view_details),
     warning = stringResource(R.string.common_warning),
     error = stringResource(R.string.log_a11y_error),
-    starFormat = stringResource(R.string.log_a11y_star),
     recruitResult = stringResource(R.string.log_a11y_recruit_result),
+    operA11y = rememberRecruitOperA11y(),
 )
 
 /** 等级色只用于图标、底色与特殊徽章，正文保持高对比 */
@@ -764,16 +772,46 @@ private fun RecruitTagsBlock(tags: RecruitTagsLog, star: Int, labelColor: Color,
 @Composable
 private fun RecruitResultPreview(combos: List<RecruitCombination>, modifier: Modifier) {
     val best = combos.maxBy { it.starLevel }
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    val scheme = MaterialTheme.colorScheme
+    val shown = best.opers.take(INLINE_OPER_LIMIT)
+    val hidden = best.opers.size - shown.size
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         StarBadge(best.starLevel)
-        Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = "${best.tags.joinToString(" + ")}  →  ${best.opers.joinToString(" ") { it.name }}",
+            text = best.tags.joinToString(" + "),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
+        Text(
+            text = "→",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        shown.forEach { oper ->
+            RecruitOperChip(
+                name = oper.name,
+                operId = oper.id,
+                ownership = oper.ownership,
+                avatarSize = 18.dp,
+                contentColor = scheme.onSurfaceVariant,
+            )
+        }
+        if (hidden > 0) {
+            Text(
+                text = "+$hidden",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -917,8 +955,10 @@ private fun LogDetailDialog(
                 }
 
                 logItem.recruitTooltip?.let { combos ->
+                    val operA11y = rememberRecruitOperA11y()
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        combos.forEach { RecruitComboCard(it) }
+                        combos.forEach { RecruitComboCard(it, operA11y) }
+                        RecruitOperLegend(combos)
                     }
                 }
 
@@ -1024,9 +1064,8 @@ private fun StarText(level: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RecruitComboCard(combo: RecruitCombination) {
+private fun RecruitComboCard(combo: RecruitCombination, operA11y: RecruitOperA11y) {
     val scheme = MaterialTheme.colorScheme
-    val starFormat = stringResource(R.string.log_a11y_star)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1034,14 +1073,7 @@ private fun RecruitComboCard(combo: RecruitCombination) {
             .border(1.dp, scheme.outlineVariant, RoundedCornerShape(10.dp))
             // 整卡读一次，「★」符号换成「N 星」
             .clearAndSetSemantics {
-                contentDescription = buildString {
-                    append(starFormat.format(combo.starLevel)).append(", ")
-                    append(combo.tags.joinToString(" + "))
-                    combo.opers.groupBy { it.starLevel }.forEach { (star, opers) ->
-                        append("; ").append(starFormat.format(star)).append(": ")
-                        append(opers.joinToString(", ") { it.name })
-                    }
-                }
+                contentDescription = operA11y.comboDescription(combo)
             }
             .padding(10.dp),
         verticalAlignment = Alignment.Top
@@ -1075,12 +1107,22 @@ private fun RecruitComboCard(combo: RecruitCombination) {
                             .width(28.dp)
                             .alignByBaseline()
                     )
-                    Text(
-                        text = opers.joinToString("  ") { it.name },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = scheme.onSurface,
-                        modifier = Modifier.alignByBaseline()
-                    )
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        opers.forEach { oper ->
+                            RecruitOperChip(
+                                name = oper.name,
+                                operId = oper.id,
+                                ownership = oper.ownership,
+                                avatarSize = 22.dp,
+                                contentColor = scheme.onSurface,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1091,7 +1133,12 @@ private fun LogItem.toPlainText(): String = buildString {
     append('[').append(formattedTime).append("] ").append(content)
     recruitTooltip?.forEach { combo ->
         append('\n').append(combo.starLevel).append("★ ").append(combo.tags.joinToString(" "))
-        append(": ").append(combo.opers.joinToString(" ") { "${it.name}(${it.starLevel}★)" })
+        append(": ").append(
+            combo.opers.joinToString(" ") { oper ->
+                val suffix = oper.ownership.badge?.let { " [$it]" }.orEmpty()
+                "${oper.name}$suffix(${oper.starLevel}★)"
+            }
+        )
     }
     tooltip?.let { append('\n').append(it) }
 }

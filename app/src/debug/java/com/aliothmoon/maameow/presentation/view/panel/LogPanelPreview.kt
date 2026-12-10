@@ -29,9 +29,11 @@ import com.aliothmoon.maameow.data.model.LogKind
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.model.RecruitCombination
 import com.aliothmoon.maameow.data.model.RecruitOper
+import com.aliothmoon.maameow.data.model.RecruitOperOwnership
 import com.aliothmoon.maameow.data.model.RecruitTagsKind
 import com.aliothmoon.maameow.data.model.RecruitTagsLog
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.maa.callback.recruitOperOrder
 import com.aliothmoon.maameow.theme.MaaMeowTheme
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -84,6 +86,53 @@ private fun combo(level: Int, tags: String, opers: String) = RecruitCombination(
     tags.split(","),
     opers.split(",").map { RecruitOper(it.substringBefore(':').toInt(), it.substringAfter(':')) },
 )
+
+private fun o6(id: String, name: String, owned: Boolean, potential: Int?) = RecruitOper(
+    starLevel = 6,
+    name = name,
+    id = id,
+    ownership = if (owned) RecruitOperOwnership.Owned(potential) else RecruitOperOwnership.NotOwned,
+)
+
+// 「高级资深干员」单 tag 命中全部 36 名可公招 6 星
+private val seniorPool = listOf(
+    o6("char_172_svrash", "银灰", true, 3),
+    o6("char_010_chen", "陈", false, null),
+    o6("char_188_helage", "赫拉格", false, null),
+    o6("char_103_angel", "能天使", true, 6),
+    o6("char_134_ifrit", "伊芙利特", true, 1),
+    o6("char_112_siege", "推进之王", false, null),
+    o6("char_147_shining", "闪灵", true, 2),
+    o6("char_179_cgbird", "夜莺", true, 6),
+    o6("char_136_hsguma", "星熊", true, 4),
+    o6("char_202_demkni", "塞雷娅", false, null),
+    o6("char_263_skadi", "斯卡蒂", true, 1),
+    o6("char_340_shwaz", "黑", true, 5),
+    o6("char_248_mgllan", "麦哲伦", true, 2),
+    o6("char_213_mostma", "莫斯提马", false, null),
+    o6("char_017_huang", "煌", true, 6),
+    o6("char_225_haak", "阿", true, 3),
+    o6("char_2013_cerber", "刻俄柏", false, null),
+    o6("char_222_bpipe", "风笛", true, 1),
+    o6("char_250_phatom", "傀影", true, 6),
+    o6("char_400_weedy", "温蒂", false, null),
+    o6("char_197_poca", "早露", true, 2),
+    o6("char_358_lisa", "铃兰", true, 6),
+    o6("char_293_thorns", "棘刺", true, 4),
+    o6("char_416_zumama", "森蚺", false, null),
+    o6("char_350_surtr", "史尔特尔", true, 1),
+    o6("char_423_blemsh", "瑕光", true, 5),
+    o6("char_311_mudrok", "泥岩", false, null),
+    o6("char_264_f12yin", "山", true, 6),
+    o6("char_332_archet", "空弦", true, 2),
+    o6("char_362_saga", "嵯峨", false, null),
+    o6("char_472_pasngr", "异客", true, 3),
+    o6("char_003_kalts", "凯尔希", true, 6),
+    o6("char_426_billro", "卡涅利安", false, null),
+    o6("char_485_pallas", "帕拉斯", true, 1),
+    o6("char_437_mizuki", "水月", true, 4),
+    o6("char_479_sleach", "琴柳", false, null),
+).sortedWith(recruitOperOrder)
 
 private val recruitPool = listOf(
     dailyRecruit,
@@ -213,11 +262,19 @@ private fun failedRun(): List<LogItem> = listOf(
         recruit = listOf(
             RecruitCombination(
                 6, listOf("高级资深干员", "近卫干员"),
-                listOf(RecruitOper(6, "银灰"), RecruitOper(6, "棘刺"), RecruitOper(6, "史尔特尔")),
+                listOf(
+                    o6("char_172_svrash", "银灰", true, 3),
+                    o6("char_293_thorns", "棘刺", true, 6),
+                    o6("char_350_surtr", "史尔特尔", false, null),
+                ),
             ),
             RecruitCombination(
                 6, listOf("高级资深干员", "输出"),
-                listOf(RecruitOper(6, "能天使"), RecruitOper(6, "艾雅法拉"), RecruitOper(6, "史尔特尔")),
+                listOf(
+                    o6("char_103_angel", "能天使", false, null),
+                    o6("char_180_amgoat", "艾雅法拉", true, 1),
+                    o6("char_350_surtr", "史尔特尔", true, 6),
+                ),
             ),
         ),
     ),
@@ -296,9 +353,11 @@ private fun recruitSamples(): List<LogItem> = listOf(
     tip(15005, "高级资深干员", RecruitTagsKind.SPECIAL),
     result(
         15010,
-        combo(6, "高级资深干员", "6:银灰,6:陈,6:赫拉格,6:能天使,6:艾雅法拉,6:伊芙利特,6:推进之王,6:闪灵,6:夜莺,6:星熊,6:塞雷娅,6:黑"),
-        combo(6, "高级资深干员,近卫干员", "6:银灰,6:陈,6:赫拉格"),
-        combo(6, "高级资深干员,输出", "6:能天使,6:艾雅法拉,6:陈,6:黑,6:银灰"),
+        RecruitCombination(6, listOf("高级资深干员"), seniorPool),
+        RecruitCombination(
+            6, listOf("高级资深干员", "近卫干员"),
+            seniorPool.filter { it.id in setOf("char_172_svrash", "char_010_chen", "char_188_helage", "char_350_surtr", "char_263_skadi", "char_017_huang") },
+        ),
         combo(3, "近卫干员", "4:杜宾,4:艾丝黛尔,3:玫兰莎,3:泡普卡,3:月见夜"),
     ),
     e(17000, "完成任务:自动公招\n(用时 0h 0m 17s)", LogLevel.SUCCESS, LogKind.TASK_DONE, "自动公招"),

@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.maa.callback
 
+import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.data.model.toolbox.DepotItem
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
@@ -118,5 +119,21 @@ class ToolboxResultCollectorTest {
         val (ownedList, _) = applied(owned(kroos, elite = 1), owned(kroos, elite = 0))
 
         assertEquals(listOf(1), ownedList.map { it.elite })
+    }
+
+    /** 空名单视为识别失败，避免覆盖已有干员箱导致公招全员误标未获得 */
+    @Test
+    fun emptyResult_keepsPreviousOperBox() {
+        collector.applyOperBoxResult(emptyList())
+
+        verify(exactly = 0) { operBoxRepository.set(any(), any(), any()) }
+    }
+
+    /** core 报 done 但 own_opers 是空数组，同样不能落库 */
+    @Test
+    fun doneWithEmptyOwnOpers_isIgnored() {
+        collector.onOperBoxResult(JSONObject.of("done", true, "own_opers", JSONArray()))
+
+        verify(exactly = 0) { operBoxRepository.set(any(), any(), any()) }
     }
 }

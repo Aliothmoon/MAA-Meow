@@ -1484,6 +1484,11 @@
     <string name="log_a11y_error">错误</string>
     <string name="log_a11y_star">%1$d 星</string>
     <string name="log_a11y_recruit_result">%1$s公招结果，最优组合 %2$s：%3$s</string>
+    <string name="log_a11y_recruit_oper_not_owned">%1$s（未获得）</string>
+    <string name="recruit_oper_not_owned_legend">红色表示未获得</string>
+    <string name="recruit_oper_potential_legend">括号内为潜能，MAX 表示已满潜</string>
+    <string name="log_a11y_recruit_oper_potential">%1$s，潜能 %2$d</string>
+    <string name="log_a11y_recruit_oper_potential_max">%1$s，潜能已满</string>
     <string name="panel_log_view_details">查看详情</string>
 
     <!-- panel: recruit calc -->

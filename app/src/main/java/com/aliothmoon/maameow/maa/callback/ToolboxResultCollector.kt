@@ -3,10 +3,11 @@ package com.aliothmoon.maameow.maa.callback
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.model.RecruitCombination
+import com.aliothmoon.maameow.data.model.RecruitOper
+import com.aliothmoon.maameow.data.model.RecruitOperOwnership
 import com.aliothmoon.maameow.data.model.toolbox.DepotItem
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
-import com.aliothmoon.maameow.data.model.toolbox.RecruitCalcResult
-import com.aliothmoon.maameow.data.model.toolbox.RecruitOperator
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.repository.DepotSnapshot
 import com.aliothmoon.maameow.data.repository.OperBoxRepository
@@ -23,7 +24,48 @@ import timber.log.Timber
 /** 像素画填色进度 */
 data class PixelPaintProgress(val done: Int, val total: Int, val color: Int)
 
-/** 工具类任务结果：SubTaskHandler 回调转发，干员识别还被一图流拉取复用。 */
+/** [owned] 为 null 时干员箱未同步或为空，一律未知 */
+class RecruitOwnedLookup internal constructor(
+    private val resourceDataManager: ResourceDataManager,
+    /** 基准名 → 潜能（各形态取最大，0 为未知） */
+    private val owned: Map<String, Int>?,
+) {
+    /** 上游显示范围：`tagLevel >= 4 || level == 1` */
+    fun of(operId: String, operName: String, level: Int, tagLevel: Int): RecruitOperOwnership {
+        val owned = owned ?: return RecruitOperOwnership.Unknown
+        if (tagLevel < SHOW_POTENTIAL_TAG_LEVEL && level != ROBOT_STAR) {
+            return RecruitOperOwnership.Unknown
+        }
+        // id 缺失时回退按名查（兼容旧 core）
+        val baseName = resourceDataManager.getCharacterById(operId)?.name
+            ?: resourceDataManager.normalizeCharacterName(operName)
+        val potential = owned[baseName] ?: return RecruitOperOwnership.NotOwned
+        return RecruitOperOwnership.Owned(potential.takeIf { it > 0 })
+    }
+
+    private companion object {
+        const val SHOW_POTENTIAL_TAG_LEVEL = 4
+        const val ROBOT_STAR = 1
+    }
+}
+
+private const val RANK_NOT_OWNED = 0
+private const val RANK_OWNED = 1
+private const val RANK_UNKNOWN = 2
+
+private fun ownershipRank(ownership: RecruitOperOwnership): Int = when (ownership) {
+    RecruitOperOwnership.NotOwned -> RANK_NOT_OWNED
+    is RecruitOperOwnership.Owned -> RANK_OWNED
+    RecruitOperOwnership.Unknown -> RANK_UNKNOWN
+}
+
+/** 对齐上游 OrderByDescending(OperLevel).ThenBy(Potential)，未知单独置后 */
+internal val recruitOperOrder: Comparator<RecruitOper> =
+    compareByDescending<RecruitOper> { it.starLevel }
+        .thenBy { ownershipRank(it.ownership) }
+        .thenBy { (it.ownership as? RecruitOperOwnership.Owned)?.potential ?: Int.MAX_VALUE }
+
+/** 工具类任务结果：SubTaskHandler 回调转发，干员识别还被一图流拉取复用 */
 class ToolboxResultCollector(
     private val resourceDataManager: ResourceDataManager,
     private val achievementRepository: AchievementRepository,
@@ -54,8 +96,8 @@ class ToolboxResultCollector(
     private val _recruitTags = MutableStateFlow<List<String>>(emptyList())
     val recruitTags: StateFlow<List<String>> = _recruitTags.asStateFlow()
 
-    private val _recruitResults = MutableStateFlow<List<RecruitCalcResult>>(emptyList())
-    val recruitResults: StateFlow<List<RecruitCalcResult>> = _recruitResults.asStateFlow()
+    private val _recruitResults = MutableStateFlow<List<RecruitCombination>>(emptyList())
+    val recruitResults: StateFlow<List<RecruitCombination>> = _recruitResults.asStateFlow()
 
     fun onRecruitTagsDetected(details: JSONObject?) {
         val tags = details?.getJSONArray("tags")
@@ -64,24 +106,24 @@ class ToolboxResultCollector(
         _recruitTags.value = tags
     }
 
-    fun onRecruitResult(details: JSONObject?) {
-        details ?: return
-        val result = details.getJSONArray("result") ?: return
-        val parsed = result.mapNotNull { entry ->
-            val obj = entry as? JSONObject ?: return@mapNotNull null
-            val level = obj.getIntValue("level", 0)
-            val tags = obj.getJSONArray("tags")?.mapNotNull { it?.toString() } ?: emptyList()
-            val opers = obj.getJSONArray("opers")?.mapNotNull { operEntry ->
-                val oper = operEntry as? JSONObject ?: return@mapNotNull null
-                RecruitOperator(
-                    name = oper.getString("name") ?: "",
-                    level = oper.getIntValue("level", 0),
-                )
-            } ?: emptyList()
-            RecruitCalcResult(tags = tags, level = level, operators = opers)
-        }
-        _recruitResults.value = parsed
+    fun onRecruitResult(combos: List<RecruitCombination>) {
+        _recruitResults.value = combos
     }
+
+    /** [profileId] 为空读活跃档 */
+    fun recruitOwnedLookup(profileId: String? = null): RecruitOwnedLookup {
+        val snapshot = operBoxRepository.snapshotOf(profileId)
+        if (!snapshot.hasSynced || snapshot.owned.isEmpty()) {
+            return RecruitOwnedLookup(resourceDataManager, owned = null)
+        }
+        val owned = HashMap<String, Int>(snapshot.owned.size)
+        snapshot.owned.forEach { owned.merge(baseNameOf(it), it.potential, ::maxOf) }
+        return RecruitOwnedLookup(resourceDataManager, owned)
+    }
+
+    /** 升变形态同名不同 ID，拥有状态按基准名判 */
+    private fun baseNameOf(oper: OperBoxOperator): String =
+        resourceDataManager.getCharacterById(oper.id)?.name ?: oper.name
 
     fun clearRecruit() {
         _recruitTags.value = emptyList()
@@ -141,13 +183,16 @@ class ToolboxResultCollector(
 
     /** 落库 + 成就，Core 识别与一图流拉取共用 */
     fun applyOperBoxResult(rawOwnOpers: List<OperBoxOperator>, profileId: String? = null) {
+        // 空结果多半是识别失败，不覆盖旧数据
+        if (rawOwnOpers.isEmpty()) {
+            Timber.w("干员箱识别结果为空，跳过落库")
+            return
+        }
         val roster = resourceDataManager.operators.value
         // 升变形态保留原 ID：core 编队预检按形态 ID 对位，一图流也会给全部形态
         val ownOpers = rawOwnOpers.distinctBy { it.id }
         // 未拥有按基准名判，对齐上游：升变形态同名不同 ID，本地识别只回当前形态，按 ID 判会把基础形态算成未拥有
-        val ownedNames = ownOpers.mapTo(HashSet()) {
-            resourceDataManager.getCharacterById(it.id)?.name ?: it.name
-        }
+        val ownedNames = ownOpers.mapTo(HashSet(), ::baseNameOf)
 
         val notOwned = roster
             .filter { (_, info) -> info.name !in ownedNames }

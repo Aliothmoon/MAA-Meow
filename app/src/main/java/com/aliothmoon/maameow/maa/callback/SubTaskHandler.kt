@@ -11,6 +11,7 @@ import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.model.RecruitCombination
 import com.aliothmoon.maameow.data.model.RecruitOper
+import com.aliothmoon.maameow.data.model.RecruitOperOwnership
 import com.aliothmoon.maameow.data.model.RecruitTagsLog
 import com.aliothmoon.maameow.data.model.RecruitTagsKind
 import com.aliothmoon.maameow.data.model.RoguelikeConfig
@@ -811,15 +812,15 @@ class SubTaskHandler(
 
             "RecruitResult" -> {
                 val level = subDetails?.getIntValue("level") ?: 0
-                val recruitTooltip = buildRecruitResultTooltip(subDetails)
+                val recruitTooltip = buildRecruitResultTooltip(subDetails, recruitOwnedLookup())
                 sessionLogger.append(
                     LogItem(
                         content = "$level ★ Tags",
                         level = if (level >= 5) LogLevel.RARE else LogLevel.INFO,
-                        recruitTooltip = recruitTooltip
+                        recruitTooltip = recruitTooltip,
                     )
                 )
-                toolboxResultCollector.onRecruitResult(subDetails)
+                toolboxResultCollector.onRecruitResult(recruitTooltip.orEmpty())
                 if (level >= 5) {
                     notificationCenter.notifyRecruitHighRarity(level)
                 }
@@ -1219,40 +1220,43 @@ class SubTaskHandler(
     // ==================== 公招干员信息解析 ====================
 
     /**
-     * 参考 WPF ToolboxViewModel.UpdateRecruitResult。颜色由 UI 层按主题渲染。
+     * 参考 WPF ToolboxViewModel.UpdateRecruitResult，颜色由 UI 层按主题渲染
      * JSON：details.result = [{ level, tags[], opers[{ id, name, level }] }, ...]
      */
-    private fun buildRecruitResultTooltip(details: JSONObject?): List<RecruitCombination>? {
+    private fun buildRecruitResultTooltip(
+        details: JSONObject?,
+        owned: RecruitOwnedLookup?,
+    ): List<RecruitCombination>? {
         val resultArray = details?.getJSONArray("result") ?: return null
         if (resultArray.isEmpty()) return null
 
-        val combos = (0 until resultArray.size).mapNotNull { i ->
-            val comb = resultArray.getJSONObject(i) ?: return@mapNotNull null
+        val combos = resultArray.mapNotNull { entry ->
+            val comb = entry as? JSONObject ?: return@mapNotNull null
             val tagLevel = comb.getIntValue("level")
-            val tagsArray = comb.getJSONArray("tags")
-            val tags = if (tagsArray != null) {
-                (0 until tagsArray.size).mapNotNull { tagsArray.getString(it) }
-            } else emptyList()
-
-            val opersArray = comb.getJSONArray("opers")
-            val opers = if (opersArray != null && opersArray.isNotEmpty()) {
-                (0 until opersArray.size).mapNotNull { j ->
-                    val oper = opersArray.getJSONObject(j) ?: return@mapNotNull null
-                    val operName = oper.getString("name") ?: return@mapNotNull null
-                    val operLevel = oper.getIntValue("level")
-                    val localizedName =
-                        resourceDataManager.getLocalizedCharacterName(operName) ?: operName
-                    RecruitOper(starLevel = operLevel, name = localizedName)
-                }.sortedByDescending { it.starLevel }
-            } else {
-                emptyList()
-            }
-
+            val tags = comb.getJSONArray("tags")?.mapNotNull { it?.toString() } ?: emptyList()
+            val opers = comb.getJSONArray("opers")?.mapNotNull { operEntry ->
+                val oper = operEntry as? JSONObject ?: return@mapNotNull null
+                val operName = oper.getString("name") ?: return@mapNotNull null
+                val operId = oper.getString("id").orEmpty()
+                val operLevel = oper.getIntValue("level")
+                RecruitOper(
+                    starLevel = operLevel,
+                    name = resourceDataManager.getLocalizedCharacterName(operName) ?: operName,
+                    id = operId,
+                    ownership = owned?.of(operId, operName, operLevel, tagLevel)
+                        ?: RecruitOperOwnership.Unknown,
+                )
+            }?.sortedWith(recruitOperOrder) ?: emptyList()
             RecruitCombination(starLevel = tagLevel, tags = tags, opers = opers)
         }
 
         return combos.takeIf { it.isNotEmpty() }
     }
+
+    private fun recruitOwnedLookup(): RecruitOwnedLookup? =
+        runCatching { toolboxResultCollector.recruitOwnedLookup(runProfileId) }
+            .onFailure { Timber.w(it, "读取公招比对用干员箱失败，本条结果不标拥有状态") }
+            .getOrNull()
 
     /**
      * 像素画进度写运行日志
