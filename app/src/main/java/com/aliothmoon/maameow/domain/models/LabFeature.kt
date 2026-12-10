@@ -34,6 +34,7 @@ object LabFeatures {
     // 提权进程按 id 查 RemoteLabFlags，用 const 免得触发 all 的初始化
     const val HYPEROS_DIM_KEEP_ALIVE = "hyperos_dim_keep_alive"
     const val MAGICOS_SKIP_PROXIMITY_WND = "magicos_skip_proximity_wnd"
+    const val SHUTDOWN_ON_TASK_END = "shutdown_on_task_end"
 
     val all: List<LabFeature> = listOf(
         LabFeature(
@@ -49,6 +50,11 @@ object LabFeatures {
             descriptionRes = R.string.lab_magicos_skip_proximity_wnd_desc,
             syncToRemote = true,
             applicable = { RomDetector.current.isMagicOrEmui },
+        ),
+        LabFeature(
+            id = SHUTDOWN_ON_TASK_END,
+            titleRes = R.string.lab_shutdown_on_task_end_title,
+            descriptionRes = R.string.lab_shutdown_on_task_end_desc,
         ),
     )
 }

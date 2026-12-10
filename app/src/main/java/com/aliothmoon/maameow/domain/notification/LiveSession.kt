@@ -86,6 +86,7 @@ object LiveNotifyIds {
     const val TEST = 9005
     const val LAUNCH = 9006
     const val SHIZUKU_DOWN = 9007
+    const val SHUTDOWN = 9008
 
     const val PROGRESS_SESSION = "maa:task-progress"
     const val RESULT_SESSION = "maa:task-result"

@@ -8,6 +8,7 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.UnlockCredential
+import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
 import com.aliothmoon.maameow.domain.service.RunLaunchSource
@@ -72,6 +73,7 @@ class LaunchPipelineTest {
     private lateinit var startTaskChain: StartTaskChainUseCase
     private lateinit var screenSaver: ScreenSaverController
     private lateinit var taskEndRegistry: TaskEndRegistry
+    private lateinit var deviceShutdown: DeviceShutdown
     private lateinit var notificationCenter: MaaNotificationCenter
 
     private val keyguardLocked = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -123,6 +125,9 @@ class LaunchPipelineTest {
     private val wakeCred = MutableStateFlow("")
     private val compositionState = MutableStateFlow(MaaExecutionState.IDLE)
     private val closeAppOnTaskEnd = MutableStateFlow(false)
+
+    @Volatile
+    private var shutdownArmed = false
     @Volatile
     private var stopOrigin = MaaCompositionService.StopOrigin.USER
     private val profileId = MutableStateFlow("profile-1")
@@ -233,6 +238,12 @@ class LaunchPipelineTest {
             coEvery { stopVirtualDisplay() } just runs
         }
         taskEndRegistry = TaskEndRegistry(composition, scope).apply { start() }
+        shutdownArmed = false
+        deviceShutdown = mockk {
+            every { armedFor(any()) } answers {
+                shutdownArmed && firstArg<TaskEndRegistry.Reason>() != TaskEndRegistry.Reason.MANUAL
+            }
+        }
         logSession = mockk(relaxed = true) {
             every { append(any()) } just runs
             every { end(any(), any(), any()) } just runs
@@ -310,6 +321,7 @@ class LaunchPipelineTest {
         screenSaver = screenSaver,
         screenPower = screenPower,
         taskEndRegistry = taskEndRegistry,
+        deviceShutdown = deviceShutdown,
         notificationCenter = notificationCenter,
         keyguardLocked = { keyguardLocked.get() },
         screenInteractive = { screenInteractive.get() },
@@ -578,6 +590,16 @@ class LaunchPipelineTest {
         driveTaskToStop(MaaCompositionService.StopOrigin.CALLBACK)
         withTimeout(5_000) { while (endSteps.isEmpty()) delay(20) }
         assertEquals(listOf("exit:false"), endSteps.toList())
+    }
+
+    @Test
+    fun exitApp_shutdownArmed_skipsExitButSleeps() = runTest(dispatcher) {
+        shutdownArmed = true
+        pipeline().execute(scheduleRequest(autoSleep = true, exitApp = true)).join()
+        driveTaskToEnd()
+        settle()
+        assertTrue(endSteps.isEmpty())
+        coVerify { wake.lockAndSleep() }
     }
 
     @Test

@@ -24,6 +24,7 @@ import com.aliothmoon.maameow.data.resource.BackgroundImageStore
 import com.aliothmoon.maameow.data.resource.GameMetadataLoader
 import com.aliothmoon.maameow.data.resource.HotUpdateSync
 import com.aliothmoon.maameow.data.migration.UpgradeMigrations
+import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.domain.service.GameMuteCoordinator
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
@@ -145,6 +146,7 @@ class MaaApplication : Application() {
         get<GameMetadataLoader>().start()
         get<HotUpdateSync>().start()
         taskEndRegistry.start()
+        get<DeviceShutdown>().start()
         gameMuteCoordinator.startAutoRestore()
         depotRepository.start()
         operBoxRepository.start()

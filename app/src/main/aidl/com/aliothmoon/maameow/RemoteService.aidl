@@ -163,4 +163,7 @@ interface RemoteService {
 
     // App 侧正通过 FLAG_KEEP_SCREEN_ON 保持主屏常亮（前景活动或屏保），供 HyperOS 防变暗保活
     oneway void setPrimaryScreenKeepOn(boolean enabled) = 86;
+
+    // 不弹确认直接关机，靠 shell 自带的 REBOOT 权限；返回请求是否发出
+    boolean shutdown() = 87;
 }

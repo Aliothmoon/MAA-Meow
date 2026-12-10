@@ -50,6 +50,7 @@ import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
 import com.aliothmoon.maameow.utils.log.NativeLogLib
 import com.aliothmoon.maameow.third.Workarounds
+import com.aliothmoon.maameow.third.wrappers.ServiceManager
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -746,6 +747,11 @@ class RemoteServiceImpl : RemoteService.Stub() {
 
     override fun setLabFlags(enabledIds: Array<out String>?) {
         RemoteLabFlags.update(enabledIds?.toList().orEmpty())
+    }
+
+    override fun shutdown(): Boolean {
+        Ln.i("$TAG: shutdown requested")
+        return ServiceManager.getPowerManager().shutdown()
     }
 
     override fun setPackageNetworkingEnabled(packageName: String?, enabled: Boolean): Boolean {

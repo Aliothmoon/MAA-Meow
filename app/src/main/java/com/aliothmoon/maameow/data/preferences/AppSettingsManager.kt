@@ -29,6 +29,7 @@ import com.aliothmoon.maameow.domain.models.OverlayControlMode
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunDurationLimit
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.models.ShutdownOnTaskEnd
 import com.aliothmoon.maameow.domain.models.UnlockCredential
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.utils.JsonUtils
@@ -349,6 +350,17 @@ class AppSettingsManager internal constructor(
     suspend fun setCloseAppOnTaskEnd(enabled: Boolean) {
         with(AppSettingsSchema) {
             context.dataStore.edit { it[closeAppOnTaskEnd] = enabled.toString() }
+        }
+    }
+
+    val shutdownOnTaskEnd: StateFlow<ShutdownOnTaskEnd> = setting {
+        runCatching { ShutdownOnTaskEnd.valueOf(it.shutdownOnTaskEnd) }
+            .getOrDefault(ShutdownOnTaskEnd.OFF)
+    }
+
+    suspend fun setShutdownOnTaskEnd(mode: ShutdownOnTaskEnd) {
+        with(AppSettingsSchema) {
+            context.dataStore.edit { it[shutdownOnTaskEnd] = mode.name }
         }
     }
 

@@ -15,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -24,15 +25,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
@@ -80,6 +85,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -92,6 +98,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -107,7 +114,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
+import com.aliothmoon.maameow.domain.models.LabFeatures
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.models.ShutdownOnTaskEnd
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.UnifiedStateDispatcher
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
@@ -1110,11 +1120,14 @@ private fun BackgroundMoreActionsOverlay(
     onStartGame: () -> Unit,
     onCloseApp: () -> Unit,
     appSettingsManager: AppSettingsManager = koinInject(),
+    labSettingsManager: LabSettingsManager = koinInject(),
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val muteOnGameLaunch by appSettingsManager.muteOnGameLaunch.collectAsStateWithLifecycle()
     val closeAppOnTaskEnd by appSettingsManager.closeAppOnTaskEnd.collectAsStateWithLifecycle()
+    val shutdownOnTaskEnd by appSettingsManager.shutdownOnTaskEnd.collectAsStateWithLifecycle()
+    val labEnabledIds by labSettingsManager.enabledIds.collectAsStateWithLifecycle()
     val runDurationLimitEnabled by appSettingsManager.runDurationLimitEnabled.collectAsStateWithLifecycle()
     val runDurationLimitMinutes by appSettingsManager.runDurationLimitMinutes.collectAsStateWithLifecycle()
     val useHardwareScreenOff by appSettingsManager.useHardwareScreenOff.collectAsStateWithLifecycle()
@@ -1287,6 +1300,13 @@ private fun BackgroundMoreActionsOverlay(
                                 checked = closeAppOnTaskEnd,
                                 onCheckedChange = {
                                     coroutineScope.launch { appSettingsManager.setCloseAppOnTaskEnd(it) }
+                                })
+                        }
+                        if (LabFeatures.SHUTDOWN_ON_TASK_END in labEnabledIds) {
+                            ShutdownOnEndRow(
+                                mode = shutdownOnTaskEnd,
+                                onModeChange = {
+                                    coroutineScope.launch { appSettingsManager.setShutdownOnTaskEnd(it) }
                                 })
                         }
                         // 本轮已按开始时的设置计时，运行中禁改
@@ -1537,6 +1557,70 @@ private fun SettingSwitchRow(
                 enabled = enabled,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun ShutdownOnEndRow(
+    mode: ShutdownOnTaskEnd,
+    onModeChange: (ShutdownOnTaskEnd) -> Unit,
+) {
+    val bleed = LocalSettingRowBleed.current
+    val shape = RoundedCornerShape(6.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 32.dp)
+            .horizontalBleed(bleed)
+            .padding(horizontal = bleed),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.PowerSettingsNew,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(
+            text = stringResource(R.string.bg_auto_shutdown_on_end),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .height(24.dp)
+                .clip(shape)
+                .border(0.5.dp, MaterialTheme.colorScheme.outline, shape)
+                .selectableGroup()
+        ) {
+            ShutdownOnTaskEnd.entries.forEach { option ->
+                val selected = option == mode
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .selectable(selected = selected, role = Role.RadioButton) { onModeChange(option) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(
+                            when (option) {
+                                ShutdownOnTaskEnd.OFF -> R.string.bg_auto_shutdown_off
+                                ShutdownOnTaskEnd.ONCE -> R.string.bg_auto_shutdown_once
+                                ShutdownOnTaskEnd.ALWAYS -> R.string.bg_auto_shutdown_always
+                            }
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

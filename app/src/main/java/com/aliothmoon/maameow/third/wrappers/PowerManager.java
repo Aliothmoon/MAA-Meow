@@ -16,6 +16,7 @@ public final class PowerManager {
     private static final int WAKE_REASON_APPLICATION = 2;
     private static final int GO_TO_SLEEP_REASON_APPLICATION = 2;
     private static final String DEFAULT_WAKE_DETAILS = "maameow:wake";
+    private static final String SHUTDOWN_REASON_USER_REQUESTED = "userrequested";
     private final IInterface manager;
     private Method isScreenOnMethod;
     private Method userActivityMethod;
@@ -24,6 +25,7 @@ public final class PowerManager {
     private Method wakeUpWithDisplayIdMethod;
     private Method goToSleepMethod;
     private int goToSleepMethodVersion = -1;
+    private Method shutdownMethod;
 
     // ───────────────── wakeUp ─────────────────
     // 比注入 KEYCODE_WAKEUP 可靠：不经过 PhoneWindowManager 的按键策略
@@ -237,6 +239,24 @@ public final class PowerManager {
             return handlePowerInvokeError("goToSleep", e);
         } catch (ReflectiveOperationException e) {
             Ln.e("Could not invoke goToSleep", e);
+            return false;
+        }
+    }
+
+    // ───────────────── shutdown ─────────────────
+
+    /** shutdown(confirm, reason, wait)：不弹确认，不等关机完成就返回 */
+    public boolean shutdown() {
+        try {
+            if (shutdownMethod == null) {
+                shutdownMethod = manager.getClass().getMethod("shutdown", boolean.class, String.class, boolean.class);
+            }
+            shutdownMethod.invoke(manager, false, SHUTDOWN_REASON_USER_REQUESTED, false);
+            return true;
+        } catch (InvocationTargetException e) {
+            return handlePowerInvokeError("shutdown", e);
+        } catch (ReflectiveOperationException e) {
+            Ln.e("Could not invoke shutdown", e);
             return false;
         }
     }

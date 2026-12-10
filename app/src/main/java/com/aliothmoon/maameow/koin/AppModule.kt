@@ -79,6 +79,8 @@ import com.aliothmoon.maameow.domain.launch.LaunchPipeline
 import com.aliothmoon.maameow.domain.launch.PlanSideTaskRunner
 import com.aliothmoon.maameow.domain.launch.ScheduleWaker
 import com.aliothmoon.maameow.domain.launch.StartTaskChainUseCase
+import com.aliothmoon.maameow.domain.models.LabFeatures
+import com.aliothmoon.maameow.domain.models.ShutdownOnTaskEnd
 import com.aliothmoon.maameow.domain.notification.LiveSessionCoordinator
 import com.aliothmoon.maameow.domain.notification.LiveUpdatePublisher
 import com.aliothmoon.maameow.domain.service.AchievementReporter
@@ -89,6 +91,7 @@ import com.aliothmoon.maameow.domain.service.CopilotManager
 import com.aliothmoon.maameow.domain.service.CopilotOperBoxAssist
 import com.aliothmoon.maameow.domain.service.CopilotOperatorMatching
 import com.aliothmoon.maameow.domain.service.CoreFilesGate
+import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.domain.service.ExternalNotificationService
 import com.aliothmoon.maameow.domain.service.FightDropsRefresher
 import com.aliothmoon.maameow.domain.service.ForegroundScreenGate
@@ -113,6 +116,7 @@ import com.aliothmoon.maameow.domain.service.RemoteGameFpsReader
 import com.aliothmoon.maameow.domain.service.RunTelemetry
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
 import com.aliothmoon.maameow.domain.service.ScreenSaverController
+import com.aliothmoon.maameow.domain.service.ShutdownNotice
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
 import com.aliothmoon.maameow.domain.service.ToolboxExportService
 import com.aliothmoon.maameow.domain.service.UnifiedStateDispatcher
@@ -267,6 +271,7 @@ val appModule = module {
             screenSaver = get(),
             screenPower = get(),
             taskEndRegistry = get(),
+            deviceShutdown = get(),
             notificationCenter = get(),
             keyguardLocked = { km.isKeyguardLocked },
             screenInteractive = {
@@ -418,6 +423,28 @@ val appModule = module {
         TaskEndRegistry(
             compositionService = get(),
             closeGameOnEnd = { settings.closeAppOnTaskEnd.value },
+        )
+    }
+    single { ShutdownNotice(get()) }
+    single {
+        val settings = get<AppSettingsManager>()
+        val lab = get<LabSettingsManager>()
+        DeviceShutdown(
+            context = get(),
+            taskEndRegistry = get(),
+            compositionService = get(),
+            mutex = get(),
+            externalNotification = get(),
+            telemetry = get(),
+            notice = get(),
+            mode = {
+                if (LabFeatures.SHUTDOWN_ON_TASK_END in lab.enabledIds.value) {
+                    settings.shutdownOnTaskEnd.value
+                } else {
+                    ShutdownOnTaskEnd.OFF
+                }
+            },
+            setMode = settings::setShutdownOnTaskEnd,
         )
     }
     single { LogExportService(get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }

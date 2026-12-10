@@ -784,6 +784,10 @@
     <string name="bg_auto_mute_on_launch">游戏启动时关闭游戏声音</string>
     <string name="bg_auto_close_on_end">任务自动结束时关闭游戏</string>
     <string name="bg_toast_auto_closed_on_end">任务已结束，已自动关闭游戏</string>
+    <string name="bg_auto_shutdown_on_end">任务结束后关机</string>
+    <string name="bg_auto_shutdown_off">从不</string>
+    <string name="bg_auto_shutdown_once">仅本次</string>
+    <string name="bg_auto_shutdown_always">每次</string>
     <string name="bg_auto_run_duration_limit">限制单次运行时长</string>
     <string name="bg_auto_run_duration_limit_value">%1$d 分钟</string>
     <string name="bg_auto_run_duration_limit_remaining">本轮剩余 %1$s</string>
@@ -3221,4 +3225,13 @@
     <string name="lab_hyperos_dim_keep_alive_desc">修复小米机型后台运行约 3 分钟后主屏变暗、点击失效</string>
     <string name="lab_magicos_skip_proximity_wnd_title">MagicOS / EMUI 唤醒时跳过防误触遮罩</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">唤醒解锁时临时关闭荣耀 / 华为的防误触遮罩，结束后恢复</string>
+    <string name="lab_shutdown_on_task_end_title">启用「任务结束后关机」功能</string>
+    <string name="lab_shutdown_on_task_end_desc">开启后可在快捷选项中选择仅本次或每次。任务自动结束后倒计时 60 秒关机，可在通知中取消；手动停止不关机</string>
+    <string name="shutdown_channel_name">关机倒计时</string>
+    <string name="shutdown_channel_desc">任务结束后关机前的倒计时提醒</string>
+    <string name="shutdown_countdown_title">即将关机</string>
+    <string name="shutdown_countdown_text">任务已结束，倒计时结束后关机</string>
+    <string name="shutdown_cancel">取消关机</string>
+    <string name="shutdown_failed_title">关机失败</string>
+    <string name="shutdown_failed_text">Shizuku / Root 服务不可用，或系统拒绝了关机请求</string>
 </resources>

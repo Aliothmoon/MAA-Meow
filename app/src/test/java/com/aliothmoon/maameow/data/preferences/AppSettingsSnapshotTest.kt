@@ -72,6 +72,7 @@ class AppSettingsSnapshotTest {
         listOf(
             "muteOnGameLaunch",
             "closeAppOnTaskEnd",
+            "shutdownOnTaskEnd",
             "runDurationLimitEnabled",
             "runDurationLimitMinutes",
             "useHardwareScreenOff",

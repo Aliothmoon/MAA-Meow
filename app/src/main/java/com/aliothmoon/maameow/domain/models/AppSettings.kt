@@ -74,6 +74,10 @@ data class AppSettings(
     @PrefKey(default = "false")
     val closeAppOnTaskEnd: String = "false",
 
+    /** [ShutdownOnTaskEnd] 名；实验项关着时不生效 */
+    @PrefKey(default = "OFF")
+    val shutdownOnTaskEnd: String = "OFF",
+
     /** 主任务链运行时长上限，到点停止并视为自动结束 */
     @PrefKey(default = "false")
     val runDurationLimitEnabled: String = "false",

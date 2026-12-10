@@ -515,6 +515,10 @@
     <string name="bg_auto_mute_on_launch">Mute game audio on launch</string>
     <string name="bg_auto_close_on_end">Close game when task ends</string>
     <string name="bg_toast_auto_closed_on_end">Task finished. Game closed automatically</string>
+    <string name="bg_auto_shutdown_on_end">Shut down after tasks</string>
+    <string name="bg_auto_shutdown_off">Never</string>
+    <string name="bg_auto_shutdown_once">Once</string>
+    <string name="bg_auto_shutdown_always">Always</string>
     <string name="bg_auto_run_duration_limit">Limit run duration</string>
     <string name="bg_auto_run_duration_limit_value">%1$d min</string>
     <string name="bg_auto_run_duration_limit_remaining">Remaining: %1$s</string>
@@ -3163,4 +3167,13 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="lab_hyperos_dim_keep_alive_desc">Fixes taps failing after the primary screen dims about 3 minutes into a background run on Xiaomi devices</string>
     <string name="lab_magicos_skip_proximity_wnd_title">MagicOS / EMUI: Skip accidental-touch overlay on wake</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">Temporarily turns off Honor / Huawei accidental-touch protection during wake-up and unlock, then restores it</string>
+    <string name="lab_shutdown_on_task_end_title">Enable \"Shut down after tasks\"</string>
+    <string name="lab_shutdown_on_task_end_desc">Once enabled, choose Once or Always in Options. When tasks end on their own, the device shuts down after a 60-second countdown that can be cancelled from the notification. Stopping manually never shuts down</string>
+    <string name="shutdown_channel_name">Shutdown countdown</string>
+    <string name="shutdown_channel_desc">Countdown before shutting down after tasks end</string>
+    <string name="shutdown_countdown_title">Shutting down soon</string>
+    <string name="shutdown_countdown_text">Tasks finished. The device shuts down when the countdown ends</string>
+    <string name="shutdown_cancel">Cancel shutdown</string>
+    <string name="shutdown_failed_title">Shutdown failed</string>
+    <string name="shutdown_failed_text">The Shizuku / Root service is unavailable, or the system rejected the shutdown request</string>
 </resources>

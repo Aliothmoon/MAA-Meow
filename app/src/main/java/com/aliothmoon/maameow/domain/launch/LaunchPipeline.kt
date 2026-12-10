@@ -4,6 +4,7 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
 import com.aliothmoon.maameow.domain.service.RunLaunchSource
@@ -57,6 +58,7 @@ class LaunchPipeline(
     private val screenSaver: ScreenSaverController,
     private val screenPower: ScreenPowerController,
     private val taskEndRegistry: TaskEndRegistry,
+    private val deviceShutdown: DeviceShutdown,
     private val notificationCenter: MaaNotificationCenter,
     private val keyguardLocked: () -> Boolean,
     private val screenInteractive: () -> Boolean,
@@ -590,7 +592,8 @@ class LaunchPipeline(
             screenSaver.hide()
         }
         // 手动停止说明有人在用，不退；退出要等通知发完，不占 TaskEndRegistry 的收集协程，熄屏也交给它排在关服务前
-        if (exitApp && reason != TaskEndRegistry.Reason.MANUAL) {
+        // 要关机就不退：退出会断开提权服务，关机就调不了
+        if (exitApp && reason != TaskEndRegistry.Reason.MANUAL && !deviceShutdown.armedFor(reason)) {
             scope.launch { terminateApp(autoSleep) }
             return
         }

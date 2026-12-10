@@ -769,6 +769,10 @@
     <string name="bg_auto_mute_on_launch">게임 시작 시 음소거</string>
     <string name="bg_auto_close_on_end">작업 자동 종료 시 게임 종료</string>
     <string name="bg_toast_auto_closed_on_end">작업이 끝나 게임을 자동으로 종료했습니다</string>
+    <string name="bg_auto_shutdown_on_end">작업 종료 후 전원 끄기</string>
+    <string name="bg_auto_shutdown_off">안 함</string>
+    <string name="bg_auto_shutdown_once">이번만</string>
+    <string name="bg_auto_shutdown_always">항상</string>
     <string name="bg_auto_run_duration_limit">1회 실행 시간 제한</string>
     <string name="bg_auto_run_duration_limit_value">%1$d분</string>
     <string name="bg_auto_run_duration_limit_remaining">이번 실행 남은 시간 %1$s</string>
@@ -3219,4 +3223,13 @@
     <string name="lab_hyperos_dim_keep_alive_desc">Xiaomi 기기에서 백그라운드 실행 약 3분 후 메인 화면이 어두워져 탭이 동작하지 않는 문제를 수정합니다</string>
     <string name="lab_magicos_skip_proximity_wnd_title">MagicOS / EMUI 깨울 때 오작동 방지 화면 건너뛰기</string>
     <string name="lab_magicos_skip_proximity_wnd_desc">깨우기 및 잠금 해제 중 Honor / Huawei 오작동 방지를 잠시 끄고 끝나면 복원합니다</string>
+    <string name="lab_shutdown_on_task_end_title">「작업 종료 후 전원 끄기」 기능 사용</string>
+    <string name="lab_shutdown_on_task_end_desc">켜면 빠른 옵션에서 이번만 또는 항상을 선택할 수 있습니다. 작업이 자동으로 끝나면 60초 카운트다운 후 전원을 끄며, 알림에서 취소할 수 있습니다. 수동으로 중지하면 끄지 않습니다</string>
+    <string name="shutdown_channel_name">전원 끄기 카운트다운</string>
+    <string name="shutdown_channel_desc">작업 종료 후 전원을 끄기 전 카운트다운 알림</string>
+    <string name="shutdown_countdown_title">곧 전원이 꺼집니다</string>
+    <string name="shutdown_countdown_text">작업이 끝났습니다. 카운트다운이 끝나면 전원이 꺼집니다</string>
+    <string name="shutdown_cancel">전원 끄기 취소</string>
+    <string name="shutdown_failed_title">전원 끄기 실패</string>
+    <string name="shutdown_failed_text">Shizuku / Root 서비스를 사용할 수 없거나 시스템이 전원 끄기 요청을 거부했습니다</string>
 </resources>
