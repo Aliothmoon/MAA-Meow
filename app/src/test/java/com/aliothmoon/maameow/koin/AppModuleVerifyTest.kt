@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.data.datasource.ResourcePackRepacker
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.domain.launch.LaunchPipeline
 import com.aliothmoon.maameow.domain.launch.ScheduleWaker
+import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.utils.log.LogTreeHolder
 import io.mockk.every
 import io.mockk.mockk
@@ -46,6 +47,7 @@ class AppModuleVerifyTest {
             injections = injectedParameters(
                 definition<LaunchPipeline>(Function0::class, Function1::class, Function2::class),
                 definition<ScheduleWaker>(Function0::class, Function1::class),
+                definition<DeviceShutdown>(Function0::class, Function2::class),
                 // 彩蛋触发参数按构建类型内联，不进依赖图
                 definition<PallasDrunkState>(PallasDebugEasterEgg::class),
             ),
