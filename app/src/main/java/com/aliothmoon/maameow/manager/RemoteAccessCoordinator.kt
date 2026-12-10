@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.manager
 
+import android.annotation.SuppressLint
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,8 @@ object RemoteAccessCoordinator {
     private val listener = RemoteAccessStateListener { refresh() }
     private val _state = MutableStateFlow(snapshot())
 
+    // 只持有 Application Context
+    @SuppressLint("StaticFieldLeak")
     @Volatile
     private var appSettings: AppSettingsManager? = null
 

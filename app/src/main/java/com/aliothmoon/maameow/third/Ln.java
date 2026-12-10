@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.third;
 
+import android.annotation.SuppressLint;
 import android.util.Log;
 
 import com.aliothmoon.maameow.utils.log.NativeLogLib;
@@ -9,6 +10,8 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 
+// 提权进程没有 Timber
+@SuppressLint("LogNotTimber")
 public final class Ln {
 
     private static final String TAG = "MaaMeow";

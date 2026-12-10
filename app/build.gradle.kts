@@ -208,6 +208,13 @@ android {
         noCompress += listOf("pak")
     }
 
+    // 应用内切换语言，AAB 不能按语言拆包
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     testOptions {
         unitTests.all {
             it.maxHeapSize = "1536m"
@@ -292,7 +299,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.xzakota.focus.api)
 
-    mockkAgent("net.bytebuddy:byte-buddy-agent")
+    mockkAgent(libs.bytebuddy.agent)
 
     // 提权进程代码的单测要 mock 隐藏接口
     testImplementation(project(":hidden-api"))

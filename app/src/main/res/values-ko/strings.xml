@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">MaaMeow</string>
-    <string name="volume_key_service_description">볼륨 다운 키를 두 번 눌러 제어 패널을 빠르게 전환합니다</string>
     <string name="accessibility_helper_service_description">접근성 보조 서비스: 볼륨 다운 키를 두 번 눌러 제어 패널을 빠르게 전환합니다. 볼륨 키만 감지하며 화면 내용은 읽지 않습니다</string>
 
     <!-- connection -->
@@ -340,7 +339,6 @@
     <string name="settings_section_background_run">백그라운드 실행</string>
     <string name="settings_section_task">작업 설정</string>
     <string name="settings_startup_backend_title">시작 모드</string>
-    <string name="settings_startup_backend_desc">앱이 시스템 권한을 얻는 방식 선택</string>
     <string name="settings_reinit_resource_busy">작업이 실행 중입니다. 먼저 중지한 후 재초기화하세요</string>
     <string name="settings_reinit_resource_done">핫업데이트 리소스를 지우고 내장 버전으로 복원했습니다</string>
     <string name="settings_reinit_resource_updating">리소스 업데이트 중입니다. 완료 후 재초기화하세요</string>
@@ -355,7 +353,6 @@
     <string name="settings_achievement_title">도전과제</string>
     <string name="settings_achievement_desc">MaaMeow 사용 기록과 숨겨진 이스터 에그 보기</string>
     <string name="settings_achievement_debug_title">도전과제 디버그</string>
-    <string name="settings_achievement_debug_desc">도전과제 수동 달성, 전체 달성 또는 기록 초기화</string>
     <string name="settings_theme_title">테마 모드</string>
     <string name="settings_theme_system">시스템 설정</string>
     <string name="settings_theme_white">라이트</string>
@@ -381,15 +378,11 @@
     <string name="settings_background_crop_reset">초기화</string>
     <string name="settings_background_crop_rotate">90° 회전</string>
     <string name="settings_background_crop_save">배경 저장</string>
-    <string name="settings_background_crop_zoom_in">배경 이미지 확대</string>
-    <string name="settings_background_crop_zoom_out">배경 이미지 축소</string>
     <string name="settings_language_title">언어</string>
-    <string name="settings_language_system">시스템 설정 따르기</string>
     <string name="settings_language_zh">中文</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_ko">한국어</string>
     <string name="settings_background_resolution_title">백그라운드 해상도</string>
-    <string name="settings_background_resolution_desc">백그라운드 모드에서만 적용</string>
     <string name="settings_virtual_display_backend_title">가상 디스플레이 모드</string>
     <string name="settings_virtual_display_backend_desc">자동은 Legacy를 먼저 사용하고 권한 제한이나 독립 디스플레이 그룹을 얻지 못하면 VDM으로 자동 전환합니다. Legacy는 기존 방식만 사용하며, VDM은 독립 디스플레이 그룹을 강제하고 실패해도 전환되지 않습니다</string>
     <string name="settings_virtual_display_backend_auto">자동</string>
@@ -404,7 +397,6 @@
     <string name="settings_shizuku_launch_app_default_desc">현재 공식 Shizuku 사용 중</string>
     <string name="settings_shizuku_launch_app_selected_desc">현재 사용 중: %1$s</string>
     <string name="settings_shizuku_launch_app_reset_title">기본 바로가기로 복원</string>
-    <string name="settings_shizuku_launch_app_reset_desc">공식 Shizuku 바로가기로 복원</string>
     <string name="settings_shizuku_launch_app_picker_title">Shizuku 앱 선택</string>
     <string name="settings_shizuku_launch_app_picker_failed">앱 목록을 불러오지 못했습니다</string>
     <string name="settings_shizuku_launch_app_loading">앱 목록을 불러오는 중…</string>
@@ -479,7 +471,6 @@
     <string name="settings_notification_title">알림 설정</string>
     <string name="settings_notification_desc">내부 및 외부 알림 채널을 관리합니다</string>
     <string name="settings_live_update_title">실행 알림 스타일</string>
-    <string name="settings_live_update_desc">현재 표시 방식에 맞게 표시 내용, 색상, 아이콘을 조정합니다</string>
 
     <!-- settings: data section -->
     <string name="settings_section_data">데이터 관리</string>
@@ -625,7 +616,6 @@
     <!-- dialog: update found -->
     <string name="dialog_update_found_title">새 버전 발견</string>
     <string name="dialog_update_app_version_line">앱 버전: %1$s\n</string>
-    <string name="dialog_update_resource_version_line">리소스 버전: %1$s</string>
     <string name="dialog_update_confirm">다운로드 및 업데이트</string>
     <string name="dialog_update_dismiss">나중에</string>
 
@@ -871,14 +861,11 @@
     <string name="settings_about_faq_title">자주 묻는 질문</string>
     <string name="settings_about_faq_desc">문제가 생기면 먼저 여기를 확인하세요. 대부분의 문제에 대한 답이 있습니다</string>
     <string name="settings_about_feedback_title">문제 보고</string>
-    <string name="settings_about_feedback_desc">「자주 묻는 질문」에 해당하지 않는지 확인한 후 「문제 보고」를 해 주세요</string>
     <string name="settings_about_qq_group_title">QQ 그룹</string>
-    <string name="settings_about_qq_group_desc">그룹에 참여해 함께 소통해 보세요</string>
     <string name="settings_about_changelog">변경 내역</string>
     <string name="settings_about_changelog_empty">아직 변경 내역이 없습니다. 업데이트 확인에서 새 버전을 찾으면 해당 버전의 업데이트 내용이 여기에 보관됩니다</string>
     <string name="settings_about_announcement">공지사항 확인</string>
     <string name="settings_about_onboarding">시작 가이드</string>
-    <string name="settings_about_onboarding_desc">앱의 각 영역별 기능 소개를 다시 확인합니다</string>
     <string name="settings_about_star">⭐ 마음에 드셨다면 Star를 눌러 주세요</string>
 
     <!-- common: additional -->
@@ -1482,8 +1469,6 @@
     <string name="log_a11y_star">%1$d성</string>
     <string name="log_a11y_recruit_result">%1$s 공개모집 결과, 최적 조합 %2$s: %3$s</string>
     <string name="panel_log_view_details">자세히 보기</string>
-    <string name="panel_log_details_section">세부 정보</string>
-    <string name="panel_log_screenshot_section">스크린샷</string>
 
     <!-- panel: recruit calc -->
     <string name="panel_recruit_calc_auto_time">모집 시간 자동 설정</string>
@@ -1581,7 +1566,6 @@
     <string name="panel_mall_priority_empty">구매 우선 항목 없음\n아래 버튼을 눌러 추가하세요</string>
 
     <!-- common -->
-    <string name="common_description">설명</string>
 
     <!-- panel: recruit -->
     <string name="panel_recruit_use_expedited">즉시 완료 허가증 자동 사용</string>
@@ -2185,8 +2169,6 @@
     <string name="schedule_close_game_tip">백그라운드 모드에서만 적용됩니다. 「작업 → 빠른 옵션 → 작업 자동 종료 시 게임 종료」가 켜져 있으면 해당 스위치가 우선하며, 꺼져 있을 때만 이 예약 설정이 적용됩니다. 작업을 수동으로 중지하면 게임은 종료되지 않습니다</string>
     <string name="schedule_close_game_effect_foreground">현재 효과: 실행 모드가 포그라운드이므로 이 옵션은 적용되지 않습니다</string>
     <string name="schedule_close_game_effect_global">현재 효과: 전역 스위치가 켜져 있어 작업이 끝나면 게임을 종료합니다</string>
-    <string name="schedule_close_game_effect_strategy">현재 효과: 작업이 정상적으로 끝나면 이 예약 설정에 따라 게임을 종료합니다</string>
-    <string name="schedule_close_game_effect_inactive">현재 효과: 작업이 끝나도 게임을 종료하지 않습니다</string>
     <string name="schedule_exit_app_after_task">앱 종료</string>
     <string name="schedule_exit_app_tip">작업이 끝나면 Shizuku / Root 서비스를 종료하고 MaaMeow를 종료합니다. 게임 종료·자동 화면 끄기 이후에 실행되며, 외부 알림 전송이 끝난 뒤 종료합니다. 백그라운드 모드에서는 가상 화면과 함께 게임도 종료됩니다. 작업을 수동으로 중지하면 종료하지 않습니다</string>
     <string name="schedule_permission_tip_battery_optimization">배터리 최적화 해제</string>
@@ -2281,7 +2263,6 @@
     <string name="schedule_countdown_start_now">지금 시작</string>
 
     <!-- i18n: notification channels & service -->
-    <string name="notification_channel_task_execution">작업 실행</string>
     <string name="notification_channel_task_execution_live">작업 진행 상황</string>
     <string name="notification_channel_task_execution_result">작업 실행 결과</string>
     <string name="notification_channel_task_execution_result_desc">작업 완료, 중지 또는 오류 결과 알림</string>
@@ -2346,9 +2327,7 @@
     <string name="schedule_log_wake_keyguard_locked">잠김</string>
     <string name="schedule_log_wake_keyguard_unlocked">잠금 해제됨</string>
     <string name="schedule_log_wake_trace">잠금 해제 과정:\n%1$s</string>
-    <string name="schedule_log_wake_pin_required">잠금 화면 비밀번호가 있지만 PIN이 설정되지 않아 건너뜁니다</string>
     <string name="schedule_log_wake_skipped_screensaver">화면 보호기가 화면을 켜 두고 있어 시스템 잠금을 건너뜁니다</string>
-    <string name="schedule_log_keyguard_skipped">잠금 화면 확인을 건너뛰었습니다</string>
 
     <string name="schedule_log_wait_profile">작업 프로필 로드 대기 중…</string>
     <string name="schedule_log_switch_profile">작업 프로필 전환: %1$s</string>
@@ -2527,10 +2506,10 @@
     <string name="achievement_SanitySaver2_desc">약을 너무 많이 먹이시는 거 아니에요.</string>
     <string name="achievement_SanitySaver2_condition">｢이성 회복제｣ 기능을 사용해 이성을 10회 회복</string>
     <string name="achievement_SanitySaver3_title">무한 동력</string>
-    <string name="achievement_SanitySaver3_desc">배불러서 더 이상 못 먹겠어요... 살려주세요.</string>
+    <string name="achievement_SanitySaver3_desc">배불러서 더 이상 못 먹겠어요… 살려주세요.</string>
     <string name="achievement_SanitySaver3_condition">｢이성 회복제｣ 기능을 사용해 이성을 50회 회복</string>
     <string name="achievement_RoguelikeGamePass1_title">엔딩 첫 관람</string>
-    <string name="achievement_RoguelikeGamePass1_desc">어때요? 제가 클리어 할 수 있다고 했죠...</string>
+    <string name="achievement_RoguelikeGamePass1_desc">어때요? 제가 클리어 할 수 있다고 했죠…</string>
     <string name="achievement_RoguelikeGamePass1_condition">｢자동 통합 전략｣으로 통합 전략을 1회 클리어</string>
     <string name="achievement_RoguelikeGamePass2_title">단골손님</string>
     <string name="achievement_RoguelikeGamePass2_desc">이제 여기 길은 눈 감고도 외우겠어요.</string>
@@ -2620,7 +2599,7 @@
     <string name="achievement_UpdateSuccess2_desc">두 번째 업데이트도 순조롭게 완료되었습니다.</string>
     <string name="achievement_UpdateSuccess2_condition">MAA를 두 번째로 성공적으로 업데이트</string>
     <string name="achievement_MosquitoLeg_title">티끌 모아 티끌!</string>
-    <string name="achievement_MosquitoLeg_desc">티끌 모아 태산... 아니 티끌이네요.</string>
+    <string name="achievement_MosquitoLeg_desc">티끌 모아 태산… 아니 티끌이네요.</string>
     <string name="achievement_MosquitoLeg_condition">｢지원 유닛 크레딧 수급｣ 기능을 5회 넘게 사용</string>
     <string name="achievement_LogSupervisor_title">슈퍼바이저</string>
     <string name="achievement_LogSupervisor_desc">MAA의 로그를 지켜보면 자동 전투 성공률이 효과적으로 향상된다고 합니다.</string>
@@ -2650,7 +2629,7 @@
     <string name="achievement_UseCopilot1_desc">혼자 깰 수 있는데 귀찮아서 그러는 거죠.</string>
     <string name="achievement_UseCopilot1_condition">｢자동지휘｣ 기능을 사용해 1회 클리어</string>
     <string name="achievement_UseCopilot2_title">전권 위임</string>
-    <string name="achievement_UseCopilot2_desc">에휴... 알겠어요 제가 다 깨드릴게요.</string>
+    <string name="achievement_UseCopilot2_desc">에휴… 알겠어요 제가 다 깨드릴게요.</string>
     <string name="achievement_UseCopilot2_condition">｢자동지휘｣ 기능을 사용해 10회 클리어</string>
     <string name="achievement_UseCopilot3_title">다음에도 \'매우 쉬움\' 입력</string>
     <string name="achievement_UseCopilot3_desc">이제 공략은 아예 저한테 미루시네요.</string>
@@ -2659,7 +2638,7 @@
     <string name="achievement_CopilotLikeGiven1_desc">오 칭찬해 주시는 거예요? 기분 좋네요!</string>
     <string name="achievement_CopilotLikeGiven1_condition">작업에 좋아요 1회</string>
     <string name="achievement_CopilotLikeGiven2_title">따봉 수집가</string>
-    <string name="achievement_CopilotLikeGiven2_desc">칭찬은 고래... 아니 MAA도 춤추게 해요.</string>
+    <string name="achievement_CopilotLikeGiven2_desc">칭찬은 고래… 아니 MAA도 춤추게 해요.</string>
     <string name="achievement_CopilotLikeGiven2_condition">작업에 누적 좋아요 10회</string>
     <string name="achievement_CopilotLikeGiven3_title">따봉 요정</string>
     <string name="achievement_CopilotLikeGiven3_desc">저 인기 많다고 너무 질투하지 마세요!</string>
@@ -2677,13 +2656,13 @@
     <string name="achievement_QuickCloser_desc">“난 내가 뭘 하는지 알고 있어.”——클릭하기 직전의 어떤 사용자.</string>
     <string name="achievement_QuickCloser_condition">1초 이내에 팝업 닫기 (못 보셨죠?)</string>
     <string name="achievement_Martian_title">시간 여행자</string>
-    <string name="achievement_Martian_desc">저만 과거에 있는 것 같아요... 업데이트 좀 해주세요?</string>
+    <string name="achievement_Martian_desc">저만 과거에 있는 것 같아요… 업데이트 좀 해주세요?</string>
     <string name="achievement_Martian_condition">리소스 또는 버전이 현재로부터 3개월 초과</string>
     <string name="achievement_RecruitNoSixStar_title">운수 좋은 날</string>
-    <string name="achievement_RecruitNoSixStar_desc">운이 없는 걸 어떡해요... 아무튼 제 탓은 아니에요.</string>
+    <string name="achievement_RecruitNoSixStar_desc">운이 없는 걸 어떡해요… 아무튼 제 탓은 아니에요.</string>
     <string name="achievement_RecruitNoSixStar_condition">｢자동 공개모집｣에서 누적 500회 동안 6성 태그가 나오지 않음</string>
     <string name="achievement_RecruitNoSixStarStreak_title">제 잘못은 아니죠!</string>
-    <string name="achievement_RecruitNoSixStarStreak_desc">저 진짜 억울해요... 제가 안 뽑은 게 아니라구요!</string>
+    <string name="achievement_RecruitNoSixStarStreak_desc">저 진짜 억울해요… 제가 안 뽑은 게 아니라구요!</string>
     <string name="achievement_RecruitNoSixStarStreak_condition">｢자동 공개모집｣에서 연속 500회 동안 6성 태그가 나오지 않음</string>
     <string name="achievement_CongratulationError_title">잠깐 타임</string>
     <string name="achievement_CongratulationError_desc">어라? 방금 건 제 실수 아니에요. 아마도?</string>
@@ -2692,7 +2671,7 @@
     <string name="achievement_UnexpectedCrash_desc">으악! 뭔가 엄청난 걸 건드려버렸나 봐요.</string>
     <string name="achievement_UnexpectedCrash_condition">처리되지 않은 예외 발생으로 인한 크래시 로그 기록</string>
     <string name="achievement_ProblemFeedback_title">내부 고발자</string>
-    <string name="achievement_ProblemFeedback_desc">이런 건 우리끼리만 아는 비밀이에요... 쉿.</string>
+    <string name="achievement_ProblemFeedback_desc">이런 건 우리끼리만 아는 비밀이에요… 쉿.</string>
     <string name="achievement_ProblemFeedback_condition">문제 보고를 한 번 제출</string>
     <string name="achievement_CdnTorture_title">서버가 절 싫어해요</string>
     <string name="achievement_CdnTorture_desc">GitHub 서버가 문을 안 열어줘요. 저 좀 들여보내줘요.</string>
@@ -2740,7 +2719,7 @@
     <string name="achievement_TaskStartCancel_desc">한다며! 안 한다며! 왜 자꾸 헷갈리게 해요…</string>
     <string name="achievement_TaskStartCancel_condition">작업 시작 후 바로 중지</string>
     <string name="achievement_UseDaily1_title">작심삼일 극복</string>
-    <string name="achievement_UseDaily1_desc">일주일 개근이네요? 보상은... 없어요.</string>
+    <string name="achievement_UseDaily1_desc">일주일 개근이네요? 보상은… 없어요.</string>
     <string name="achievement_UseDaily1_condition">7일 연속 MAA 사용</string>
     <string name="achievement_UseDaily2_title">한달 개근상</string>
     <string name="achievement_UseDaily2_desc">한 달 내내 저를 보러 오신거에요? 감동이네요.</string>
@@ -2755,7 +2734,7 @@
     <string name="achievement_UpdateEarlyBird_desc">먼저 체험하기!</string>
     <string name="achievement_UpdateEarlyBird_condition">업데이트 출시 후 1시간 이내에 업데이트 완료</string>
     <string name="achievement_AprilFools_title">MAA에 심각한 오류가 발생했어요</string>
-    <string name="achievement_AprilFools_desc">사실 거짓말이에요... 놀랐죠?</string>
+    <string name="achievement_AprilFools_desc">사실 거짓말이에요… 놀랐죠?</string>
     <string name="achievement_AprilFools_condition">4월 1일에 MAA 실행하기</string>
     <string name="achievement_MidnightLaunch_title">야행성</string>
     <string name="achievement_MidnightLaunch_desc">잠은 안자요? 저도 밤에는 피곤한데?</string>
@@ -2835,7 +2814,7 @@
     <string name="runlog_remote_connect_failed">원격 서비스에 연결할 수 없음: %1$s</string>
     <string name="runlog_remote_call_stuck">원격 서비스가 응답하지 않아 다시 시작했습니다. 이번 시작은 취소되었습니다</string>
     <string name="runlog_remote_unbound_during_start">시작 중에 권한 서비스 연결이 해제되어(서비스 종료, 백엔드 전환 등) 이번 시작이 취소되었습니다</string>
-    <string name="runlog_task_stopping">작업 중지 중...</string>
+    <string name="runlog_task_stopping">작업 중지 중…</string>
     <string name="runlog_task_stopped">작업 중지됨, 상태: %1$s</string>
     <string name="runlog_run_duration_limit_reached">실행 시간 상한(%1$d분)에 도달하여 작업을 중지합니다</string>
     <string name="runlog_service_terminated">MAA 서비스가 비정상 종료되었습니다</string>
@@ -3019,7 +2998,6 @@
     <string name="blackflow_outcome_floor3_route_completed">3층 속달 경로 완료</string>
     <string name="blackflow_outcome_baby_cultivation_completed">목표 포대기 동물 육성 완료</string>
     <string name="blackflow_outcome_baby_cultivation_target_missed">목표 포대기 동물을 획득하지 못함</string>
-    <string name="blackflow_outcome_baby_no_seed">종자를 획득하지 못함</string>
     <string name="blackflow_outcome_ending_prerequisite_failed">엔딩 선행 조건 미충족</string>
     <string name="blackflow_outcome_strategy_completed">이번 판 전략 목표 완료</string>
     <string name="blackflow_outcome_page_recovery_failed">지도로 돌아갈 수 없음</string>

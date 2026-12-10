@@ -26,6 +26,7 @@ import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.TraversableNode.Companion.TraverseDescendantsAction
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.node.traverseDescendants
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalView
 import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 import kotlinx.coroutines.Job
@@ -145,6 +146,9 @@ private object InputFocusGroupElement : ModifierNodeElement<InputFocusGroupNode>
     override fun update(node: InputFocusGroupNode) = Unit
     override fun hashCode() = "inputFocusGroup".hashCode()
     override fun equals(other: Any?) = other === this
+    override fun InspectorInfo.inspectableProperties() {
+        name = "inputFocusGroup"
+    }
 }
 
 private class InputFocusGroupNode : Modifier.Node(), TraversableNode {
@@ -173,6 +177,10 @@ private data class InputFocusGroupsElement(val groups: InputFocusGroups) :
         node.groups.node = null
         node.groups = groups
         groups.node = node
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "inputFocusGroups"
     }
 }
 

@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.utils
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.os.Process
@@ -58,6 +59,7 @@ class CrashHandler(private val pathConfig: MaaPathConfig) : Thread.UncaughtExcep
 
     private var context: Context? = null
 
+    @SuppressLint("DefaultUncaughtExceptionDelegation")
     fun init(context: Context) {
         Timber.i("CrashHandler init")
         this.context = context.applicationContext

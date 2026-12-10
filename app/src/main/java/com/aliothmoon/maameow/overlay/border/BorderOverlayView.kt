@@ -15,6 +15,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
 
+@SuppressLint("ViewConstructor")
 class BorderOverlayView(context: Context, private val style: BorderStyle = BorderStyle()) :
     View(context) {
 

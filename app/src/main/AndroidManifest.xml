@@ -75,7 +75,6 @@
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:exported="true"
-            android:label="@string/app_name"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.MaaMeow.Starting">
@@ -112,7 +111,8 @@
         <!-- 定时任务闹钟接收器 -->
         <receiver
             android:name=".schedule.receiver.ScheduleReceiver"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="${applicationId}.SCHEDULE_TRIGGER" />
             </intent-filter>
@@ -175,14 +175,16 @@
             android:authorities="${applicationId}.shizuku"
             android:enabled="true"
             android:exported="true"
-            android:multiprocess="false" />
+            android:multiprocess="false"
+            tools:ignore="ExportedContentProvider" />
 
         <provider
             android:name=".root.RootServiceBootstrapProvider"
             android:authorities="${applicationId}.root.bootstrap"
             android:enabled="true"
             android:exported="true"
-            android:multiprocess="false" />
+            android:multiprocess="false"
+            tools:ignore="ExportedContentProvider" />
 
         <!-- FileProvider for log export -->
         <provider

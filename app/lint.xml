@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- 提权进程靠反射调隐藏接口 -->
+    <issue id="PrivateApi" severity="ignore" />
+
+    <!-- 依赖升级单独评估 -->
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+
+    <issue id="PluralsCandidate" severity="ignore" />
+
+    <!-- 关卡代号（1-7、PR-A-1/2）不能换成连接号或分数字符 -->
+    <issue id="TypographyDashes" severity="ignore" />
+    <issue id="TypographyFractions" severity="ignore" />
+
+    <!-- 单色图标缺素材 -->
+    <issue id="MonochromeLauncherIcon" severity="ignore" />
+    <!-- 位图留给解析不了 adaptive-icon 的外部工具 -->
+    <issue id="IconXmlAndPng" severity="ignore" />
+</lint>

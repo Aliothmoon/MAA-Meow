@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.domain.service
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -489,12 +490,14 @@ class LogExportService(
         }.getOrElse { "unknown" }
 
     private val storageInfo: String
+        @SuppressLint("UsableSpace")
         get() = runCatching {
             val dir = File(pathConfig.rootDir)
             "${formatGb(dir.usableSpace)} usable / ${formatGb(dir.totalSpace)} total"
         }.getOrElse { "unknown" }
 
     private val internalStorageInfo: String
+        @SuppressLint("UsableSpace")
         get() = runCatching {
             val dir = context.filesDir
             "${formatGb(dir.usableSpace)} usable / ${formatGb(dir.totalSpace)} total (${dir.absolutePath})"

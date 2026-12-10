@@ -1,6 +1,5 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">MaaMeow</string>
-    <string name="volume_key_service_description">Double-tap volume down to toggle the control panel</string>
     <string name="accessibility_helper_service_description">Accessibility helper: double-tap volume down to toggle the control panel. Only listens to volume keys and never reads screen content</string>
     <string name="common_confirm">Confirm</string>
     <string name="common_cancel">Cancel</string>
@@ -78,7 +77,6 @@
     <string name="settings_section_background_run">Background Mode</string>
     <string name="settings_section_task">Task Settings</string>
     <string name="settings_startup_backend_title">Startup Mode</string>
-    <string name="settings_startup_backend_desc">Choose how the app obtains system permissions</string>
     <string name="settings_reinit_resource_busy">A task is running. Stop it before re-initializing</string>
     <string name="settings_reinit_resource_done">Hot-update resources cleared; restored to bundled version</string>
     <string name="settings_reinit_resource_updating">A resource update is in progress. Re-initialize after it finishes</string>
@@ -93,7 +91,6 @@
     <string name="settings_achievement_title">Achievements</string>
     <string name="settings_achievement_desc">View MaaMeow milestones and hidden easter eggs</string>
     <string name="settings_achievement_debug_title">Achievement Debug</string>
-    <string name="settings_achievement_debug_desc">Manually unlock, unlock all, or clear achievement records</string>
     <string name="settings_theme_title">Theme</string>
     <string name="settings_theme_system">System</string>
     <string name="settings_theme_white">Light</string>
@@ -119,15 +116,11 @@
     <string name="settings_background_crop_reset">Reset</string>
     <string name="settings_background_crop_rotate">Rotate 90°</string>
     <string name="settings_background_crop_save">Save Background</string>
-    <string name="settings_background_crop_zoom_in">Zoom in background</string>
-    <string name="settings_background_crop_zoom_out">Zoom out background</string>
     <string name="settings_language_title">Language</string>
-    <string name="settings_language_system">Follow System</string>
     <string name="settings_language_zh">中文</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_ko">한국어</string>
     <string name="settings_background_resolution_title">Background Resolution</string>
-    <string name="settings_background_resolution_desc">Background mode only</string>
     <string name="settings_virtual_display_backend_title">Virtual Display Mode</string>
     <string name="settings_virtual_display_backend_desc">Auto tries Legacy first and upgrades to VDM if permissions are limited or an independent display group cannot be obtained. Legacy uses the classic path only. VDM requires an independent display group and never falls back.</string>
     <string name="settings_virtual_display_backend_auto">Auto</string>
@@ -142,7 +135,6 @@
     <string name="settings_shizuku_launch_app_default_desc">Using official Shizuku</string>
     <string name="settings_shizuku_launch_app_selected_desc">Currently using: %1$s</string>
     <string name="settings_shizuku_launch_app_reset_title">Restore Default Shortcut</string>
-    <string name="settings_shizuku_launch_app_reset_desc">Reset to official Shizuku</string>
     <string name="settings_shizuku_launch_app_picker_title">Select Shizuku App</string>
     <string name="settings_shizuku_launch_app_picker_failed">Failed to load app list</string>
     <string name="settings_shizuku_launch_app_loading">Loading app list…</string>
@@ -216,7 +208,6 @@
     <string name="settings_notification_title">Notification Settings</string>
     <string name="settings_notification_desc">Manage internal and external notification channels</string>
     <string name="settings_live_update_title">Running Notification Style</string>
-    <string name="settings_live_update_desc">Adjust content, color and icon for the current presentation</string>
 
     <string name="settings_section_data">Data Management</string>
     <string name="settings_export_config_title">Export Configuration</string>
@@ -371,7 +362,6 @@
     <!-- dialog: update found -->
     <string name="dialog_update_found_title">Update Available</string>
     <string name="dialog_update_app_version_line">App version: %1$s\n</string>
-    <string name="dialog_update_resource_version_line">Resource version: %1$s</string>
     <string name="dialog_update_confirm">Download and Update</string>
     <string name="dialog_update_dismiss">Later</string>
 
@@ -616,14 +606,11 @@
     <string name="settings_about_faq_title">FAQ</string>
     <string name="settings_about_faq_desc">Check here first; most common issues already have answers</string>
     <string name="settings_about_feedback_title">Report an Issue</string>
-    <string name="settings_about_feedback_desc">Please make sure your issue is not covered by the FAQ before reporting it</string>
     <string name="settings_about_qq_group_title">QQ Group</string>
-    <string name="settings_about_qq_group_desc">Join the QQ group to chat with other users</string>
     <string name="settings_about_changelog">Changelog</string>
     <string name="settings_about_changelog_empty">No changelog yet. Once an update check finds a new version, its release notes are kept here.</string>
     <string name="settings_about_announcement">View Announcement</string>
     <string name="settings_about_onboarding">Getting Started</string>
-    <string name="settings_about_onboarding_desc">Replay the walkthrough of the app\'s key areas</string>
     <string name="settings_about_star">⭐ Star us if you like it</string>
 
     <!-- ============================================================
@@ -1443,8 +1430,6 @@
     <string name="log_a11y_star">%1$d-star</string>
     <string name="log_a11y_recruit_result">%1$s recruitment result. Best combination %2$s: %3$s</string>
     <string name="panel_log_view_details">View details</string>
-    <string name="panel_log_details_section">Details</string>
-    <string name="panel_log_screenshot_section">Screenshot</string>
 
     <!-- panel: recruit calc -->
     <string name="panel_recruit_calc_auto_time">Auto-set recruit time</string>
@@ -1545,7 +1530,6 @@
     <string name="panel_mall_priority_empty">No priority items yet\nTap the button below to add one</string>
 
     <!-- common -->
-    <string name="common_description">Description</string>
 
     <!-- panel: recruit -->
     <string name="panel_recruit_use_expedited">Auto-use expedited plans</string>
@@ -1593,9 +1577,9 @@
     <string name="panel_reclamation_theme_tales">Tales Within the Sand</string>
     <string name="panel_reclamation_theme_fire">Fire Within the Sand (Closed)</string>
     <string name="panel_reclamation_theme_relaunch_anchor">RELAUNCH ANCHOR</string>
-    <string name="panel_reclamation_relaunch_anchor_tip_ra1">Relaunch Anchor RA-1\n\nReward estimate: ~159 Mission Acceptance Slip + ~2 Points per run, ~2 min per round\n\nOperator requirement: None\n\nPrerequisite: Clear RA-1 in the main story\n\nOpen RA-1 on the map and start the task when \"Start\" appears at the bottom-right to loop automatically\n\nNote: Please dismantle the buildings in the base that cause starting with extra items, such as Supply Stations and Corrals...\n\nTask flow: Automatically executes farming, construction, resource delivery, and settlement loop</string>
-    <string name="panel_reclamation_relaunch_anchor_tip_ra4">Relaunch Anchor RA-4\n\nReward estimate: ~421 Mission Acceptance Slip + ~5 Points per run, ~1 min 40 sec per round\n\nOperator requirement: Wis\'adel (support unit allowed)\n\nPrerequisite:\n1. Advance the main story until RA-4 is cleared.\n2. Unlock Strategy Business Management. (Hint: RA-3 with Reed the Flame Shadow)\n3. If you have your own Wis\'adel, manually enter the stage and form a team once, ensuring any 5 operators with lower DP cost than Wis\'adel + Wis\'adel, and Wis\'adel is in the 6th slot (i.e., the last one selected). Then confirm recruitment, abandon the current construction, and start from \"Start\".\n4. If using a support Wis\'adel, ensure that Wis\'adel is on the front page of sniper support units (consider using a friend). Manually enter the stage and add any 5 operators with lower DP cost than Wis\'adel, select support Wis\'adel for the 6th slot, then confirm recruitment, abandon the current construction, and start from \"Start\" (ensure the first five slots have operators and the 6th slot is empty).\n\nOpen RA-4 on the map and start the task when \"Start\" appears at the bottom-right to loop automatically\n\nNote:\n1. Please dismantle the buildings in the base that cause starting with extra items, such as Supply Stations and Corrals...\n2. Keep the game at 60 FPS, otherwise swipes may misbehave and cause the task to fail.\n\nTask flow: Use the Gold from Strategy Business Management to unlock areas, and use Wis\'adel to complete the boss elimination mission.</string>
-    <string name="panel_reclamation_relaunch_anchor_tip_ra15">Relaunch Anchor RA-15\n\nReward estimate: ~500 Mission Acceptance Slip + Points per run, ~2 min per round\n\nOperator requirement: Pramanix the Prerita (support unit allowed)\n\nPrerequisite:\n1. Clear RA-15 in the main story\n2. Unlock Strategy Business Management. (Hint: RA-3 with Reed the Flame Shadow)\n3. If you have Pramanix the Prerita, manually open RA-15 and form a squad once. Use 5 Vanguards (no level requirement) + Pramanix the Prerita, pick her last, then save the squad and exit the stage\n4. If you use support Pramanix the Prerita, make sure she is on the first page of the Caster support list (consider adding as friend)\n\nOpen RA-15 on the map and start the task when \"Start\" appears at the bottom-right to loop automatically\n\nNote: Please dismantle the buildings in the base that cause starting with extra items, such as Supply Stations and Corrals...\n\nTask flow: Automatically use support operator to execute 60-kill mission</string>
+    <string name="panel_reclamation_relaunch_anchor_tip_ra1">Relaunch Anchor RA-1\n\nReward estimate: ~159 Mission Acceptance Slip + ~2 Points per run, ~2 min per round\n\nOperator requirement: None\n\nPrerequisite: Clear RA-1 in the main story\n\nOpen RA-1 on the map and start the task when \"Start\" appears at the bottom-right to loop automatically\n\nNote: Please dismantle the buildings in the base that cause starting with extra items, such as Supply Stations and Corrals…\n\nTask flow: Automatically executes farming, construction, resource delivery, and settlement loop</string>
+    <string name="panel_reclamation_relaunch_anchor_tip_ra4">Relaunch Anchor RA-4\n\nReward estimate: ~421 Mission Acceptance Slip + ~5 Points per run, ~1 min 40 sec per round\n\nOperator requirement: Wis\'adel (support unit allowed)\n\nPrerequisite:\n1. Advance the main story until RA-4 is cleared.\n2. Unlock Strategy Business Management. (Hint: RA-3 with Reed the Flame Shadow)\n3. If you have your own Wis\'adel, manually enter the stage and form a team once, ensuring any 5 operators with lower DP cost than Wis\'adel + Wis\'adel, and Wis\'adel is in the 6th slot (i.e., the last one selected). Then confirm recruitment, abandon the current construction, and start from \"Start\".\n4. If using a support Wis\'adel, ensure that Wis\'adel is on the front page of sniper support units (consider using a friend). Manually enter the stage and add any 5 operators with lower DP cost than Wis\'adel, select support Wis\'adel for the 6th slot, then confirm recruitment, abandon the current construction, and start from \"Start\" (ensure the first five slots have operators and the 6th slot is empty).\n\nOpen RA-4 on the map and start the task when \"Start\" appears at the bottom-right to loop automatically\n\nNote:\n1. Please dismantle the buildings in the base that cause starting with extra items, such as Supply Stations and Corrals…\n2. Keep the game at 60 FPS, otherwise swipes may misbehave and cause the task to fail.\n\nTask flow: Use the Gold from Strategy Business Management to unlock areas, and use Wis\'adel to complete the boss elimination mission.</string>
+    <string name="panel_reclamation_relaunch_anchor_tip_ra15">Relaunch Anchor RA-15\n\nReward estimate: ~500 Mission Acceptance Slip + Points per run, ~2 min per round\n\nOperator requirement: Pramanix the Prerita (support unit allowed)\n\nPrerequisite:\n1. Clear RA-15 in the main story\n2. Unlock Strategy Business Management. (Hint: RA-3 with Reed the Flame Shadow)\n3. If you have Pramanix the Prerita, manually open RA-15 and form a squad once. Use 5 Vanguards (no level requirement) + Pramanix the Prerita, pick her last, then save the squad and exit the stage\n4. If you use support Pramanix the Prerita, make sure she is on the first page of the Caster support list (consider adding as friend)\n\nOpen RA-15 on the map and start the task when \"Start\" appears at the bottom-right to loop automatically\n\nNote: Please dismantle the buildings in the base that cause starting with extra items, such as Supply Stations and Corrals…\n\nTask flow: Automatically use support operator to execute 60-kill mission</string>
     <string name="panel_reclamation_mode_no_save">No save (farm prosperity by entering and exiting stages)</string>
     <string name="panel_reclamation_mode_with_save">Existing save (farm prosperity by crafting props)</string>
     <string name="panel_reclamation_relaunch_anchor_stage">Stage</string>
@@ -2148,8 +2132,6 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="schedule_close_game_tip">Background mode only. If "Tasks → Options → Close game when task ends" is already enabled, that switch takes precedence; this strategy setting applies only when it is off. Manually stopping a task will not close the game</string>
     <string name="schedule_close_game_effect_foreground">Current effect: run mode is foreground, so this option does nothing</string>
     <string name="schedule_close_game_effect_global">Current effect: the global switch is on, so the game closes when the task ends</string>
-    <string name="schedule_close_game_effect_strategy">Current effect: this strategy closes the game after the task ends normally</string>
-    <string name="schedule_close_game_effect_inactive">Current effect: the game is not closed when the task ends</string>
     <string name="schedule_exit_app_after_task">Exit app</string>
     <string name="schedule_exit_app_tip">When the task ends, stop the Shizuku / Root service and exit MaaMeow. Runs after closing the game and auto sleep, and waits for external notifications to finish sending. In background mode the game closes along with the virtual display. Manually stopping a task will not exit</string>
     <string name="schedule_permission_tip_battery_optimization">Disable battery optimization</string>
@@ -2244,7 +2226,6 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="schedule_countdown_start_now">Start now</string>
 
     <!-- i18n: notification channels & service -->
-    <string name="notification_channel_task_execution">Task Execution</string>
     <string name="notification_channel_task_execution_live">Task Execution Progress</string>
     <string name="notification_channel_task_execution_result">Task Execution Results</string>
     <string name="notification_channel_task_execution_result_desc">Notifications for task completion, stop, or failure</string>
@@ -2309,9 +2290,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="schedule_log_wake_keyguard_locked">locked</string>
     <string name="schedule_log_wake_keyguard_unlocked">unlocked</string>
     <string name="schedule_log_wake_trace">Unlock steps:\n%1$s</string>
-    <string name="schedule_log_wake_pin_required">Lock password set but PIN not configured; skipped</string>
     <string name="schedule_log_wake_skipped_screensaver">Screen saver is keeping the screen on; skipped system lock</string>
-    <string name="schedule_log_keyguard_skipped">Keyguard check skipped</string>
 
     <string name="schedule_log_wait_profile">Waiting for task profile…</string>
     <string name="schedule_log_switch_profile">Switching profile: %1$s</string>
@@ -2493,7 +2472,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="achievement_SanitySaver3_desc">Your sanity seems to never run out.</string>
     <string name="achievement_SanitySaver3_condition">Use ｢Sanity Potion｣ function to recover sanity 50 times</string>
     <string name="achievement_RoguelikeGamePass1_title">First Arrival at the End</string>
-    <string name="achievement_RoguelikeGamePass1_desc">If only we could reach... that place...</string>
+    <string name="achievement_RoguelikeGamePass1_desc">If only we could reach… that place…</string>
     <string name="achievement_RoguelikeGamePass1_condition">Clear Integrated Strategies using ｢Auto I.S.｣ 1 time</string>
     <string name="achievement_RoguelikeGamePass2_title">Return to the End</string>
     <string name="achievement_RoguelikeGamePass2_desc">I\'ve walked this path many times.</string>
@@ -2564,7 +2543,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="achievement_MirrorChyanFirstUse_title">Mirror~~☆</string>
     <string name="achievement_MirrorChyanFirstUse_desc">It\'s MirrorChyan! We\'re saved!</string>
     <string name="achievement_MirrorChyanFirstUse_condition">Successfully use MirrorChyan for the first time</string>
-    <string name="achievement_MirrorChyanCdkError_title">Is This... Right?</string>
+    <string name="achievement_MirrorChyanCdkError_title">Is This… Right?</string>
     <string name="achievement_MirrorChyanCdkError_desc">Who ate my alphabet cookies?</string>
     <string name="achievement_MirrorChyanCdkError_condition">Enter incorrect MirrorChyan CDK</string>
     <string name="achievement_Pioneer1_title">Test Pioneer</string>
@@ -2628,7 +2607,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="achievement_CopilotLikeGiven3_desc">50 likes, you\'ve become a like master!</string>
     <string name="achievement_CopilotLikeGiven3_condition">Like copilots 50 times total</string>
     <string name="achievement_CopilotError_title">Oops</string>
-    <string name="achievement_CopilotError_desc">An accident happened...</string>
+    <string name="achievement_CopilotError_desc">An accident happened…</string>
     <string name="achievement_CopilotError_condition">Error occurred in ｢Copilot｣</string>
     <string name="achievement_MapOutdated_title">Impatient King</string>
     <string name="achievement_MapOutdated_desc">I know you\'re in a hurry, but don\'t rush.</string>
@@ -2681,7 +2660,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="achievement_TaskStartWithoutWakeUp_title">No Need to Restart</string>
     <string name="achievement_TaskStartWithoutWakeUp_desc">The game is already ready, just continue.</string>
     <string name="achievement_TaskStartWithoutWakeUp_condition">Start a task successfully without enabling wake-up</string>
-    <string name="achievement_WakeUpWhileGameRunning_title">Starting Again...</string>
+    <string name="achievement_WakeUpWhileGameRunning_title">Starting Again…</string>
     <string name="achievement_WakeUpWhileGameRunning_desc">The game is already running, but wake it up once more.</string>
     <string name="achievement_WakeUpWhileGameRunning_condition">Start a task with wake-up while the game is already running</string>
     <string name="achievement_WakeUpAfterStop_title">Start Over Again</string>
@@ -2700,7 +2679,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="achievement_ProxyOnline3Hours_desc">You have become the Doctor\'s stand-in.</string>
     <string name="achievement_ProxyOnline3Hours_condition">Continuously online for more than 3 hours after starting tasks</string>
     <string name="achievement_TaskStartCancel_title">So Indecisive</string>
-    <string name="achievement_TaskStartCancel_desc">Ah yes yes, ah no no, ah yes yes, ah no no...</string>
+    <string name="achievement_TaskStartCancel_desc" tools:ignore="Typos">Ah yes yes, ah no no, ah yes yes, ah no no…</string>
     <string name="achievement_TaskStartCancel_condition">Stop immediately after starting a task</string>
     <string name="achievement_UseDaily1_title">Daily Check-in</string>
     <string name="achievement_UseDaily1_desc">Seven consecutive days of check-in, too bad there\'s no reward.</string>
@@ -2797,7 +2776,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="runlog_remote_connect_failed">Cannot connect to remote service: %1$s</string>
     <string name="runlog_remote_call_stuck">Remote service stopped responding and was restarted; this start was canceled</string>
     <string name="runlog_remote_unbound_during_start">The privileged service was disconnected during startup (services closed, backend switched, etc.); this start was canceled</string>
-    <string name="runlog_task_stopping">Stopping tasks...</string>
+    <string name="runlog_task_stopping">Stopping tasks…</string>
     <string name="runlog_task_stopped">Tasks stopped, status: %1$s</string>
     <string name="runlog_run_duration_limit_reached">Run duration limit reached (%1$d min), stopping tasks</string>
     <string name="runlog_service_terminated">MAA service terminated unexpectedly</string>
@@ -2981,7 +2960,6 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="blackflow_outcome_floor3_route_completed">Floor 3 speed route completed</string>
     <string name="blackflow_outcome_baby_cultivation_completed">Target swaddled animal obtained</string>
     <string name="blackflow_outcome_baby_cultivation_target_missed">Target swaddled animal not obtained</string>
-    <string name="blackflow_outcome_baby_no_seed">No seed obtained</string>
     <string name="blackflow_outcome_ending_prerequisite_failed">Ending prerequisite not completed</string>
     <string name="blackflow_outcome_strategy_completed">Run objective completed</string>
     <string name="blackflow_outcome_page_recovery_failed">Unable to return to the map</string>

@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.manager
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.IBinder
 import android.os.SystemClock
@@ -108,6 +109,8 @@ object RemoteServiceManager {
     @Volatile
     private var boundBackend: RemoteBackend? = null
 
+    // 只持有 Application Context
+    @SuppressLint("StaticFieldLeak")
     @Volatile
     private var appSettingsRef: AppSettingsManager? = null
 

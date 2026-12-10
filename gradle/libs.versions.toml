@@ -69,6 +69,7 @@ bom = { module = "io.github.Rosemoe.sora-editor:bom", version.ref = "bom" }
 editor = { module = "io.github.Rosemoe.sora-editor:editor" }
 editor-language-textmate = { module = "io.github.Rosemoe.sora-editor:language-textmate" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+bytebuddy-agent = { module = "net.bytebuddy:byte-buddy-agent" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

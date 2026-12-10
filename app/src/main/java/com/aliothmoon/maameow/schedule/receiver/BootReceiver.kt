@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.schedule.receiver
 
+import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -64,6 +65,7 @@ class BootReceiver : BroadcastReceiver() {
     }
 
     private companion object {
+        @SuppressLint("InlinedApi")
         val RESTORE_ACTIONS = setOf(
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,

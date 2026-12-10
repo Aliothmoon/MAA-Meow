@@ -1,5 +1,7 @@
 package com.aliothmoon.maameow.utils.log;
 
+import android.annotation.SuppressLint;
+
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.TimeZone;
@@ -30,6 +32,7 @@ public final class NativeLogLib {
         }
     }
 
+    @SuppressLint("UnsafeDynamicallyLoadedCode")
     public static boolean loadFromDir(String nativeLibDir) {
         if (loaded) return true;
         if (nativeLibDir == null || nativeLibDir.isEmpty()) return ensureLoaded();

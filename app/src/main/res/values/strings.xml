@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">MaaMeow</string>
-    <string name="volume_key_service_description">双击音量下键快速切换操作面板</string>
     <string name="accessibility_helper_service_description">无障碍辅助服务：双击音量下键快速切换操作面板。仅监听音量键，不读取屏幕内容</string>
 
     <!-- connection -->
@@ -340,7 +339,6 @@
     <string name="settings_section_background_run">后台运行</string>
     <string name="settings_section_task">任务设置</string>
     <string name="settings_startup_backend_title">启动模式</string>
-    <string name="settings_startup_backend_desc">选择应用获取系统权限的方式</string>
     <string name="settings_reinit_resource_busy">任务运行中，请先停止再重新初始化</string>
     <string name="settings_reinit_resource_done">已清除热更资源，恢复为内置版本</string>
     <string name="settings_reinit_resource_updating">资源更新中，请完成后再重新初始化</string>
@@ -355,7 +353,6 @@
     <string name="settings_achievement_title">成就</string>
     <string name="settings_achievement_desc">查看 MaaMeow 使用记录与隐藏彩蛋</string>
     <string name="settings_achievement_debug_title">成就调试</string>
-    <string name="settings_achievement_debug_desc">手动解锁、全解锁或清空成就记录</string>
     <string name="settings_theme_title">主题模式</string>
     <string name="settings_theme_system">随系统</string>
     <string name="settings_theme_white">白色</string>
@@ -381,15 +378,11 @@
     <string name="settings_background_crop_reset">复位</string>
     <string name="settings_background_crop_rotate">旋转 90°</string>
     <string name="settings_background_crop_save">保存背景</string>
-    <string name="settings_background_crop_zoom_in">放大背景图</string>
-    <string name="settings_background_crop_zoom_out">缩小背景图</string>
     <string name="settings_language_title">语言</string>
-    <string name="settings_language_system">跟随系统</string>
     <string name="settings_language_zh">中文</string>
     <string name="settings_language_en">English</string>
     <string name="settings_language_ko">한국어</string>
     <string name="settings_background_resolution_title">后台分辨率</string>
-    <string name="settings_background_resolution_desc">仅后台模式生效</string>
     <string name="settings_virtual_display_backend_title">虚拟屏模式</string>
     <string name="settings_virtual_display_backend_desc">自动优先使用 Legacy，在权限受限或无法获得独立显示组时自动升级为 VDM；Legacy 仅走旧接口；VDM 强制使用独立显示组且失败不回退</string>
     <string name="settings_virtual_display_backend_auto">自动</string>
@@ -404,7 +397,6 @@
     <string name="settings_shizuku_launch_app_default_desc">当前使用官方 Shizuku</string>
     <string name="settings_shizuku_launch_app_selected_desc">当前使用：%1$s</string>
     <string name="settings_shizuku_launch_app_reset_title">恢复默认入口</string>
-    <string name="settings_shizuku_launch_app_reset_desc">恢复为官方 Shizuku 入口</string>
     <string name="settings_shizuku_launch_app_picker_title">选择 Shizuku 应用</string>
     <string name="settings_shizuku_launch_app_picker_failed">加载应用列表失败</string>
     <string name="settings_shizuku_launch_app_loading">正在加载应用列表…</string>
@@ -479,7 +471,6 @@
     <string name="settings_notification_title">通知设置</string>
     <string name="settings_notification_desc">管理内部和外部通知渠道</string>
     <string name="settings_live_update_title">运行通知样式</string>
-    <string name="settings_live_update_desc">按当前展示方式调整显示内容、颜色与图标</string>
 
     <!-- settings: data section -->
     <string name="settings_section_data">数据管理</string>
@@ -640,7 +631,6 @@
     <!-- dialog: update found -->
     <string name="dialog_update_found_title">发现新版本</string>
     <string name="dialog_update_app_version_line">应用版本: %1$s\n</string>
-    <string name="dialog_update_resource_version_line">资源版本: %1$s</string>
     <string name="dialog_update_confirm">下载并更新</string>
     <string name="dialog_update_dismiss">以后再说</string>
 
@@ -886,14 +876,11 @@
     <string name="settings_about_faq_title">常见问题</string>
     <string name="settings_about_faq_desc">遇到问题先看这里，多数问题都有现成解答</string>
     <string name="settings_about_feedback_title">问题反馈</string>
-    <string name="settings_about_feedback_desc">请在确认您的问题不属于「常见问题」后，再进行「问题反馈」</string>
     <string name="settings_about_qq_group_title">QQ 群</string>
-    <string name="settings_about_qq_group_desc">欢迎加群交流</string>
     <string name="settings_about_changelog">更新日志</string>
     <string name="settings_about_changelog_empty">暂无更新日志。检查到新版本后，这里会留档它的更新说明</string>
     <string name="settings_about_announcement">查看公告</string>
     <string name="settings_about_onboarding">新手引导</string>
-    <string name="settings_about_onboarding_desc">重新查看应用各区域的功能介绍</string>
     <string name="settings_about_star">⭐ 喜欢就给个 Star 吧</string>
 
     <!-- common: additional -->
@@ -1498,8 +1485,6 @@
     <string name="log_a11y_star">%1$d 星</string>
     <string name="log_a11y_recruit_result">%1$s公招结果，最优组合 %2$s：%3$s</string>
     <string name="panel_log_view_details">查看详情</string>
-    <string name="panel_log_details_section">详细信息</string>
-    <string name="panel_log_screenshot_section">截图</string>
 
     <!-- panel: recruit calc -->
     <string name="panel_recruit_calc_auto_time">自动设置招募时间</string>
@@ -1601,7 +1586,6 @@
     <string name="panel_mall_priority_empty">暂无优先购买物品\n点击下方按钮添加</string>
 
     <!-- common -->
-    <string name="common_description">说明</string>
 
     <!-- panel: recruit -->
     <string name="panel_recruit_use_expedited">自动使用加急许可</string>
@@ -2205,8 +2189,6 @@
     <string name="schedule_close_game_tip">仅后台模式生效。若「任务 → 快捷选项 → 任务自动结束时关闭游戏」已开启，以该开关为准；未开启时才按本策略执行。手动停止任务不会关闭游戏</string>
     <string name="schedule_close_game_effect_foreground">当前效果：运行模式为前台，本项不生效</string>
     <string name="schedule_close_game_effect_global">当前效果：全局开关已开启，任务结束后会关闭游戏</string>
-    <string name="schedule_close_game_effect_strategy">当前效果：任务自然结束后会按本策略关闭游戏</string>
-    <string name="schedule_close_game_effect_inactive">当前效果：任务结束后不会关闭游戏</string>
     <string name="schedule_exit_app_after_task">退出应用</string>
     <string name="schedule_exit_app_tip">任务结束后关闭 Shizuku / Root 服务并退出 MaaMeow，在关闭游戏、自动熄屏之后执行，外部通知发送完再退出。后台模式下游戏随虚拟屏一并关闭。手动停止任务不会退出</string>
     <string name="schedule_permission_tip_battery_optimization">关闭电池优化</string>
@@ -2301,7 +2283,6 @@
     <string name="schedule_countdown_start_now">立即开始</string>
 
     <!-- i18n: notification channels & service -->
-    <string name="notification_channel_task_execution">任务执行</string>
     <string name="notification_channel_task_execution_live">任务执行进度</string>
     <string name="notification_channel_task_execution_result">任务执行结果</string>
     <string name="notification_channel_task_execution_result_desc">任务完成、停止或异常的结果通知</string>
@@ -2366,9 +2347,7 @@
     <string name="schedule_log_wake_keyguard_locked">已锁屏</string>
     <string name="schedule_log_wake_keyguard_unlocked">未锁屏</string>
     <string name="schedule_log_wake_trace">解锁过程:\n%1$s</string>
-    <string name="schedule_log_wake_pin_required">系统有锁屏密码但未配置 PIN，已跳过</string>
     <string name="schedule_log_wake_skipped_screensaver">屏保常亮中，跳过系统锁屏</string>
-    <string name="schedule_log_keyguard_skipped">已跳过锁屏检查</string>
 
     <string name="schedule_log_wait_profile">等待任务配置加载…</string>
     <string name="schedule_log_switch_profile">切换任务配置: %1$s</string>
@@ -2550,7 +2529,7 @@
     <string name="achievement_SanitySaver3_desc">你的理智似乎永远用不完。</string>
     <string name="achievement_SanitySaver3_condition">使用 ｢理智药｣ 功能回复理智 50 次</string>
     <string name="achievement_RoguelikeGamePass1_title">初抵终点</string>
-    <string name="achievement_RoguelikeGamePass1_desc">只要能到达...那个地方...</string>
+    <string name="achievement_RoguelikeGamePass1_desc">只要能到达…那个地方…</string>
     <string name="achievement_RoguelikeGamePass1_condition">使用 ｢自动肉鸽｣ 通关肉鸽 1 次</string>
     <string name="achievement_RoguelikeGamePass2_title">再临终点</string>
     <string name="achievement_RoguelikeGamePass2_desc">这条道路我已走过多次。</string>
@@ -2855,7 +2834,7 @@
     <string name="runlog_remote_connect_failed">无法连接远程服务：%1$s</string>
     <string name="runlog_remote_call_stuck">远程服务无响应，已自动重启服务，本次启动取消</string>
     <string name="runlog_remote_unbound_during_start">启动途中提权服务被主动断开（关闭服务、切换后端等），本次启动取消</string>
-    <string name="runlog_task_stopping">正在停止任务...</string>
+    <string name="runlog_task_stopping">正在停止任务…</string>
     <string name="runlog_task_stopped">任务停止，状态: %1$s</string>
     <string name="runlog_run_duration_limit_reached">已达到运行时长上限（%1$d 分钟），停止任务</string>
     <string name="runlog_service_terminated">MAA服务异常终止</string>
@@ -3039,7 +3018,6 @@
     <string name="blackflow_outcome_floor3_route_completed">第三层速通路线完成</string>
     <string name="blackflow_outcome_baby_cultivation_completed">目标襁褓动物培育完成</string>
     <string name="blackflow_outcome_baby_cultivation_target_missed">未获得目标襁褓动物</string>
-    <string name="blackflow_outcome_baby_no_seed">没有获得种子</string>
     <string name="blackflow_outcome_ending_prerequisite_failed">结局前置条件未完成</string>
     <string name="blackflow_outcome_strategy_completed">本局策略目标已经完成</string>
     <string name="blackflow_outcome_page_recovery_failed">无法返回地图</string>

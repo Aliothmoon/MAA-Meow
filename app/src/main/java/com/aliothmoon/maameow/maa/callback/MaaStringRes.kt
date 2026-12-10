@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.maa.callback
 
+import android.annotation.SuppressLint
 import android.content.res.Resources
 import com.aliothmoon.maameow.maa.callback.MaaStringRes.MISSING
 import java.util.concurrent.ConcurrentHashMap
@@ -25,6 +26,7 @@ object MaaStringRes {
 
     private val cache = ConcurrentHashMap<String, Int>(64)
 
+    @SuppressLint("DiscouragedApi")
     fun getResId(resources: Resources, packageName: String, key: String): Int {
         // 先读一次：命中时避开 computeIfAbsent 的 lambda 分配（热路径上每条回调都会走）
         cache[key]?.let { return it }

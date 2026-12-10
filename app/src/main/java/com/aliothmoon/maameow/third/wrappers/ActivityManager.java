@@ -1,14 +1,12 @@
 package com.aliothmoon.maameow.third.wrappers;
 
 import android.annotation.SuppressLint;
-import android.annotation.TargetApi;
 import android.content.IContentProvider;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.IInterface;
 
-import com.aliothmoon.maameow.constant.AndroidVersions;
 import com.aliothmoon.maameow.third.Ln;
 
 import java.lang.reflect.Field;
@@ -62,12 +60,10 @@ public final class ActivityManager {
         return removeContentProviderExternalMethod;
     }
 
-    @TargetApi(AndroidVersions.API_29_ANDROID_10)
     public IContentProvider getContentProviderExternal(String name, IBinder token) {
         return getContentProviderExternal(name, 0, token, null);
     }
 
-    @TargetApi(AndroidVersions.API_29_ANDROID_10)
     public IContentProvider getContentProviderExternal(String name, int userId, IBinder token, String tag) {
         try {
             Method method = getGetContentProviderExternalMethod();

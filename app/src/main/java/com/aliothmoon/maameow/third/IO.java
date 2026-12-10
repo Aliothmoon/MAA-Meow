@@ -1,12 +1,8 @@
 package com.aliothmoon.maameow.third;
 
-import android.os.Build;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
-
-import com.aliothmoon.maameow.BuildConfig;
-import com.aliothmoon.maameow.constant.AndroidVersions;
 
 import java.io.FileDescriptor;
 import java.io.IOException;
@@ -32,26 +28,8 @@ public final class IO {
     }
 
     public static void writeFully(FileDescriptor fd, ByteBuffer from) throws IOException {
-        if (Build.VERSION.SDK_INT >= AndroidVersions.API_23_ANDROID_6_0) {
-            while (from.hasRemaining()) {
-                write(fd, from);
-            }
-        } else {
-            // ByteBuffer position is not updated as expected by Os.write() on old Android versions, so
-            // handle the position and the remaining bytes manually.
-            // See <https://github.com/Genymobile/scrcpy/issues/291>.
-            int position = from.position();
-            int remaining = from.remaining();
-            while (remaining > 0) {
-                int w = write(fd, from);
-                if (BuildConfig.DEBUG && w < 0) {
-                    // w should not be negative, since an exception is thrown on error
-                    throw new AssertionError("Os.write() returned a negative value (" + w + ")");
-                }
-                remaining -= w;
-                position += w;
-                from.position(position);
-            }
+        while (from.hasRemaining()) {
+            write(fd, from);
         }
     }
 

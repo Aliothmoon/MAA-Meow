@@ -1,11 +1,11 @@
 package com.aliothmoon.maameow.third.wrappers;
 
 import android.annotation.SuppressLint;
-import android.annotation.TargetApi;
 import android.view.Display;
 import android.view.InputEvent;
 import android.view.MotionEvent;
 
+import androidx.annotation.RequiresApi;
 import com.aliothmoon.maameow.constant.AndroidVersions;
 import com.aliothmoon.maameow.third.FakeContext;
 import com.aliothmoon.maameow.third.Ln;
@@ -161,7 +161,7 @@ public final class InputManager {
         }
     }
 
-    @TargetApi(AndroidVersions.API_35_ANDROID_15)
+    @RequiresApi(AndroidVersions.API_35_ANDROID_15)
     public void addUniqueIdAssociationByPort(String inputPort, String uniqueId) {
         try {
             Method method = getAddUniqueIdAssociationByPortMethod();
@@ -171,7 +171,7 @@ public final class InputManager {
         }
     }
 
-    @TargetApi(AndroidVersions.API_35_ANDROID_15)
+    @RequiresApi(AndroidVersions.API_35_ANDROID_15)
     public void removeUniqueIdAssociationByPort(String inputPort) {
         try {
             Method method = getRemoveUniqueIdAssociationByPortMethod();
