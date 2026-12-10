@@ -40,6 +40,8 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -84,6 +86,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,6 +96,7 @@ import com.aliothmoon.maameow.data.model.LogColorRole
 import com.aliothmoon.maameow.data.model.copilot.CopilotListItem
 import com.aliothmoon.maameow.data.resource.CharacterInfo
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
+import com.aliothmoon.maameow.domain.service.CopilotFailure
 import com.aliothmoon.maameow.domain.service.CopilotSetInfo
 import com.aliothmoon.maameow.domain.service.OperatorMatch
 import com.aliothmoon.maameow.domain.service.OperatorMatchMode
@@ -112,6 +116,7 @@ import com.aliothmoon.maameow.presentation.viewmodel.CopilotUiState
 import com.aliothmoon.maameow.presentation.viewmodel.OperatorMatchFilter
 import com.aliothmoon.maameow.presentation.viewmodel.SearchResults
 import com.aliothmoon.maameow.presentation.viewmodel.StageSuggestion
+import com.aliothmoon.maameow.presentation.viewmodel.message
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.theme.themedColor
 import com.aliothmoon.maameow.utils.Misc
@@ -265,9 +270,11 @@ internal fun CopilotSearchSheet(
                     FailureLine(failure.asString(), onDismiss = { failure = UiText.Empty })
                 }
 
+                val tabResults = if (tab == CopilotSearchTab.COPILOT) state.results else setState.results
                 SearchTabs(
                     selected = tab,
-                    refreshing = if (tab == CopilotSearchTab.COPILOT) state.results.refreshing else setState.results.refreshing,
+                    // 重试进度在失败提示的按钮上
+                    refreshing = tabResults.refreshing && tabResults.pageFailure == null,
                     onSelect = viewModel::onTabChange,
                 )
 
@@ -340,8 +347,8 @@ private fun LazyListScope.copilotResults(
     }
     val results = state.results
     val shown = state.shownItems
-    errorItem(results.error)
-    items(shown, key = { it.id }) { item -> copilotRow(item, Modifier.staleAlpha(results.refreshing)) }
+    failureItem(results, viewModel::onRetry)
+    items(shown, key = { it.id }) { item -> copilotRow(item, Modifier.staleAlpha(results)) }
     item(key = "footer") {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             val hidden = results.items.size - shown.size
@@ -373,7 +380,7 @@ private fun LazyListScope.setResults(
             onSearch = viewModel::onSetSearch,
         )
     }
-    errorItem(results.error)
+    failureItem(results, viewModel::onSetRetry)
     results.items.forEach { set ->
         val expanded = set.id in state.expanded
         item(key = "set-${set.id}") {
@@ -383,21 +390,27 @@ private fun LazyListScope.setResults(
                 loading = addingSetId == set.id,
                 onToggle = { viewModel.onToggleSet(set) },
                 onAddAll = { onAddSet(set.id) },
-                modifier = Modifier.staleAlpha(results.refreshing),
+                modifier = Modifier.staleAlpha(results),
             )
         }
         if (!expanded) return@forEach
         val contents = state.contents[set.id]
         val error = state.contentErrors[set.id]
+        val contentLoading = set.id in state.contentLoading
         when {
-            set.id in state.contentLoading -> item(key = "set-${set.id}-loading") {
+            error != null -> item(key = "set-${set.id}-error") {
+                InlineFailure(
+                    failure = error,
+                    loading = contentLoading,
+                    onRetry = { viewModel.onRetrySetContent(set) },
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+
+            contentLoading -> item(key = "set-${set.id}-loading") {
                 Box(modifier = Modifier.fillMaxWidth().height(32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
-            }
-
-            error != null -> item(key = "set-${set.id}-error") {
-                NestedHint(error.asString(), MaterialTheme.colorScheme.error)
             }
 
             contents.isNullOrEmpty() -> item(key = "set-${set.id}-empty") {
@@ -405,7 +418,7 @@ private fun LazyListScope.setResults(
             }
 
             else -> items(contents, key = { "set-${set.id}-${it.id}" }) { item ->
-                copilotRow(item, Modifier.staleAlpha(results.refreshing).padding(start = 12.dp))
+                copilotRow(item, Modifier.staleAlpha(results).padding(start = 12.dp))
             }
         }
     }
@@ -414,25 +427,143 @@ private fun LazyListScope.setResults(
     }
 }
 
-private fun Modifier.staleAlpha(refreshing: Boolean): Modifier = alpha(if (refreshing) 0.4f else 1f)
+/** 过期结果重试时不再变暗 */
+private fun Modifier.staleAlpha(results: SearchResults<*>): Modifier = alpha(
+    when {
+        results.stale -> 0.6f
+        results.refreshing -> 0.4f
+        else -> 1f
+    }
+)
 
-private fun LazyListScope.errorItem(error: UiText) {
-    if (error == UiText.Empty) return
-    item(key = "error") {
-        Text(
-            text = error.asString(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error
+private fun LazyListScope.failureItem(results: SearchResults<*>, onRetry: () -> Unit) {
+    val failure = results.pageFailure ?: return
+    when {
+        results.items.isEmpty() -> item(key = "failure") { FailureBlock(failure, results.loading, onRetry) }
+        results.stale -> item(key = "failure") { StaleBanner(failure, results.loading, onRetry) }
+    }
+}
+
+private val CopilotFailure.icon: ImageVector
+    get() = when (this) {
+        CopilotFailure.Offline, CopilotFailure.Timeout, CopilotFailure.Network -> Icons.Outlined.CloudOff
+        is CopilotFailure.Server, CopilotFailure.Unknown -> Icons.Outlined.ErrorOutline
+    }
+
+@Composable
+private fun FailureBlock(failure: CopilotFailure, loading: Boolean, onRetry: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 32.dp)
+    ) {
+        Icon(
+            failure.icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(36.dp)
         )
+        Text(
+            text = failure.message().asString(),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        FilledTonalButton(
+            onClick = onRetry,
+            enabled = !loading,
+            shape = RoundedCornerShape(8.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+            modifier = Modifier.height(36.dp)
+        ) {
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(stringResource(R.string.copilot_search_retry))
+        }
     }
 }
 
 @Composable
-private fun NestedHint(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+private fun StaleBanner(failure: CopilotFailure, loading: Boolean, onRetry: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp)
+    ) {
+        Icon(
+            failure.icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(18.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = failure.message().asString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+            Text(
+                text = stringResource(R.string.copilot_search_stale),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        RetryButton(loading, onRetry)
+    }
+}
+
+@Composable
+private fun InlineFailure(
+    failure: CopilotFailure,
+    loading: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+    ) {
+        Text(
+            text = failure.message().asString(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        RetryButton(loading, onRetry)
+    }
+}
+
+/** 转圈叠在文字位置上，按钮宽度不变 */
+@Composable
+private fun RetryButton(loading: Boolean, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        enabled = !loading,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+        modifier = Modifier.height(32.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.copilot_search_retry), modifier = Modifier.alpha(if (loading) 0f else 1f))
+            if (loading) CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+        }
+    }
+}
+
+@Composable
+private fun NestedHint(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
-        color = color,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 12.dp)
     )
 }
@@ -467,14 +598,19 @@ private fun KeywordBar(
 
 @Composable
 private fun ListFooter(results: SearchResults<*>, emptyText: String, onLoadMore: () -> Unit) {
-    val failed = results.error != UiText.Empty
+    val loadMoreFailure = results.loadMoreFailure
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         when {
-            results.hasNext && (failed || results.paused) -> TextButton(onClick = onLoadMore) {
+            loadMoreFailure != null -> InlineFailure(loadMoreFailure, results.loading, onRetry = onLoadMore)
+
+            // 首页失败在列表顶部提示
+            results.pageFailure != null -> Unit
+
+            results.hasNext && results.paused -> TextButton(onClick = onLoadMore) {
                 Text(stringResource(R.string.copilot_search_load_more))
             }
 
@@ -485,7 +621,7 @@ private fun ListFooter(results: SearchResults<*>, emptyText: String, onLoadMore:
             results.loading || results.hasNext ->
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
 
-            results.searched && results.items.isEmpty() && !failed -> Text(
+            results.searched && results.items.isEmpty() -> Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

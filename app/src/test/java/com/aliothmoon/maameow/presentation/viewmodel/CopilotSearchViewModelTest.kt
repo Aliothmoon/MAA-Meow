@@ -13,10 +13,11 @@ import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotSetSummary
 import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotSummary
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
+import com.aliothmoon.maameow.domain.service.CopilotFailure
 import com.aliothmoon.maameow.domain.service.CopilotManager
 import com.aliothmoon.maameow.domain.service.CopilotOperatorMatching
+import com.aliothmoon.maameow.domain.service.CopilotSetInfo
 import com.aliothmoon.maameow.domain.service.OperatorMatchMode
-import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import io.mockk.clearStaticMockk
 import io.mockk.coEvery
@@ -35,12 +36,13 @@ import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.IOException
+import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CopilotSearchViewModelTest {
@@ -119,7 +121,8 @@ class CopilotSearchViewModelTest {
     private fun settle() {
         repeat(400) {
             dispatcher.scheduler.advanceUntilIdle()
-            if (!vm.state.value.results.loading && !vm.setState.value.results.loading) return
+            val set = vm.setState.value
+            if (!vm.state.value.results.loading && !set.results.loading && set.contentLoading.isEmpty()) return
             Thread.sleep(5)
         }
         error("search did not settle")
@@ -185,7 +188,57 @@ class CopilotSearchViewModelTest {
 
         val results = vm.state.value.results
         assertFalse(results.hasNext)
-        assertNotEquals(UiText.Empty, results.error)
+        assertEquals(CopilotFailure.Network, results.failure)
+        assertTrue(results.stale)
+    }
+
+    @Test
+    fun retryRerunsFailedQueryNotUnsubmittedInput() {
+        respond(listOf(page(1), Result.failure(UnknownHostException("prts.maa.plus")), page(2)))
+        search("A")
+        search("B")
+        assertEquals(CopilotFailure.Offline, vm.state.value.results.failure)
+        assertEquals(listOf(1), ids())
+
+        vm.onKeywordChange("C")
+        vm.onRetry()
+        settle()
+
+        assertEquals("B", queries.last()["document"])
+        assertEquals(listOf(2), ids())
+        assertNull(vm.state.value.results.failure)
+        assertFalse(vm.state.value.results.stale)
+    }
+
+    @Test
+    fun cachedQueryAppliesWithoutLoadingState() {
+        respond(listOf(page(1)))
+        search("A")
+
+        vm.onSearch()
+
+        assertFalse(vm.state.value.results.loading)
+        assertFalse(vm.state.value.results.refreshing)
+        assertEquals(1, queries.size)
+        assertEquals(listOf(1), ids())
+    }
+
+    @Test
+    fun retryKeepsFailureInPlaceUntilResult() {
+        val pending = CompletableDeferred<Result<PrtsCopilotQueryResponse>>()
+        respond(listOf(Result.failure(UnknownHostException("prts.maa.plus"))))
+        responses += { pending.await() }
+        search("A")
+
+        vm.onRetry()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(vm.state.value.results.loading)
+        assertEquals(CopilotFailure.Offline, vm.state.value.results.failure)
+
+        pending.complete(page(1))
+        settle()
+        assertNull(vm.state.value.results.failure)
+        assertEquals(listOf(1), ids())
     }
 
     @Test
@@ -273,7 +326,7 @@ class CopilotSearchViewModelTest {
         val results = vm.setState.value.results
         assertTrue(results.searched)
         assertTrue(results.items.isEmpty())
-        assertEquals(UiText.Empty, results.error)
+        assertNull(results.failure)
     }
 
     @Test
@@ -372,5 +425,98 @@ class CopilotSearchViewModelTest {
         search("A")
 
         assertEquals(uiTextOf(R.string.panel_autobattle_tab_paradox), vm.state.value.results.items.single().stageLabel)
+    }
+
+    @Test
+    fun loadMoreFailureAfterEmptyFirstPageStaysInFooter() {
+        respond(listOf(page(hasNext = true), Result.failure(IOException("boom"))))
+        search("A")
+
+        vm.onLoadMore()
+        settle()
+
+        val results = vm.state.value.results
+        assertNull(results.pageFailure)
+        assertEquals(CopilotFailure.Network, results.loadMoreFailure)
+    }
+
+    @Test
+    fun newSearchAfterLoadMoreFailureDropsIt() {
+        val pending = CompletableDeferred<Result<PrtsCopilotQueryResponse>>()
+        respond(listOf(page(1, hasNext = true), Result.failure(IOException("boom"))))
+        responses += { pending.await() }
+        search("A")
+        vm.onLoadMore()
+        settle()
+
+        vm.onKeywordChange("B")
+        vm.onSearch()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertNull(vm.state.value.results.failure)
+
+        pending.complete(page(2))
+        settle()
+        assertEquals(listOf(2), ids())
+    }
+
+    @Test
+    fun byCodeSwitchesOnlyWhenResultsArrive() {
+        respond(listOf(page(1), Result.failure(IOException("boom"))))
+        search("A")
+
+        search("prts://3")
+
+        assertFalse(vm.state.value.byCode)
+        assertTrue(vm.state.value.results.stale)
+    }
+
+    @Test
+    fun setServerStatusIsFailureNotEmpty() {
+        coEvery { api.getCopilotSet(9) } returns Result.success(PrtsCopilotSetResponse(statusCode = 500))
+        vm.onSetKeywordChange("prts://s9")
+
+        vm.onSetSearch()
+        settle()
+
+        assertEquals(CopilotFailure.Server(500), vm.setState.value.results.failure)
+    }
+
+    @Test
+    fun setRetryUsesCommittedId() {
+        coEvery { api.getCopilotSet(5) } returnsMany listOf(
+            Result.failure(IOException("boom")),
+            Result.success(
+                PrtsCopilotSetResponse(
+                    statusCode = 200,
+                    data = PrtsCopilotSetData(id = 5, name = "n", creator = "c", copilotIds = listOf(1)),
+                )
+            ),
+        )
+        vm.onSetKeywordChange("prts://s5")
+        vm.onSetSearch()
+        settle()
+        assertEquals(CopilotFailure.Network, vm.setState.value.results.failure)
+
+        vm.onSetKeywordChange("other")
+        vm.onSetRetry()
+        settle()
+
+        assertNull(vm.setState.value.results.failure)
+        assertEquals(listOf(5), vm.setState.value.results.items.map { it.id })
+    }
+
+    @Test
+    fun setContentRetryReplacesFailure() {
+        val set = CopilotSetInfo(id = 5, name = "n", description = "", copilotIds = listOf(1), creator = "c")
+        respond(listOf(Result.failure(IOException("boom")), page(1)))
+
+        vm.onToggleSet(set)
+        settle()
+        assertEquals(CopilotFailure.Network, vm.setState.value.contentErrors[5])
+
+        vm.onRetrySetContent(set)
+        settle()
+        assertNull(vm.setState.value.contentErrors[5])
+        assertEquals(listOf(1), vm.setState.value.contents[5]?.map { it.id })
     }
 }

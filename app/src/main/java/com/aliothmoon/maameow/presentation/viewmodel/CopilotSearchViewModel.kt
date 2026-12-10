@@ -7,11 +7,11 @@ import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.copilot.CopilotGroup
 import com.aliothmoon.maameow.data.model.copilot.CopilotOperator
-import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotPage
 import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotSummary
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.service.CopilotCode
 import com.aliothmoon.maameow.domain.service.CopilotCodeType
+import com.aliothmoon.maameow.domain.service.CopilotFailure
 import com.aliothmoon.maameow.domain.service.CopilotManager
 import com.aliothmoon.maameow.domain.service.CopilotOperatorMatching
 import com.aliothmoon.maameow.domain.service.OperatorMatch
@@ -24,6 +24,7 @@ import com.aliothmoon.maameow.utils.i18n.uiTextDynamic
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -77,13 +78,25 @@ data class SearchResults<T>(
     /** 首页重查中，旧结果仍在 */
     val refreshing: Boolean = false,
     val searched: Boolean = false,
-    val error: UiText = UiText.Empty,
+    val failure: CopilotFailure? = null,
+    /** 首页重查失败，items 还是上一次查询的 */
+    val stale: Boolean = false,
     /** 连续几页被筛光，停自动翻页 */
     val paused: Boolean = false,
 ) {
-    val canLoadMore: Boolean get() = hasNext && !loading && !paused && error == UiText.Empty
+    val canLoadMore: Boolean get() = hasNext && !loading && !paused && failure == null
 
-    fun started(page: Int) = copy(loading = true, refreshing = page == 1, paused = false, error = UiText.Empty)
+    /** 首页失败会清 hasNext，据此分顶部与页脚 */
+    val pageFailure: CopilotFailure? get() = failure.takeIf { !hasNext }
+    val loadMoreFailure: CopilotFailure? get() = failure.takeIf { hasNext }
+
+    /** 重试时失败提示留在原处；翻页失败后换新查询才清 */
+    fun started(page: Int) = copy(
+        loading = true,
+        refreshing = page == 1,
+        paused = false,
+        failure = failure.takeIf { page > 1 || !hasNext },
+    )
 
     fun loaded(new: List<T>, page: Int, hasNext: Boolean, key: (T) -> Int) = copy(
         items = if (page == 1) new else (items + new).distinctBy(key),
@@ -92,16 +105,29 @@ data class SearchResults<T>(
         loading = false,
         refreshing = false,
         searched = true,
+        failure = null,
+        stale = false,
     )
 
     /** 首页失败时旧结果属于上一次查询，不能接着翻 */
-    fun failed(page: Int, error: UiText) = copy(
+    fun failed(page: Int, failure: CopilotFailure) = copy(
         hasNext = hasNext && page > 1,
         loading = false,
         refreshing = false,
         searched = true,
-        error = error,
+        failure = failure,
+        stale = stale || (page == 1 && items.isNotEmpty()),
     )
+}
+
+fun CopilotFailure.message(): UiText = when (this) {
+    CopilotFailure.Offline -> uiTextOf(R.string.copilot_error_offline)
+    CopilotFailure.Timeout -> uiTextOf(R.string.copilot_error_timeout)
+    CopilotFailure.Network -> uiTextOf(R.string.copilot_error_network)
+    is CopilotFailure.Server -> code?.let { uiTextOf(R.string.copilot_error_server_code, it) }
+        ?: uiTextOf(R.string.copilot_error_server)
+
+    CopilotFailure.Unknown -> uiTextOf(R.string.copilot_error_unknown)
 }
 
 data class CopilotSetSearchUiState(
@@ -110,7 +136,7 @@ data class CopilotSetSearchUiState(
     val expanded: Set<Int> = emptySet(),
     val contents: Map<Int, List<CopilotSearchItem>> = emptyMap(),
     val contentLoading: Set<Int> = emptySet(),
-    val contentErrors: Map<Int, UiText> = emptyMap(),
+    val contentErrors: Map<Int, CopilotFailure> = emptyMap(),
 )
 
 data class CopilotSearchUiState(
@@ -151,6 +177,9 @@ class CopilotSearchViewModel(
 
         /** overview 里突袭变体的 stageId 带这个后缀，作业站只认原 id */
         const val RAID_VARIANT_SUFFIX = "#f#"
+
+        /** 断网时请求秒失败，转圈至少留这么久 */
+        const val MIN_FAILURE_SPIN_MS = 500L
     }
 
     private val _state = MutableStateFlow(CopilotSearchUiState())
@@ -159,15 +188,21 @@ class CopilotSearchViewModel(
     private val _setState = MutableStateFlow(CopilotSetSearchUiState())
     val setState: StateFlow<CopilotSetSearchUiState> = _setState.asStateFlow()
 
+    private class CachedPage(val at: Long, val items: List<CopilotSearchItem>, val hasNext: Boolean)
+
     // 作业站是社区服务，同一查询短时间内不重复请求
-    private val cache = HashMap<Map<String, String>, Pair<Long, PrtsCopilotPage>>()
+    private val cache = HashMap<Map<String, String>, CachedPage>()
 
     private var searchJob: Job? = null
     private var setSearchJob: Job? = null
 
     // 翻页沿用提交时的条件，不读还没提交的输入框
     private var committedQuery: Map<String, String> = emptyMap()
+
+    // 结果回来才切，失败时旧结果的筛选不跟着变
+    private var committedByCode = false
     private var committedSetKeyword = ""
+    private var committedSetId: Int? = null
 
     private var matcher: CopilotOperatorMatching.Matcher? = null
     private var emptyPageStreak = 0
@@ -244,7 +279,12 @@ class CopilotSearchViewModel(
         // 神秘代码只按 id 查，其余条件都不带，与作业站一致
         committedQuery = code?.let { mapOf("limit" to PAGE_SIZE.toString(), ID_QUERY_KEY to it.id.toString()) }
             ?: buildQuery(s)
-        _state.update { it.copy(byCode = code != null) }
+        committedByCode = code != null
+        emptyPageStreak = 0
+        fetchPage(page = 1)
+    }
+
+    fun onRetry() {
         emptyPageStreak = 0
         fetchPage(page = 1)
     }
@@ -284,26 +324,40 @@ class CopilotSearchViewModel(
     private fun fetchPage(page: Int) {
         val query = committedQuery + ("page" to page.toString())
         searchJob?.cancel()
+        // 命中缓存不进加载态，否则列表变暗一下又恢复
+        cachedPage(query)?.let { cached ->
+            _state.update { it.copy(suggestions = emptyList()) }
+            applyPage(page, cached.items, cached.hasNext)
+            return
+        }
         _state.update { it.copy(results = it.results.started(page), suggestions = emptyList()) }
         searchJob = viewModelScope.launch {
-            val result = cachedPage(query)?.let { Result.success(it) }
-                ?: copilotManager.searchCopilots(query).onSuccess { remember(query, it) }
-            result.fold(
+            holdOnFailure { copilotManager.searchCopilots(query) }.fold(
                 onSuccess = { data ->
-                    val items = withContext(Dispatchers.Default) { data.data.mapNotNull(::toItem) }.map(::withMatch)
+                    val items = withContext(Dispatchers.Default) { data.data.mapNotNull(::toItem) }
                     // 按 id 查时后端按条数估 has_next，会一直翻页
                     val hasNext = data.hasNext && ID_QUERY_KEY !in query
-                    val s = _state.value
-                    val gained = if (s.filtering) items.count { s.matchFilter.accepts(it.match) } else items.size
-                    emptyPageStreak = if (gained > 0) 0 else emptyPageStreak + 1
-                    val paused = hasNext && emptyPageStreak >= MAX_EMPTY_PAGES
-                    _state.update {
-                        it.copy(results = it.results.loaded(items, page, hasNext, CopilotSearchItem::id).copy(paused = paused))
-                    }
+                    remember(query, items, hasNext)
+                    applyPage(page, items, hasNext)
                 },
                 onFailure = { e ->
-                    _state.update { it.copy(results = it.results.failed(page, failedText(e))) }
+                    _state.update { it.copy(results = it.results.failed(page, CopilotFailure.of(e))) }
                 }
+            )
+        }
+    }
+
+    private fun applyPage(page: Int, parsed: List<CopilotSearchItem>, hasNext: Boolean) {
+        val items = parsed.map(::withMatch)
+        val filter = _state.value.matchFilter
+        val filtering = filter.active && !committedByCode
+        val gained = if (filtering) items.count { filter.accepts(it.match) } else items.size
+        emptyPageStreak = if (gained > 0) 0 else emptyPageStreak + 1
+        val paused = hasNext && emptyPageStreak >= MAX_EMPTY_PAGES
+        _state.update {
+            it.copy(
+                byCode = committedByCode,
+                results = it.results.loaded(items, page, hasNext, CopilotSearchItem::id).copy(paused = paused),
             )
         }
     }
@@ -318,17 +372,25 @@ class CopilotSearchViewModel(
         when {
             code == null -> {
                 committedSetKeyword = keyword
+                committedSetId = null
                 fetchSetPage(page = 1)
             }
 
             // 旧 maa:// 不分类型，在作业集页签按作业集认
-            code.type == CopilotCodeType.COPILOT_SET || code.ambiguous -> fetchSetById(code.id)
+            code.type == CopilotCodeType.COPILOT_SET || code.ambiguous -> {
+                committedSetId = code.id
+                fetchSetById(code.id)
+            }
 
             else -> {
                 _state.update { it.copy(keyword = keyword, tab = CopilotSearchTab.COPILOT) }
                 onSearch()
             }
         }
+    }
+
+    fun onSetRetry() {
+        committedSetId?.let(::fetchSetById) ?: fetchSetPage(page = 1)
     }
 
     fun onSetLoadMore() {
@@ -341,7 +403,7 @@ class CopilotSearchViewModel(
         setSearchJob?.cancel()
         _setState.update { it.copy(results = it.results.started(page)) }
         setSearchJob = viewModelScope.launch {
-            copilotManager.searchCopilotSets(page, SET_PAGE_SIZE, keyword).fold(
+            holdOnFailure { copilotManager.searchCopilotSets(page, SET_PAGE_SIZE, keyword) }.fold(
                 onSuccess = { data ->
                     val items = data.data.filter { it.id > 0 }.map {
                         CopilotSetInfo(it.id, it.name, it.description, it.copilotIds, it.creator)
@@ -354,7 +416,7 @@ class CopilotSearchViewModel(
                     }
                 },
                 onFailure = { e ->
-                    _setState.update { it.copy(results = it.results.failed(page, failedText(e))) }
+                    _setState.update { it.copy(results = it.results.failed(page, CopilotFailure.of(e))) }
                 }
             )
         }
@@ -364,31 +426,29 @@ class CopilotSearchViewModel(
         setSearchJob?.cancel()
         _setState.update { it.copy(results = it.results.started(1)) }
         setSearchJob = viewModelScope.launch {
-            val result = copilotManager.getCopilotSetInfo("s$id")
-            val error = result.exceptionOrNull()
-            _setState.update {
-                it.copy(
-                    results = it.results
-                        .loaded(listOfNotNull(result.getOrNull()), 1, false, CopilotSetInfo::id)
-                        .copy(
-                            error = if (error == null || error is CopilotRequestException.NotFound) {
-                                UiText.Empty
-                            } else {
-                                failedText(error)
-                            }
-                        ),
-                    expanded = emptySet(),
-                )
-            }
+            // 不存在算空结果，不用等
+            holdOnFailure<CopilotSetInfo?> {
+                copilotManager.getCopilotSetInfo("s$id")
+                    .recoverCatching { if (it is CopilotRequestException.NotFound) null else throw it }
+            }.fold(
+                onSuccess = { info ->
+                    _setState.update {
+                        it.copy(
+                            results = it.results.loaded(listOfNotNull(info), 1, false, CopilotSetInfo::id),
+                            expanded = emptySet(),
+                        )
+                    }
+                },
+                onFailure = { e ->
+                    _setState.update { it.copy(results = it.results.failed(1, CopilotFailure.of(e))) }
+                }
+            )
         }
     }
 
     /** 只认带协议头的神秘代码；纯数字仍按关键词搜，与作业站一致 */
     private fun shortCodeOf(keyword: String): CopilotCode? =
         keyword.trim().takeIf { "://" in it }?.let(copilotManager::parseCopilotCode)
-
-    private fun failedText(e: Throwable): UiText =
-        uiTextOf(R.string.copilot_search_failed, e.message.orEmpty())
 
     fun onToggleSet(set: CopilotSetInfo) {
         val s = _setState.value
@@ -398,21 +458,32 @@ class CopilotSearchViewModel(
         }
         _setState.update { it.copy(expanded = it.expanded + set.id) }
         if (set.id in s.contents || set.id in s.contentLoading) return
-        _setState.update {
-            it.copy(contentLoading = it.contentLoading + set.id, contentErrors = it.contentErrors - set.id)
-        }
+        loadSetContent(set)
+    }
+
+    fun onRetrySetContent(set: CopilotSetInfo) {
+        if (set.id !in _setState.value.contentLoading) loadSetContent(set)
+    }
+
+    /** 失败提示留到有结果再换 */
+    private fun loadSetContent(set: CopilotSetInfo) {
+        _setState.update { it.copy(contentLoading = it.contentLoading + set.id) }
         viewModelScope.launch {
-            val result = copilotManager.getCopilotSummaries(set.copilotIds)
+            val result = holdOnFailure { copilotManager.getCopilotSummaries(set.copilotIds) }
                 .map { list -> withContext(Dispatchers.Default) { list.mapNotNull(::toItem) }.map(::withMatch) }
             _setState.update {
                 result.fold(
                     onSuccess = { items ->
-                        it.copy(contentLoading = it.contentLoading - set.id, contents = it.contents + (set.id to items))
+                        it.copy(
+                            contentLoading = it.contentLoading - set.id,
+                            contents = it.contents + (set.id to items),
+                            contentErrors = it.contentErrors - set.id,
+                        )
                     },
                     onFailure = { e ->
                         it.copy(
                             contentLoading = it.contentLoading - set.id,
-                            contentErrors = it.contentErrors + (set.id to failedText(e)),
+                            contentErrors = it.contentErrors + (set.id to CopilotFailure.of(e)),
                         )
                     }
                 )
@@ -483,13 +554,16 @@ class CopilotSearchViewModel(
         )
     }
 
-    private fun cachedPage(query: Map<String, String>): PrtsCopilotPage? {
-        val (at, page) = cache[query] ?: return null
-        return page.takeIf { SystemClock.elapsedRealtime() - at < CACHE_TTL_MS }
+    private suspend fun <T> holdOnFailure(block: suspend () -> Result<T>): Result<T> {
+        val start = SystemClock.elapsedRealtime()
+        return block().onFailure { delay(MIN_FAILURE_SPIN_MS - (SystemClock.elapsedRealtime() - start)) }
     }
 
-    private fun remember(query: Map<String, String>, page: PrtsCopilotPage) {
+    private fun cachedPage(query: Map<String, String>): CachedPage? =
+        cache[query]?.takeIf { SystemClock.elapsedRealtime() - it.at < CACHE_TTL_MS }
+
+    private fun remember(query: Map<String, String>, items: List<CopilotSearchItem>, hasNext: Boolean) {
         if (cache.size >= CACHE_MAX) cache.clear()
-        cache[query] = SystemClock.elapsedRealtime() to page
+        cache[query] = CachedPage(SystemClock.elapsedRealtime(), items, hasNext)
     }
 }

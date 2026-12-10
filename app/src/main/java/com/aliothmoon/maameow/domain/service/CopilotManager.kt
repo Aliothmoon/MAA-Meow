@@ -15,10 +15,17 @@ import com.aliothmoon.maameow.maa.task.MaaTaskType
 import com.aliothmoon.maameow.utils.JsonUtils
 import com.aliothmoon.maameow.utils.i18n.LocalizedException
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 data class CopilotSetInfo(
     val id: Int,
@@ -64,6 +71,39 @@ sealed class CopilotRequestException(message: String, cause: Throwable? = null) 
 
     class JsonError(val isSet: Boolean, detail: String?, cause: Throwable? = null) :
         CopilotRequestException(detail ?: "json error", cause)
+}
+
+/** HTTP 状态码或响应体业务码 */
+class CopilotStatusException(val code: Int, message: String? = null) :
+    Exception(message?.let { "status $code: $it" } ?: "status $code")
+
+/** 作业站请求失败归类，原始异常只进日志 */
+sealed interface CopilotFailure {
+    data object Offline : CopilotFailure
+    data object Timeout : CopilotFailure
+    data object Network : CopilotFailure
+
+    /** [code] 为空是返回内容解析不了 */
+    data class Server(val code: Int?) : CopilotFailure
+    data object Unknown : CopilotFailure
+
+    companion object {
+        fun of(e: Throwable): CopilotFailure {
+            val chain = generateSequence(e) { it.cause }.take(8).toList()
+            // 外层泛化 IOException 可能包着更具体的原因
+            return chain.firstNotNullOfOrNull(::specific)
+                ?: if (chain.any { it is IOException }) Network else Unknown
+        }
+
+        private fun specific(t: Throwable): CopilotFailure? = when (t) {
+            is CopilotStatusException -> Server(t.code)
+            is UnknownHostException, is ConnectException,
+            is NoRouteToHostException, is SSLException -> Offline
+            is InterruptedIOException -> Timeout
+            is SerializationException -> Server(null)
+            else -> null
+        }
+    }
 }
 
 data class OperatorPromotion(
@@ -171,14 +211,7 @@ class CopilotManager(
             )
         }
         if (response.statusCode != 200 || response.data == null) {
-            return Result.failure(
-                CopilotRequestException.NotFound(
-                    id = id,
-                    isSet = false,
-                    statusCode = response.statusCode,
-                    apiMessage = response.message
-                )
-            )
+            return Result.failure(missingOrFailure(id, isSet = false, response.statusCode, response.message))
         }
         val content = response.data.content
         if (content.isBlank()) {
@@ -241,14 +274,7 @@ class CopilotManager(
             )
         }
         if (response.statusCode != 200 || response.data == null) {
-            return Result.failure(
-                CopilotRequestException.NotFound(
-                    id = id,
-                    isSet = true,
-                    statusCode = response.statusCode,
-                    apiMessage = response.message
-                )
-            )
+            return Result.failure(missingOrFailure(id, isSet = true, response.statusCode, response.message))
         }
         val data = response.data
         return Result.success(
@@ -266,11 +292,26 @@ class CopilotManager(
         return getCopilotSetInfo(idString).map { it.copilotIds }
     }
 
+    /** 作业站用 HTTP 200 + 业务码 400/404 表示不存在，其余是服务异常 */
+    private fun missingOrFailure(id: Int, isSet: Boolean, statusCode: Int, message: String?): CopilotRequestException =
+        if (statusCode in 400..499) {
+            CopilotRequestException.NotFound(id, isSet, statusCode, message)
+        } else {
+            CopilotRequestException.Network(isSet, message, statusFailure(statusCode, message))
+        }
+
+    private fun statusFailure(statusCode: Int, message: String?): Exception =
+        if (statusCode in 400..599) {
+            CopilotStatusException(statusCode, message?.ifBlank { null })
+        } else {
+            SerializationException("unexpected response: status_code=$statusCode")
+        }
+
     suspend fun searchCopilots(query: Map<String, String>): Result<PrtsCopilotPage> {
         val response = apiService.queryCopilots(query).getOrElse { return Result.failure(it) }
         val page = response.data
         if (response.statusCode != 200 || page == null) {
-            return Result.failure(IllegalStateException(response.message.ifBlank { "HTTP ${response.statusCode}" }))
+            return Result.failure(statusFailure(response.statusCode, response.message))
         }
         return Result.success(page)
     }
@@ -279,7 +320,7 @@ class CopilotManager(
         val response = apiService.querySets(page, limit, keyword).getOrElse { return Result.failure(it) }
         val data = response.data
         if (response.statusCode != 200 || data == null) {
-            return Result.failure(IllegalStateException(response.message.ifBlank { "HTTP ${response.statusCode}" }))
+            return Result.failure(statusFailure(response.statusCode, response.message))
         }
         return Result.success(data)
     }

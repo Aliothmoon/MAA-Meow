@@ -467,7 +467,14 @@ val appModule = module {
     singleOf(::ActivityManager)
     singleOf(::ResourceDataManager)
     // Copilot (自动战斗)
-    singleOf(::CopilotApiService)
+    // 弱网早点报错；readTimeout 是无数据间隔，不截断慢速大响应
+    single {
+        val client = get<OkHttpClient>().newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+        CopilotApiService(HttpClientHelper(client))
+    }
     singleOf(::CopilotRepository)
     singleOf(::CopilotManager)
     singleOf(::CopilotResourceProvider)

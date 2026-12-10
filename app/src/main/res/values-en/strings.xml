@@ -419,7 +419,6 @@
     <string name="copilot_not_found">No corresponding file found! %1$s</string>
     <string name="copilot_set_not_found">No corresponding Copilot set found! %1$s</string>
     <string name="copilot_json_error">Copilot Json Error!</string>
-    <string name="copilot_network_service_error">Request to the network service failed!</string>
     <string name="copilot_status_loaded">Copilot loaded: %1$s</string>
     <string name="copilot_status_added_multi">Added %1$d tasks to the job list</string>
     <string name="copilot_unknown_operator">Unknown Operator</string>
@@ -1004,7 +1003,14 @@
     <string name="copilot_search_set_empty">No copilot sets found</string>
     <string name="copilot_search_set_unavailable">All copilots in this set are deleted or hidden</string>
     <string name="copilot_search_single_hint">｢Multi-Job mode｣ is off; the picked copilot loads as a single job</string>
-    <string name="copilot_search_failed">Search failed: %1$s</string>
+    <string name="copilot_search_retry">Retry</string>
+    <string name="copilot_search_stale">Showing previous results</string>
+    <string name="copilot_error_offline">Can\'t reach Copilot Hub. Check your network</string>
+    <string name="copilot_error_timeout">Copilot Hub timed out. Try again later</string>
+    <string name="copilot_error_network">Connection interrupted. Try again</string>
+    <string name="copilot_error_server_code">Copilot Hub is unavailable (%1$d). Try again later</string>
+    <string name="copilot_error_server">Copilot Hub returned an unexpected response. Try again later</string>
+    <string name="copilot_error_unknown">Request to Copilot Hub failed. Try again later</string>
     <string name="panel_autobattle_tips_title">Tips</string>
     <string name="panel_autobattle_tips_body">1. Make sure the loaded homework matches the selected stage type before starting.\n2. Main Theme, Story Collection, Side Story: start from the screen with the blue \"Start\" button in the bottom right.\n3. SSS: multiple built-in homework files are in resource/copilot. Form your squad manually first, then start from the screen with the \"Start Deployment\" button in the bottom right. It can be used together with \"Loop Times\".\n4. Paradox Simulation: after selecting skills, start from the skill selection screen with the \"Start Simulation\" button. For ½-star operators without skills, start from the screen with the bottom-right \"Start Simulation\" button. If using \"Multi-Job mode\", start from the operator list page.\n5. Other Activities: only single homework and regular Copilot settings are supported. Start directly from the target stage screen. Set import and Multi-Job mode are not supported.\n6. Operators marked as \"Favorite\" may affect \"Auto Squad\" recognition and selection. Consider removing favorites before using Auto Squad, or turn it off and add missing operators manually if prompted.\n7. Copilot codes can be pasted via the paste button on the right side of the input box, or typed in and loaded with \"Load Copilot\". Formats are auto-detected:\n• prts://s = Job set prts:// = Single job\n• Job sets are only supported for Main Theme / Story Collection / Side Story and Paradox Simulation.\n8. Multi-Job mode:\n• After loading homework, check that the stage name below is correct (for example, CV-EX-1).\n• Use \"Remove Unchecked\" / \"Clear List\" to tidy the queue quickly.\n• Start from a screen where the target stage name is visible. Cross-chapter navigation is not supported.\n• The queue stops automatically if sanity is insufficient, battle fails, or the clear is not 3-star.</string>
 

@@ -17,6 +17,7 @@ import com.aliothmoon.maameow.data.repository.CopilotRepository
 import com.aliothmoon.maameow.data.resource.CopilotResourceProvider
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.service.CopilotCodeType
+import com.aliothmoon.maameow.domain.service.CopilotFailure
 import com.aliothmoon.maameow.domain.service.CopilotManager
 import com.aliothmoon.maameow.domain.service.CopilotOperBoxAssist
 import com.aliothmoon.maameow.domain.service.CopilotRequestException
@@ -606,7 +607,7 @@ class CopilotViewModel(
         return when (error) {
             is CopilotRequestException.InvalidInput -> formatCopilotNotFoundMessage(error.rawInput)
             is CopilotRequestException.NotFound -> formatCopilotNotFoundMessage(error.id.toString())
-            is CopilotRequestException.Network -> buildNetworkErrorMessage(error.detail)
+            is CopilotRequestException.Network -> CopilotFailure.of(error).message()
             is CopilotRequestException.JsonError -> text(R.string.copilot_json_error)
             else -> formatCopilotNotFoundMessage(input.trim())
         }
@@ -616,20 +617,9 @@ class CopilotViewModel(
         return when (error) {
             is CopilotRequestException.InvalidInput -> formatCopilotSetNotFoundMessage(error.rawInput)
             is CopilotRequestException.NotFound -> formatCopilotSetNotFoundMessage(error.id.toString())
-            is CopilotRequestException.Network -> buildNetworkErrorMessage(error.detail)
+            is CopilotRequestException.Network -> CopilotFailure.of(error).message()
             is CopilotRequestException.JsonError -> text(R.string.copilot_json_error)
             else -> formatCopilotSetNotFoundMessage(input.trim())
-        }
-    }
-
-    private fun buildNetworkErrorMessage(detail: String?): UiText {
-        return if (detail.isNullOrBlank()) {
-            text(R.string.copilot_network_service_error)
-        } else {
-            uiTextLines(
-                text(R.string.copilot_network_service_error),
-                uiTextDynamic(detail)
-            )
         }
     }
 
