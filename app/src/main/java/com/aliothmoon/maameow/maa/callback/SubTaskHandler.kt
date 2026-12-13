@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.model.DepotMaintainConfig
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogLevel
@@ -880,7 +881,7 @@ class SubTaskHandler(
                 append("${str("StartCombat")}$name", LogLevel.TRACE)
             }
 
-            "UseMedicine" -> handleUseMedicine(subDetails)
+            "UseMedicine" -> handleUseMedicine(details.getIntValue("taskid", 0), subDetails)
             "ReclamationReport" -> handleReclamationReport(subDetails)
             "ReclamationProcedureStart" -> {
                 val times = subDetails?.getIntValue("times") ?: 0
@@ -1111,7 +1112,7 @@ class SubTaskHandler(
         )
     }
 
-    private fun handleUseMedicine(subDetails: JSONObject?) {
+    private fun handleUseMedicine(taskId: Int, subDetails: JSONObject?) {
         val count = subDetails?.getIntValue("count") ?: 0
         val isExpiring = subDetails?.getBooleanValue("is_expiring") ?: false
         if (count > 0) medicineUsedTotal += count
@@ -1123,8 +1124,8 @@ class SubTaskHandler(
 
         val baseLog = if (isExpiring) {
             if (count > 0) expiringMedicineUsedTotal += count
-            // 上游 dev-v2 925ff331a: 回调不带 expire_days, 反查当前 active fight config 计算天数
-            val days = computeExpireDaysFromActiveConfig()
+            // 上游 dev-v2 925ff331a: 回调不带 expire_days, 反查当前任务的配置计算天数
+            val days = expireDaysOf(taskId)
             val prefix = if (days > 0) {
                 str("ExpiringMedicineUsedDays", days)
             } else {
@@ -1165,18 +1166,14 @@ class SubTaskHandler(
         }
     }
 
-    /**
-     * 反查当前任务链中第一个启用过期药的 FightConfig, 计算最终过期天数
-     * 算法对齐上游 WPF: max(用户配置天数, 活动结束前两天时距本周末天数)
-     * 同一时刻通常只有一个 fight 在执行, 此简化是安全的
-     */
-    private fun computeExpireDaysFromActiveConfig(): Int {
-        val fight = chainState.chain.value
-            .mapNotNull { it.config as? FightConfig }
-            .firstOrNull { it.useExpiringMedicine }
-            ?: return 0
-
-        return fight.effectiveExpireDays(activityManager.getActivityAwareExpireDays())
+    /** 找不到节点为 0，对齐 WPF FightTaskUserControlModel.Callback */
+    private fun expireDaysOf(taskId: Int): Int {
+        val nodeId = statusTracker.getNodeId(taskId) ?: return 0
+        return when (val config = chainState.chain.value.firstOrNull { it.id == nodeId }?.config) {
+            is FightConfig -> config.effectiveExpireDays(activityManager)
+            is DepotMaintainConfig -> config.effectiveExpireDays(activityManager)
+            else -> 0
+        }
     }
 
     private fun currentRoguelikeConfig(): RoguelikeConfig? =

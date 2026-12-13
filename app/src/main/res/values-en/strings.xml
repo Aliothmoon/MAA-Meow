@@ -1056,7 +1056,7 @@
     <string name="panel_fight_medicine_expire_days">Expire days</string>
     <string name="panel_fight_medicine_expire_days_tip">Only use potions shown in game as expiring in under N days; those showing N days or more are left alone</string>
     <string name="panel_fight_use_expire_medicine_for_activity">Use sanity potions that expire this week within 48 hours before the activity ends</string>
-    <string name="panel_fight_use_expire_medicine_for_activity_tip">When an activity is about to end within 2 days, automatically use sanity potions expiring this week.</string>
+    <string name="panel_fight_use_expire_medicine_for_activity_tip">When an activity is about to end within 2 days, automatically use sanity potions expiring this week. Works independently of \"Unlimited use of expiring (&lt;N days) sanity potion\"; with both enabled, potions covered by either option are used.</string>
     <string name="panel_fight_activity_days_left_open">Days left open: </string>
     <string name="panel_fight_activity_less_than_one_day">Less than 1 day</string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">Tools→Useful Tasks→%1$s</string>
@@ -1515,10 +1515,11 @@
     <string name="panel_depot_group_task_behavior">Task behavior</string>
     <string name="panel_depot_group_stage_battle">Stage &amp; battle</string>
     <string name="panel_depot_group_sanity">Sanity recovery</string>
-    <string name="panel_depot_enable_use_medicine">Enable the "Use sanity potions" checkbox</string>
-    <string name="panel_depot_enable_use_stone">Enable the "Use Originium" checkbox</string>
+    <string name="panel_depot_enable_use_medicine">Enable the \"Use sanity potions\" checkbox</string>
+    <string name="panel_depot_enable_use_stone">Enable the \"Use Originium\" checkbox</string>
     <string name="panel_depot_use_expiring_medicine">Use sanity potions expiring within 48 hours</string>
     <string name="panel_depot_use_expiring_medicine_tip">Applies to all plans with a fixed 48-hour threshold; independent of the similarly named option in the Fight task, whose threshold is adjustable</string>
+    <string name="panel_depot_use_expire_medicine_for_activity_tip">Applies to all plans, including those without \"Use sanity potions\" checked; when the current activity has less than 48 hours left, sanity potions expiring this week are used. With \"Use sanity potions expiring within 48 hours\" also enabled, potions covered by either option are used</string>
     <string name="panel_depot_summary_title">Plan overview</string>
     <string name="panel_depot_summary_runnable">%1$d / %2$d will run</string>
     <string name="panel_depot_unplanned_hint">Select an item to add a plan</string>
@@ -1625,10 +1626,7 @@
     <string name="panel_roguelike_use_support_tip">Enter the starting operator first</string>
     <string name="panel_roguelike_starting_oper_position">operator %1$d</string>
     <string name="panel_roguelike_additional_core_chars">Enable the 2nd and 3rd starting operators</string>
-    <string name="panel_roguelike_additional_core_chars_tip">Once enabled, the 2nd and 3rd starting operators can be set in the general settings, and they are recruited in that order.
-The three positions must not share a profession.
-Recruitment only scans the first few pages for the given operator, so a low-cost operator may not be found; that position then falls back to the default strategy.
-Put the operators you want most first.</string>
+    <string name="panel_roguelike_additional_core_chars_tip">Once enabled, the 2nd and 3rd starting operators can be set in the general settings, and they are recruited in that order.\nThe three positions must not share a profession.\nRecruitment only scans the first few pages for the given operator, so a low-cost operator may not be found; that position then falls back to the default strategy.\nPut the operators you want most first.</string>
     <string name="panel_roguelike_nonfriend_support">Enable non-friend support</string>
     <string name="panel_roguelike_starts_count">Stops after starting N times</string>
     <string name="panel_roguelike_exp_settings">Experience Mode Settings</string>
@@ -1643,9 +1641,7 @@ Put the operators you want most first.</string>
     <string name="panel_roguelike_monthly_squad_settings">Monthly Squad Mode Settings</string>
     <string name="panel_roguelike_monthly_squad_auto_iterate">Monthly Squad Auto-Switch</string>
     <string name="panel_roguelike_monthly_squad_comms">Monthly Squad Communication</string>
-    <string name="panel_roguelike_monthly_squad_comms_tip">When checked, MAA verifies that every communication of the current squad is unlocked before moving on to the next monthly squad
-Uncheck it to cut down on repeated runs if you only want the rewards
-If the reward is claimed but not all communications are unlocked, MAA will not end the exploration early for the squad task</string>
+    <string name="panel_roguelike_monthly_squad_comms_tip">When checked, MAA verifies that every communication of the current squad is unlocked before moving on to the next monthly squad\nUncheck it to cut down on repeated runs if you only want the rewards\nMAA keeps exploring until all communications are unlocked: a squad task of reaching the third floor does not end the exploration there, and other squad tasks no longer end it early once the reward is claimed</string>
     <string name="panel_roguelike_exploration_settings">Deep Investigation Mode Settings</string>
     <string name="panel_roguelike_exploration_auto_iterate">Deep Investigation Auto-Switch</string>
     <string name="panel_roguelike_collapse_settings">Collapse Paradigm Mode Settings</string>

@@ -23,7 +23,12 @@ class StageApCostHelper(
                 loadedRevision = rev
                 apCosts = load()
             }
-            return apCosts?.get(stage)
+            // stages.json 不带难度后缀
+            var code = stage
+            for (suffix in DIFFICULTY_SUFFIXES) {
+                if (code.endsWith(suffix, ignoreCase = true)) code = code.dropLast(suffix.length)
+            }
+            return apCosts?.get(code)
         }
     }
 
@@ -53,5 +58,6 @@ class StageApCostHelper(
 
     private companion object {
         const val STAGES_FILE = "stages.json"
+        val DIFFICULTY_SUFFIXES = listOf("-Hard", "-Normal")
     }
 }

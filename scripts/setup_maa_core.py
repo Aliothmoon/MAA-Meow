@@ -57,6 +57,9 @@ IGNORE_EXTENSIONS = {".h"}
 # Android OCR 只用 ncnn，tarball 自 v6.21.0-beta.3 起自带，v6.21.4 起不再带 det/rec onnx
 OCR_ONNX_RE = re.compile(r"(^|/)(det|rec)/inference\.onnx$")
 
+# 桌面端专用：arps/ 是 AdbController 推给实体机的截图端（v6.23.4 起）
+DESKTOP_ONLY_RESOURCE_DIRS = {"arps"}
+
 # MAA CI bundles libMaaAndroidNativeControlUnit.so from MaaFramework's *latest stable*
 # release, which can lag features the app relies on (e.g. multi-touch landed in
 # v5.13.0-beta.3). --maafw-tag swaps in the control unit from a chosen MaaFramework tag.
@@ -232,7 +235,7 @@ def extract_and_deploy(tarball: Path, abi: str, project_root: Path):
                 rel_parts = parts[res_idx + 1:]
                 if not rel_parts:
                     continue
-                if OCR_ONNX_RE.search("/".join(rel_parts)):
+                if rel_parts[0] in DESKTOP_ONLY_RESOURCE_DIRS or OCR_ONNX_RE.search("/".join(rel_parts)):
                     stats["skipped"] += 1
                     continue
                 dest = assets_dir / Path(*rel_parts)

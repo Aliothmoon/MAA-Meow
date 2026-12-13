@@ -5,7 +5,10 @@ import android.content.res.Resources
 import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.model.DepotMaintainConfig
+import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.LogLevel
+import com.aliothmoon.maameow.data.model.TaskChainNode
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.repository.DepotRepository
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
@@ -14,6 +17,8 @@ import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -452,6 +457,48 @@ class SubTaskHandlerTest {
             JSONObject.of("group_name", "术师", "may_borrow_oper", "艾雅法拉"),
         )
         verify { logger.append("术师 借 艾雅法拉", LogLevel.WARNING) }
+    }
+
+    // ==================== 临期药日志 ====================
+
+    /** 按 taskid 取节点，库存保持也算 */
+    @Test
+    fun expiringMedicineLog_usesTheRunningNodesDays() {
+        resources.stubMaaFormat("maa_expiring_medicine_used_days", 1, "临期药天数=")
+        val tracker = mockk<TaskChainStatusTracker> {
+            every { getNodeId(7) } returns "fight"
+            every { getNodeId(8) } returns "depot"
+            every { getNodeId(9) } returns null
+        }
+        val chainState = mockk<TaskChainState>(relaxed = true) {
+            every { chain } returns MutableStateFlow(
+                listOf(
+                    TaskChainNode(
+                        id = "fight",
+                        name = "Fight",
+                        config = FightConfig(useExpiringMedicine = true, medicineExpireDays = 5),
+                    ),
+                    TaskChainNode(id = "depot", name = "Depot", config = DepotMaintainConfig(useExpiringMedicine = true)),
+                )
+            )
+        }
+        val handler = subTaskHandler(context, logger, statusTracker = tracker, chainState = chainState)
+        fun useMedicine(taskId: Int) = handler.onSubTaskExtraInfo(
+            JSONObject.of(
+                "taskchain", "Fight", "taskid", taskId, "what", "UseMedicine",
+                "details", JSONObject.of("count", 1, "is_expiring", true),
+            )
+        )
+
+        useMedicine(7)
+        useMedicine(8)
+        useMedicine(9)
+
+        verifyOrder {
+            logger.append(match { it.startsWith("临期药天数=5 ") }, LogLevel.INFO)
+            logger.append(match { it.startsWith("临期药天数=${DepotMaintainConfig.EXPIRING_MEDICINE_DAYS} ") }, LogLevel.INFO)
+            logger.append(match { it.startsWith("ExpiringMedicineUsed ") }, LogLevel.INFO)
+        }
     }
 
     private companion object {

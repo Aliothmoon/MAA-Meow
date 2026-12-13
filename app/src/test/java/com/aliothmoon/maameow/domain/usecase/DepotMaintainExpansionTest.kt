@@ -55,8 +55,10 @@ class DepotMaintainExpansionTest {
         resourceCollectionOpen: Boolean = false,
         openStages: Set<String> = setOf(STAGE),
         clientType: String = "Official",
+        activityExpireDays: Int = 0,
     ): Expansion {
         every { depotRepository.countOf(any()) } answers { inventory[firstArg()] ?: 0 }
+        every { activityManager.getActivityAwareExpireDays() } returns activityExpireDays
         every { activityManager.isActivityOpen() } returns activityOpen
         every { activityManager.isResourceCollectionOpen() } returns resourceCollectionOpen
         every { activityManager.isStageOpen(any()) } answers { firstArg<String>() in openStages }
@@ -102,6 +104,7 @@ class DepotMaintainExpansionTest {
         useMedicine: Boolean = true,
         useStone: Boolean = true,
         useExpiringMedicine: Boolean = false,
+        useExpireMedicineForActivity: Boolean = false,
     ) = DepotMaintainConfig(
         updateDepot = updateDepot,
         customStageCode = customStageCode,
@@ -111,6 +114,7 @@ class DepotMaintainExpansionTest {
         useMedicine = useMedicine,
         useStone = useStone,
         useExpiringMedicine = useExpiringMedicine,
+        useExpireMedicineForActivity = useExpireMedicineForActivity,
         plans = plans.toList(),
     )
 
@@ -556,6 +560,28 @@ class DepotMaintainExpansionTest {
             DepotMaintainConfig.EXPIRING_MEDICINE_DAYS,
             json["medicine_expire_days"]!!.jsonPrimitive.content.toInt(),
         )
+    }
+
+    /** 只开活动选项：不足 48h 才下发 */
+    @Test
+    fun activityExpiringMedicineOnly_followsTheActivityWindow() {
+        val config = config(plan(), useExpireMedicineForActivity = true)
+        val ending = config.expand(activityExpireDays = 4).params[0].json()
+        assertEquals(4, ending["medicine_expire_days"]!!.jsonPrimitive.content.toInt())
+        assertTrue("medicine_expire_days" !in config.expand(activityExpireDays = 0).params[0].json())
+    }
+
+    /** 两个开关同时开取大 */
+    @Test
+    fun bothExpiringOptions_takeTheLarger() {
+        val config = config(plan(), useExpiringMedicine = true, useExpireMedicineForActivity = true)
+        val short = config.expand(activityExpireDays = 1).params[0].json()
+        assertEquals(
+            DepotMaintainConfig.EXPIRING_MEDICINE_DAYS,
+            short["medicine_expire_days"]!!.jsonPrimitive.content.toInt(),
+        )
+        val long = config.expand(activityExpireDays = 5).params[0].json()
+        assertEquals(5, long["medicine_expire_days"]!!.jsonPrimitive.content.toInt())
     }
 
     // --- 空计划 ---

@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.data.model
 
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.DepotMaintainConfig.Companion.EXPIRING_MEDICINE_DAYS
+import com.aliothmoon.maameow.data.resource.ActivityManager
 import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.domain.models.DualChipConversion
 import com.aliothmoon.maameow.domain.models.SkippedDepotPlans
@@ -82,8 +83,16 @@ data class DepotMaintainConfig(
     val useStone: Boolean = true,
     /** 对全部计划生效，阈值固定 [EXPIRING_MEDICINE_DAYS] 天 */
     val useExpiringMedicine: Boolean = false,
+    /** 与 [useExpiringMedicine] 独立生效 */
+    val useExpireMedicineForActivity: Boolean = false,
     val plans: List<DepotMaintainPlan> = emptyList(),
 ) : TaskParamProvider {
+
+    /** 对齐 WPF DepotMaintainTaskUserControlModel.GetMedicineExpireDays */
+    fun effectiveExpireDays(activityManager: ActivityManager): Int = maxOf(
+        if (useExpiringMedicine) EXPIRING_MEDICINE_DAYS else 0,
+        if (useExpireMedicineForActivity) activityManager.getActivityAwareExpireDays() else 0,
+    )
 
     override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> {
         if (skipDuringActivity && ctx.activityManager.isActivityOpen()) {
@@ -281,7 +290,7 @@ data class DepotMaintainConfig(
             stone = if (useStone && plan.useStone) plan.stoneCount else 0,
             series = if (useAutoSeries) 0 else 1,
             logLabel = no.toString(),
-            medicineExpireDays = if (useExpiringMedicine) EXPIRING_MEDICINE_DAYS else null,
+            medicineExpireDays = effectiveExpireDays(ctx.activityManager).takeIf { it > 0 },
             report = ctx.report,
             countDualChips = countDualChipAsChipPack,
         )

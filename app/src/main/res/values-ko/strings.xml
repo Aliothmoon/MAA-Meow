@@ -1095,7 +1095,7 @@
     <string name="panel_fight_medicine_expire_days">만료 일수</string>
     <string name="panel_fight_medicine_expire_days_tip">게임 내에서 N일 미만으로 표시되는 이성 회복제만 사용하며, N일 이상으로 표시되면 사용하지 않습니다</string>
     <string name="panel_fight_use_expire_medicine_for_activity">이벤트 종료 48시간 전, 이번 주 만료되는 이성 회복제 사용</string>
-    <string name="panel_fight_use_expire_medicine_for_activity_tip">이벤트가 2일 이내에 종료되면 이번 주에 만료되는 이성 회복제를 자동으로 사용합니다</string>
+    <string name="panel_fight_use_expire_medicine_for_activity_tip">이벤트가 2일 이내에 종료되면 이번 주에 만료되는 이성 회복제를 자동으로 사용합니다. 「N 일 미만 이성 회복제 사용」과 별개로 적용되며, 함께 활성화하면 두 범위의 회복제를 모두 사용합니다</string>
     <string name="panel_fight_activity_days_left_open">남은 오픈일 수: </string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">툴박스→편의 기능→%1$s</string>
     <string name="panel_fight_stage_tip_inventory">재고</string>
@@ -1559,6 +1559,7 @@
     <string name="panel_depot_enable_use_stone">「순오리지늄 사용」 체크박스 활성화</string>
     <string name="panel_depot_use_expiring_medicine">48시간 이내 만료되는 이성 회복제 사용</string>
     <string name="panel_depot_use_expiring_medicine_tip">모든 계획에 적용되며 기준은 48시간으로 고정됩니다. 「이성 사용」에서 일수를 조절할 수 있는 같은 이름의 옵션과는 서로 영향을 주지 않습니다</string>
+    <string name="panel_depot_use_expire_medicine_for_activity_tip">「이성 회복제 사용」을 체크하지 않은 계획을 포함한 모든 계획에 적용됩니다. 현재 이벤트 종료까지 48시간 미만 남았을 때 이번 주 안에 만료되는 이성 회복제를 사용합니다. 「48시간 이내 만료되는 이성 회복제 사용」과 함께 활성화하면 두 범위의 회복제를 모두 사용합니다</string>
     <string name="panel_depot_summary_title">계획 개요</string>
     <string name="panel_depot_summary_runnable">이번 실행 대상 %1$d / %2$d</string>
     <string name="panel_depot_target_inventory">목표 재고</string>
@@ -1661,10 +1662,7 @@
     <string name="panel_roguelike_use_support_tip">먼저 「시작 오퍼레이터」를 입력하세요</string>
     <string name="panel_roguelike_starting_oper_position">%1$d번째 오퍼레이터</string>
     <string name="panel_roguelike_additional_core_chars">2·3번째 시작 오퍼레이터 활성화</string>
-    <string name="panel_roguelike_additional_core_chars_tip">활성화하면 일반 설정에서 2·3번째 시작 오퍼레이터를 입력할 수 있으며, 모집은 위치 순서대로 진행됩니다.
-세 위치의 직업은 서로 달라야 합니다.
-모집은 목록 앞쪽의 몇 페이지만 탐색하므로 희망 소모가 낮은 오퍼레이터는 찾지 못할 수 있으며, 이 경우 해당 위치는 기본 전략으로 대체됩니다.
-희망 소모가 높은 오퍼레이터를 앞쪽에 배치하는 것이 좋습니다.</string>
+    <string name="panel_roguelike_additional_core_chars_tip">활성화하면 일반 설정에서 2·3번째 시작 오퍼레이터를 입력할 수 있으며, 모집은 위치 순서대로 진행됩니다.\n세 위치의 직업은 서로 달라야 합니다.\n모집은 목록 앞쪽의 몇 페이지만 탐색하므로 희망 소모가 낮은 오퍼레이터는 찾지 못할 수 있으며, 이 경우 해당 위치는 기본 전략으로 대체됩니다.\n희망 소모가 높은 오퍼레이터를 앞쪽에 배치하는 것이 좋습니다.</string>
     <string name="panel_roguelike_nonfriend_support">친구가 아니어도 지원 유닛 사용</string>
     <string name="panel_roguelike_starts_count">N번 시작한 후 작업 중지</string>
     <string name="panel_roguelike_exp_settings">레벨 우선 모드 설정</string>
@@ -1679,9 +1677,7 @@
     <string name="panel_roguelike_monthly_squad_settings">월간 스쿼드 모드 설정</string>
     <string name="panel_roguelike_monthly_squad_auto_iterate">월간 스쿼드 자동 전환</string>
     <string name="panel_roguelike_monthly_squad_comms">월간 스쿼드 통신</string>
-    <string name="panel_roguelike_monthly_squad_comms_tip">체크하면 MAA가 현재 스쿼드의 통신이 모두 해금되었는지 확인하고, 모두 해금된 후에 다음 월간 스쿼드로 전환합니다
-보상만 획득하려면 체크를 해제하여 반복 탐색을 줄일 수 있습니다
-보상을 획득했지만 통신이 모두 해금되지 않은 경우, MAA는 스쿼드 임무에 따라 탐색을 조기에 종료하지 않습니다</string>
+    <string name="panel_roguelike_monthly_squad_comms_tip">체크하면 MAA가 현재 스쿼드의 통신이 모두 해금되었는지 확인하고, 모두 해금된 후에 다음 월간 스쿼드로 전환합니다\n보상만 획득하려면 체크를 해제하여 반복 탐색을 줄일 수 있습니다\nMAA는 통신이 모두 해금될 때까지 탐색을 계속합니다\n3층 도달 스쿼드 임무는 3층에서 탐색을 종료하지 않으며, 그 밖의 스쿼드 임무는 보상 획득 후 탐색을 조기에 종료하지 않습니다</string>
     <string name="panel_roguelike_exploration_settings">심층 조사 모드 설정</string>
     <string name="panel_roguelike_exploration_auto_iterate">심층 조사 자동 전환</string>
     <string name="panel_roguelike_collapse_settings">붕괴 패러다임 파밍 설정</string>

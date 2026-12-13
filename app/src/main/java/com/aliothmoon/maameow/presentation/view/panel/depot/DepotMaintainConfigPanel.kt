@@ -76,6 +76,7 @@ import com.aliothmoon.maameow.presentation.components.InlineActionRow
 import com.aliothmoon.maameow.presentation.components.InlineConfirmPanel
 import com.aliothmoon.maameow.presentation.components.SectionHeader
 import com.aliothmoon.maameow.presentation.components.rememberStagedBeyondViewportCount
+import com.aliothmoon.maameow.presentation.view.panel.common.ExpireMedicineForActivityOption
 import com.aliothmoon.maameow.theme.LocalReduceMotion
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.theme.MaaMotion
@@ -407,6 +408,7 @@ fun DepotMaintainConfigPanel(
                                 config = config,
                                 onConfigChange = onConfigChange,
                                 showCustomStageCode = isFloatingWindow,
+                                activityManager = activityManager,
                             )
                         }
                     }
@@ -816,6 +818,7 @@ private fun ColumnScope.AdvancedTab(
     config: DepotMaintainConfig,
     onConfigChange: (DepotMaintainConfig) -> Unit,
     showCustomStageCode: Boolean,
+    activityManager: ActivityManager,
 ) {
     SectionHeader(stringResource(R.string.panel_depot_group_task_behavior))
 
@@ -902,5 +905,12 @@ private fun ColumnScope.AdvancedTab(
         onCheckedChange = { onConfigChange(config.copy(useExpiringMedicine = it)) },
         label = stringResource(R.string.panel_depot_use_expiring_medicine),
         tipText = stringResource(R.string.panel_depot_use_expiring_medicine_tip),
+    )
+
+    ExpireMedicineForActivityOption(
+        checked = config.useExpireMedicineForActivity,
+        onCheckedChange = { onConfigChange(config.copy(useExpireMedicineForActivity = it)) },
+        tipText = stringResource(R.string.panel_depot_use_expire_medicine_for_activity_tip),
+        activityManager = activityManager,
     )
 }

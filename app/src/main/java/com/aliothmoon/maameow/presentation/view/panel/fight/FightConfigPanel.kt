@@ -87,6 +87,7 @@ import com.aliothmoon.maameow.presentation.components.guideHighlight
 import com.aliothmoon.maameow.presentation.components.rememberStagedBeyondViewportCount
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipContent
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipIcon
+import com.aliothmoon.maameow.presentation.view.panel.common.ExpireMedicineForActivityOption
 import com.aliothmoon.maameow.presentation.view.panel.common.GroupedStageButtonGroup
 import com.aliothmoon.maameow.presentation.view.panel.common.StageBadge
 import com.aliothmoon.maameow.presentation.view.panel.common.StageInputField
@@ -351,65 +352,37 @@ fun FightConfigPanel(
                                     enter = expandVertically(),
                                     exit = shrinkVertically()
                                 ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            INumericField(
-                                                value = config.medicineExpireDays,
-                                                onValueChange = {
-                                                    onConfigChange(config.copy(medicineExpireDays = it))
-                                                },
-                                                label = stringResource(R.string.panel_fight_medicine_expire_days),
-                                                minimum = FightConfig.MEDICINE_EXPIRE_DAYS_MIN,
-                                                maximum = FightConfig.MEDICINE_EXPIRE_DAYS_MAX,
-                                                modifier = Modifier
-                                                    .fillMaxWidth(0.5f)
-                                                    .height(56.dp)
-                                            )
-                                            Text(
-                                                text = stringResource(R.string.panel_fight_medicine_expire_days_tip),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        CheckBoxWithExpandableTip(
-                                            checked = config.useExpireMedicineForActivity,
-                                            onCheckedChange = {
-                                                onConfigChange(
-                                                    config.copy(
-                                                        useExpireMedicineForActivity = it
-                                                    )
-                                                )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        INumericField(
+                                            value = config.medicineExpireDays,
+                                            onValueChange = {
+                                                onConfigChange(config.copy(medicineExpireDays = it))
                                             },
-                                            label = stringResource(R.string.panel_fight_use_expire_medicine_for_activity),
-                                            tipText = stringResource(R.string.panel_fight_use_expire_medicine_for_activity_tip)
+                                            label = stringResource(R.string.panel_fight_medicine_expire_days),
+                                            minimum = FightConfig.MEDICINE_EXPIRE_DAYS_MIN,
+                                            maximum = FightConfig.MEDICINE_EXPIRE_DAYS_MAX,
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.5f)
+                                                .height(56.dp)
                                         )
-                                        val summaries =
-                                            remember { activityManager.getOpenActivitySummaries() }
-                                        val daysLeftLabel =
-                                            stringResource(R.string.panel_fight_activity_days_left_open)
-                                        val lessThanOneDay =
-                                            stringResource(R.string.panel_fight_activity_less_than_one_day)
-                                        if (summaries.isNotEmpty()) {
-                                            summaries.forEach { s ->
-                                                val dayText =
-                                                    if (s.daysLeft > 0) "${s.daysLeft}+" else lessThanOneDay
-                                                Text(
-                                                    text = "｢${s.name}｣ $daysLeftLabel$dayText",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (s.isExpiringSoon) MaterialTheme.colorScheme.error
-                                                    else MaterialTheme.colorScheme.tertiary
-                                                )
-                                            }
-                                        } else {
-                                            Text(
-                                                text = stringResource(R.string.panel_fight_no_activity),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.outline
-                                            )
-                                        }
+                                        Text(
+                                            text = stringResource(R.string.panel_fight_medicine_expire_days_tip),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }
+                        }
+                        item {
+                            ExpireMedicineForActivityOption(
+                                checked = config.useExpireMedicineForActivity,
+                                onCheckedChange = {
+                                    onConfigChange(config.copy(useExpireMedicineForActivity = it))
+                                },
+                                tipText = stringResource(R.string.panel_fight_use_expire_medicine_for_activity_tip),
+                                activityManager = activityManager,
+                            )
                         }
                         item {
                             // 隐藏不可用关卡

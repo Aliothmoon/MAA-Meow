@@ -8,6 +8,9 @@ import com.aliothmoon.maameow.maa.task.MaaTaskParams
 import com.aliothmoon.maameow.maa.task.MaaTaskType
 import com.aliothmoon.maameow.maa.task.TaskSlot
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -36,6 +39,7 @@ enum class StageResetMode {
  * - View: FightSettingsUserControl.xaml (第21-488行)
  * - Model: FightTask.cs (第19-60行)
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class FightConfig(
     // ============ 常规设置 - 理智消耗 ============
@@ -194,9 +198,8 @@ data class FightConfig(
      */
     val medicineExpireDays: Int = 2,
 
-    /**
-     * 活动即将结束时自动延长过期药天数
-     */
+    /** 与 [useExpiringMedicine] 独立生效；key 不能改回旧名，否则旧版隐藏的 true 会生效 */
+    @SerialName("useExpireMedicineForActivityV2")
     val useExpireMedicineForActivity: Boolean = false,
 
     /**
@@ -248,7 +251,22 @@ data class FightConfig(
      * key 为 DayOfWeek 枚举名（MONDAY~SUNDAY），value 为是否启用
      */
     override val weeklySchedule: Map<String, Boolean> = WeeklyScheduled.ALL_DAYS,
+
+    // TODO 旧档迁移，0.32.0 起连同 migrate() 一起删除，V2 的 SerialName 保留
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    @SerialName("useExpireMedicineForActivity")
+    val legacyUseExpireMedicineForActivity: Boolean? = null,
 ) : TaskParamProvider, WeeklyScheduled {
+
+    /** 旧版活动选项嵌在临期药下，只保留原本生效的 */
+    override fun migrate(): FightConfig {
+        val legacy = legacyUseExpireMedicineForActivity ?: return this
+        return copy(
+            useExpireMedicineForActivity = legacy && useExpiringMedicine,
+            legacyUseExpireMedicineForActivity = null,
+        )
+    }
+
     /**
      * 获取实际使用的关卡
      *
@@ -328,11 +346,7 @@ data class FightConfig(
         // 次数: WPF 不限制时使用 Int.MAX_VALUE (line 724)
         val actualTimes = if (hasTimesLimited) maxTimes else Int.MAX_VALUE
 
-        val expireDays = if (useExpiringMedicine) {
-            effectiveExpireDays(ctx.activityManager.getActivityAwareExpireDays())
-        } else {
-            null
-        }
+        val expireDays = effectiveExpireDays(ctx.activityManager).takeIf { it > 0 }
 
         // 目标库存：未识别 skip；need≤0 直接不 append，省掉一次空任务往返
         val need = if (isSpecifiedDrops && isInventoryTarget && dropsItemId.isNotBlank()) {
@@ -433,12 +447,12 @@ data class FightConfig(
     }
 
     /**
-     * 有效临期天数：用户配置天数与活动结束前的当周过期天数取大
+     * 有效临期天数，对齐 WPF GetMedicineExpireDays
      * 下发参数与日志展示共用，避免两处各算一遍
      */
-    fun effectiveExpireDays(activityAwareExpireDays: Int): Int = maxOf(
-        medicineExpireDays.coerceIn(MEDICINE_EXPIRE_DAYS_MIN, MEDICINE_EXPIRE_DAYS_MAX),
-        if (useExpireMedicineForActivity) activityAwareExpireDays else 0,
+    fun effectiveExpireDays(activityManager: ActivityManager): Int = maxOf(
+        if (useExpiringMedicine) medicineExpireDays.coerceIn(MEDICINE_EXPIRE_DAYS_MIN, MEDICINE_EXPIRE_DAYS_MAX) else 0,
+        if (useExpireMedicineForActivity) activityManager.getActivityAwareExpireDays() else 0,
     )
 
     companion object {
