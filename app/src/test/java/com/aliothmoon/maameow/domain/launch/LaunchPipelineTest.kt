@@ -724,6 +724,28 @@ class LaunchPipelineTest {
     }
 
     @Test
+    fun autoScreenSaver_withAutoSleep_waitsForHideSuspensionBeforeSleeping() = runTest(dispatcher) {
+        screenInteractive.set(false)
+        val hideEntered = CompletableDeferred<Unit>()
+        val hideRelease = CompletableDeferred<Unit>()
+        coEvery { screenSaver.hide() } coAnswers {
+            hideEntered.complete(Unit)
+            hideRelease.await()
+        }
+
+        pipeline().execute(scheduleRequest(autoScreenSaver = true, autoSleep = true)).join()
+        driveTaskToEnd()
+        settle()
+
+        assertTrue(hideEntered.isCompleted)
+        coVerify(exactly = 0) { wake.lockAndSleep() }
+
+        hideRelease.complete(Unit)
+        settle()
+        coVerify(exactly = 1) { wake.lockAndSleep() }
+    }
+
+    @Test
     fun autoScreenSaverDisabled_neverShows() = runTest(dispatcher) {
         screenInteractive.set(false)
         pipeline().execute(scheduleRequest()).join()
