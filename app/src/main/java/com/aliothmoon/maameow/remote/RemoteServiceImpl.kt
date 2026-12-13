@@ -27,6 +27,7 @@ import com.aliothmoon.maameow.remote.internal.GameFpsMonitor
 import com.aliothmoon.maameow.remote.internal.GestureRecorder
 import com.aliothmoon.maameow.remote.internal.LegacyElevatedFiles
 import com.aliothmoon.maameow.remote.internal.PermissionGrantHelper
+import com.aliothmoon.maameow.remote.internal.ScheduleDaemonHost
 import com.aliothmoon.maameow.remote.internal.PowerController
 import com.aliothmoon.maameow.remote.internal.RemoteLabFlags
 import com.aliothmoon.maameow.remote.internal.PrimaryDisplayManager
@@ -753,6 +754,11 @@ class RemoteServiceImpl : RemoteService.Stub() {
         Ln.i("$TAG: shutdown requested")
         return ServiceManager.getPowerManager().shutdown()
     }
+
+    override fun syncScheduleDaemon(plan: String?): Boolean =
+        runCatching { ScheduleDaemonHost.sync(plan) }
+            .onFailure { Ln.w("$TAG: syncScheduleDaemon failed: ${it.message}") }
+            .getOrDefault(false)
 
     override fun setPackageNetworkingEnabled(packageName: String?, enabled: Boolean): Boolean {
         if (packageName.isNullOrBlank()) return false

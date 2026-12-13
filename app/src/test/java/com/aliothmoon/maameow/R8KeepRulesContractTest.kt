@@ -34,6 +34,8 @@ class R8KeepRulesContractTest {
             "com.aliothmoon.maameow.remote.RemoteServiceImpl",
             "com.aliothmoon.maameow.root.RemoteServiceStarter",
             "com.aliothmoon.maameow.root.RemoteLogBootstrap",
+            "com.aliothmoon.maameow.root.ScheduleWakeDaemon",
+            "android.app.IAlarmListener\$Stub",
             "org.eclipse.angus.mail.smtp.**",
             "org.eclipse.angus.mail.imap.**",
             "org.eclipse.angus.mail.pop3.**",

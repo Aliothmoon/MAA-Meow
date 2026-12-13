@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import com.aliothmoon.maameow.root.userIdOf
 import com.aliothmoon.maameow.third.FakeContext
 import com.aliothmoon.maameow.third.Ln
 import java.util.concurrent.atomic.AtomicBoolean
@@ -11,9 +12,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 object PermissionGrantHelper {
     private const val TAG = "PermissionGrantHelper"
     private val phantomKillerDisabled = AtomicBoolean(false)
-
-    // UserHandle.PER_USER_RANGE，隐藏常量
-    private const val PER_USER_RANGE = 100_000
 
     fun grantAccessibilityService(serviceId: String): Boolean {
         return serviceId != "" && try {
@@ -67,7 +65,7 @@ object PermissionGrantHelper {
 
     /** 授完读回，userId 由 uid 推出 */
     private fun grantRuntimePermission(packageName: String, permission: String, uid: Int): Boolean {
-        val userId = uid / PER_USER_RANGE
+        val userId = userIdOf(uid)
         return runCatching {
             RemoteUtils.packageManager.grantRuntimePermission(packageName, permission, userId)
             RemoteUtils.packageManager.checkPermission(permission, packageName, userId) ==

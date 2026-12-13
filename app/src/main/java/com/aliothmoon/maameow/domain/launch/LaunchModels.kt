@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.domain.launch
 
+import com.aliothmoon.maameow.domain.service.RunTrigger
 import com.aliothmoon.maameow.schedule.model.CountdownState
 import com.aliothmoon.maameow.utils.i18n.UiText
 import java.util.UUID
@@ -29,6 +30,7 @@ data class LaunchRequest(
     val exitAppAfterTask: Boolean = false,
     val strategyId: String = "",
     val countdownSeconds: Int = DEFAULT_COUNTDOWN_SECONDS,
+    val trigger: RunTrigger? = null,
 ) {
     companion object {
         const val DEFAULT_COUNTDOWN_SECONDS = 30

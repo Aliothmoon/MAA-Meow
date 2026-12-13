@@ -213,6 +213,33 @@ class ScheduleAlarmManagerTest {
     }
 
     @Test
+    fun pendingTriggersAreArmedOrClaimedButUnstartedPointsInsideTheWindow() {
+        val armed = usePrefs("schedule_armed")
+        val fired = context.getSharedPreferences("schedule_fired", Context.MODE_PRIVATE) as FakeSharedPreferences
+        val started = context.getSharedPreferences("schedule_started", Context.MODE_PRIVATE) as FakeSharedPreferences
+        val now = 10_000_000L
+        val from = now - 600_000L
+
+        // 闹钟丢了：挂着的点过了还没触发
+        armed.data["lost"] = now - 60_000L
+        // 闹钟到了但起服务失败：认领过，已续排到下一次
+        armed.data["failed"] = now + 3_600_000L
+        fired.data["failed"] = now - 60_000L
+        // 正常拉起
+        armed.data["ok"] = now + 3_600_000L
+        fired.data["ok"] = now - 60_000L
+        started.data["ok"] = now - 60_000L
+        // 过了补跑窗口
+        armed.data["stale"] = from
+
+        assertEquals(listOf(now - 60_000L), alarms.pendingTriggers("lost", from, now))
+        assertEquals(listOf(now - 60_000L), alarms.pendingTriggers("failed", from, now))
+        assertTrue(alarms.pendingTriggers("ok", from, now).isEmpty())
+        assertTrue(alarms.pendingTriggers("stale", from, now).isEmpty())
+        assertTrue(alarms.pendingTriggers("never-armed", from, now).isEmpty())
+    }
+
+    @Test
     fun rearmingOverAnUnfiredSlotQueuesItAsMissed() {
         val armed = usePrefs("schedule_armed")
         every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
@@ -240,6 +267,30 @@ class ScheduleAlarmManagerTest {
         assertTrue(alarms.scheduleNext(hourly))
         alarms.markFired(hourly.id, stale)
         assertTrue(alarms.drainMissed().isEmpty())
+    }
+
+    @Test
+    fun rearmingOverADueUnfiredPointKeepsItForTheDaemon() {
+        val armed = usePrefs("schedule_armed")
+        every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
+        prepareRegistration()
+        val now = System.currentTimeMillis()
+        val hourly = strategy.copy(startTimeMs = now - 7_200_000L)
+        val due = now - 30_000L
+        armed.data[hourly.id] = due
+
+        alarms.rescheduleAll(listOf(hourly))
+        assertTrue(armed.data.getValue(hourly.id) as Long > now)
+        assertTrue(alarms.drainMissed().isEmpty())
+        assertEquals(
+            listOf(due),
+            alarms.pendingTriggers(hourly.id, now - ScheduleAlarmManager.MISSED_GRACE_MS, System.currentTimeMillis()),
+        )
+
+        alarms.rescheduleAll(listOf(hourly))
+        assertEquals(listOf(due), alarms.pendingTriggers(hourly.id, now - ScheduleAlarmManager.MISSED_GRACE_MS, now))
+        alarms.rescheduleAll(listOf(hourly.copy(enabled = false)))
+        assertTrue(alarms.pendingTriggers(hourly.id, now - ScheduleAlarmManager.MISSED_GRACE_MS, now).isEmpty())
     }
 
     @Test
@@ -300,12 +351,12 @@ class ScheduleAlarmManagerTest {
 
     @Test
     fun reconcileRepairsBrokenStrategies_andKeepsHealthyOrDelayedAlarms() {
-        val prefs = mutableMapOf<String, FakePrefs>()
+        val prefs = mutableMapOf<String, FakeSharedPreferences>()
         every { context.getSharedPreferences(any(), any()) } answers {
-            prefs.getOrPut(firstArg()) { FakePrefs() }
+            prefs.getOrPut(firstArg()) { FakeSharedPreferences() }
         }
-        val armed = prefs.getOrPut("schedule_armed") { FakePrefs() }
-        val fired = prefs.getOrPut("schedule_fired") { FakePrefs() }
+        val armed = prefs.getOrPut("schedule_armed") { FakeSharedPreferences() }
+        val fired = prefs.getOrPut("schedule_fired") { FakeSharedPreferences() }
         every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
         prepareRegistration()
 
@@ -362,39 +413,12 @@ class ScheduleAlarmManagerTest {
     }
 
     /** prefs 换成内存实现，返回 [name] 那份 */
-    private fun usePrefs(name: String): FakePrefs {
-        val prefs = mutableMapOf<String, FakePrefs>()
+    private fun usePrefs(name: String): FakeSharedPreferences {
+        val prefs = mutableMapOf<String, FakeSharedPreferences>()
         every { context.getSharedPreferences(any(), any()) } answers {
-            prefs.getOrPut(firstArg()) { FakePrefs() }
+            prefs.getOrPut(firstArg()) { FakeSharedPreferences() }
         }
-        return prefs.getOrPut(name) { FakePrefs() }
-    }
-
-    private class FakePrefs : SharedPreferences {
-        val data = mutableMapOf<String, Any?>()
-        override fun getAll(): MutableMap<String, *> = data.toMutableMap()
-        override fun getString(key: String, defValue: String?) = data[key] as? String ?: defValue
-        override fun getStringSet(key: String, defValues: MutableSet<String>?) = defValues
-        override fun getInt(key: String, defValue: Int) = data[key] as? Int ?: defValue
-        override fun getLong(key: String, defValue: Long) = data[key] as? Long ?: defValue
-        override fun getFloat(key: String, defValue: Float) = data[key] as? Float ?: defValue
-        override fun getBoolean(key: String, defValue: Boolean) = data[key] as? Boolean ?: defValue
-        override fun contains(key: String) = key in data
-        override fun registerOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-        override fun unregisterOnSharedPreferenceChangeListener(l: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-            private val ops = mutableListOf<(MutableMap<String, Any?>) -> Unit>()
-            override fun putString(key: String, value: String?) = apply { ops += { it[key] = value } }
-            override fun putStringSet(key: String, values: MutableSet<String>?) = apply { ops += { it[key] = values } }
-            override fun putInt(key: String, value: Int) = apply { ops += { it[key] = value } }
-            override fun putLong(key: String, value: Long) = apply { ops += { it[key] = value } }
-            override fun putFloat(key: String, value: Float) = apply { ops += { it[key] = value } }
-            override fun putBoolean(key: String, value: Boolean) = apply { ops += { it[key] = value } }
-            override fun remove(key: String) = apply { ops += { it.remove(key) } }
-            override fun clear() = apply { ops += { it.clear() } }
-            override fun commit(): Boolean { ops.forEach { it(data) }; return true }
-            override fun apply() { commit() }
-        }
+        return prefs.getOrPut(name) { FakeSharedPreferences() }
     }
 
     private fun prepareRegistration(triggerTime: Long? = null) {

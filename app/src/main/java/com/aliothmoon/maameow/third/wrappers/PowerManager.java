@@ -1,8 +1,11 @@
 package com.aliothmoon.maameow.third.wrappers;
 
 import android.os.Build;
+import android.os.IBinder;
 import android.os.IInterface;
 import android.os.SystemClock;
+import android.os.WorkSource;
+import android.view.Display;
 
 import com.aliothmoon.maameow.constant.AndroidVersions;
 import com.aliothmoon.maameow.third.FakeContext;
@@ -26,6 +29,8 @@ public final class PowerManager {
     private Method goToSleepMethod;
     private int goToSleepMethodVersion = -1;
     private Method shutdownMethod;
+    private Method acquireWakeLockMethod;
+    private Method releaseWakeLockMethod;
 
     // ───────────────── wakeUp ─────────────────
     // 比注入 KEYCODE_WAKEUP 可靠：不经过 PhoneWindowManager 的按键策略
@@ -261,4 +266,75 @@ public final class PowerManager {
         }
     }
 
+    // ───────────────── wakeLock ─────────────────
+
+    /** 优先匹配 AOSP 6~8 参标准签名（取参数最多的版本），不匹配时再按前 4 个参数类型兜底 */
+    private Method getAcquireWakeLockMethod() throws NoSuchMethodException {
+        if (acquireWakeLockMethod == null) {
+            Method aosp = null;
+            Method other = null;
+            for (Method m : manager.getClass().getMethods()) {
+                Class<?>[] t = m.getParameterTypes();
+                if (!"acquireWakeLock".equals(m.getName()) || t.length < 4 || t[0] != IBinder.class
+                        || t[1] != int.class || t[2] != String.class || t[3] != String.class) {
+                    continue;
+                }
+                if (isAospAcquireWakeLock(t)) {
+                    if (aosp == null || t.length > aosp.getParameterTypes().length) aosp = m;
+                } else if (other == null || t.length > other.getParameterTypes().length) {
+                    other = m;
+                }
+            }
+            Method found = aosp != null ? aosp : other;
+            if (found == null) throw new NoSuchMethodException("IPowerManager.acquireWakeLock(IBinder, int, String, String, ...)");
+            acquireWakeLockMethod = found;
+        }
+        return acquireWakeLockMethod;
+    }
+
+    private static boolean isAospAcquireWakeLock(Class<?>[] t) {
+        if (t.length < 6 || t.length > 8 || t[4] != WorkSource.class || t[5] != String.class) return false;
+        if (t.length >= 7 && t[6] != int.class) return false;
+        return t.length < 8 || "android.os.IWakeLockCallback".equals(t[7].getName());
+    }
+
+    /** 按参数类型依次填入 tag/packageName 与 flags/displayId，多余参数填默认值 */
+    public void acquireWakeLock(IBinder lock, int flags, String tag, String packageName)
+            throws ReflectiveOperationException {
+        Method method = getAcquireWakeLockMethod();
+        Class<?>[] types = method.getParameterTypes();
+        Object[] args = new Object[types.length];
+        int strings = 0;
+        int ints = 0;
+        for (int i = 0; i < types.length; i++) {
+            Class<?> t = types[i];
+            if (t == IBinder.class) {
+                args[i] = lock;
+            } else if (t == String.class) {
+                args[i] = switch (strings++) {
+                    case 0 -> tag;
+                    case 1 -> packageName;
+                    default -> null;
+                };
+            } else if (t == int.class) {
+                args[i] = switch (ints++) {
+                    case 0 -> flags;
+                    case 1 -> Display.INVALID_DISPLAY;
+                    default -> 0;
+                };
+            } else if (t == long.class) {
+                args[i] = 0L;
+            } else if (t == boolean.class) {
+                args[i] = false;
+            }
+        }
+        method.invoke(manager, args);
+    }
+
+    public void releaseWakeLock(IBinder lock) throws ReflectiveOperationException {
+        if (releaseWakeLockMethod == null) {
+            releaseWakeLockMethod = manager.getClass().getMethod("releaseWakeLock", IBinder.class, int.class);
+        }
+        releaseWakeLockMethod.invoke(manager, lock, 0);
+    }
 }

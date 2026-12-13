@@ -28,6 +28,8 @@ import com.aliothmoon.maameow.data.resource.MaaCoreVersion
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.RemoteRuntimePaths
+import com.aliothmoon.maameow.root.ScheduleWakePlan
+import com.aliothmoon.maameow.root.userIdOf
 import com.aliothmoon.maameow.manager.ShizukuManager
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.telemetry.TelemetryUserId
@@ -327,7 +329,8 @@ class LogExportService(
         val runtimeDeferred = remoteExtraScope.async {
             val runtimeLogs = LinkedHashMap<String, String>()
             if (srv != null) {
-                for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES + LogCatalog.REMOTE.slotNames() + LogCatalog.CORE.slotNames()) {
+                val daemonLogs = ScheduleWakePlan.logFileNames(userIdOf(Process.myUid()))
+                for (fileName in RemoteRuntimePaths.RUNTIME_LOG_NAMES + daemonLogs + LogCatalog.REMOTE.slotNames() + LogCatalog.CORE.slotNames()) {
                     val tail = runCatching { srv.readRuntimeLogTail(fileName, 65_536) }.getOrDefault("")
                     if (tail.isNotEmpty()) runtimeLogs[fileName] = tail
                 }

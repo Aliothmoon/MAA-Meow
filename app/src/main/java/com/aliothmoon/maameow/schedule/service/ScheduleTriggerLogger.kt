@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.domain.service.LaunchOutcome
 import com.aliothmoon.maameow.domain.service.RunTelemetry
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.domain.service.UnlockAttempt
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.model.TriggerLogEntry
@@ -67,6 +68,7 @@ class ScheduleTriggerLogger(
         strategyName: String,
         scheduledTimeMs: Long,
         runMode: String = "",
+        triggerSource: RunTriggerSource? = null,
     ): Session {
         val now = System.currentTimeMillis()
         val timeStr = Instant.ofEpochMilli(now)
@@ -85,6 +87,7 @@ class ScheduleTriggerLogger(
             logFile = "${LogCatalog.SCHEDULE_DIR}/${file.name}",
             delayMs = (now - scheduledTimeMs).takeIf { scheduledTimeMs > 0L },
             runMode = runMode,
+            triggerSource = triggerSource,
         )
         try {
             session.writeEntry(
@@ -111,8 +114,9 @@ class ScheduleTriggerLogger(
         result: ExecutionResult,
         message: UiText? = null,
         runMode: String = "",
+        triggerSource: RunTriggerSource? = null,
     ) {
-        val session = open(strategyId, strategyName, scheduledTimeMs, runMode)
+        val session = open(strategyId, strategyName, scheduledTimeMs, runMode, triggerSource)
         if (message != null) {
             session.append(message)
         }
@@ -239,6 +243,7 @@ class ScheduleTriggerLogger(
         private val logFile: String,
         private val delayMs: Long?,
         private val runMode: String,
+        private val triggerSource: RunTriggerSource?,
     ) {
         private val closed = AtomicBoolean(false)
 
@@ -285,6 +290,7 @@ class ScheduleTriggerLogger(
                     runMode = runMode,
                     logFile = logFile,
                     unlock = unlock,
+                    triggerSource = triggerSource,
                 )
             )
         }

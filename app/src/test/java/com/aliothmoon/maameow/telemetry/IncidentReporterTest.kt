@@ -52,6 +52,7 @@ class IncidentReporterTest {
         sampleRate: Double = 1.0,
         imagesAllowed: Boolean = true,
         beforeSend: suspend (Incident) -> Unit = {},
+        pullDaemonLog: suspend () -> String? = { null },
     ) = IncidentReporter(
         scope = this,
         io = dispatcher,
@@ -61,6 +62,7 @@ class IncidentReporterTest {
         imagesAllowed = { imagesAllowed },
         attachmentSampleRate = sampleRate,
         beforeSend = beforeSend,
+        pullDaemonLog = pullDaemonLog,
         send = { incident, evidence -> sent += incident to evidence },
     )
 
@@ -275,6 +277,43 @@ class IncidentReporterTest {
         assertEquals("schedule", evidence.logs?.entries?.single()?.kind)
         assertEquals("{\"type\":\"header\"}\n{\"type\":\"footer\"}\n", evidence.logs?.entries?.single()?.content)
         assertEquals(AttachmentOutcome.NotSelected, evidence.attachment)
+    }
+
+    @Test
+    fun `开着唤醒守护进程时现拉它的日志排在触发日志后面`() = runTest(dispatcher) {
+        var pulls = 0
+        var tail: String? = "12-13 08:01:00.000 s1@1000 failed allow=0 A=unavailable\n"
+        val reporter = reporter(pullDaemonLog = {
+            pulls++
+            tail
+        })
+        write("schedule/trigger_20261002_110000_000.log", "{\"type\":\"header\"}\n")
+        val missed = LaunchFailure(
+            result = "missed",
+            launchReason = null,
+            message = null,
+            delayMs = 900_000,
+            logFile = "schedule/trigger_20261002_110000_000.log",
+        )
+        reporter.report(missed.copy(daemonLog = "sched_daemon_u0.log"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("schedule/trigger_20261002_110000_000.log", "sched_daemon_u0.log"), sources())
+        assertEquals("schedule_daemon", evidence.logs!!.entries.last().kind)
+        assertEquals(tail, evidence.logs!!.entries.last().content)
+
+        sent.clear()
+        tail = null
+        write("sched_daemon_u0.log", "stale\n")
+        reporter.report(missed.copy(daemonLog = "sched_daemon_u0.log"))
+        advanceUntilIdle()
+        assertEquals(listOf("schedule/trigger_20261002_110000_000.log"), sources())
+
+        sent.clear()
+        reporter.report(missed)
+        advanceUntilIdle()
+        assertEquals(2, pulls)
+        assertEquals(listOf("schedule/trigger_20261002_110000_000.log"), sources())
     }
 
     @Test

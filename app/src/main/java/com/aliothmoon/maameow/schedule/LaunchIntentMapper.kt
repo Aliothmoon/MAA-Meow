@@ -5,6 +5,7 @@ import android.content.Intent
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.domain.launch.LaunchRequest
 import com.aliothmoon.maameow.domain.launch.LaunchSource
+import com.aliothmoon.maameow.domain.service.RunTrigger
 import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
 import com.aliothmoon.maameow.schedule.model.ScheduledExecutionRequest
 import java.util.UUID
@@ -19,6 +20,7 @@ object LaunchIntentMapper {
         strategy: ScheduleStrategy,
         scheduledTimeMs: Long,
         requestId: String = scheduleRequestId(strategy.id, scheduledTimeMs),
+        trigger: RunTrigger? = null,
     ): LaunchRequest = LaunchRequest(
         requestId = requestId,
         source = LaunchSource.Schedule,
@@ -35,6 +37,7 @@ object LaunchIntentMapper {
         exitAppAfterTask = strategy.exitAppAfterTask,
         strategyId = strategy.id,
         countdownSeconds = ScheduledExecutionRequest.COUNTDOWN_SECONDS,
+        trigger = trigger,
     )
 
     fun fromExternalIntent(context: Context, intent: Intent?): LaunchRequest? {

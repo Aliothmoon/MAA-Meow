@@ -159,6 +159,7 @@ import com.aliothmoon.maameow.schedule.LaunchIntentMapper
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.service.CountdownUIImpl
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
+import com.aliothmoon.maameow.schedule.service.ScheduleDaemonSync
 import com.aliothmoon.maameow.schedule.service.ScheduleFailureReporter
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerHandler
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerLogger
@@ -228,6 +229,7 @@ val appModule = module {
     singleOf(::ScheduleTriggerLogger)
     singleOf(::ScheduleFailureReporter)
     single { ScheduleAlarmManager(androidContext()) }
+    singleOf(::ScheduleDaemonSync)
     singleOf(::ShizukuDownMonitor)
     single { ScheduleTriggerHandler(get(), get(), get(), get(), get()) }
     singleOf(::LaunchMutex)

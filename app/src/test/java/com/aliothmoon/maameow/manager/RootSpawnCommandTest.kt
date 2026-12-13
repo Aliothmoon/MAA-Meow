@@ -1,5 +1,7 @@
 package com.aliothmoon.maameow.manager
 
+import com.aliothmoon.maameow.root.elevatedProcessName
+import com.aliothmoon.maameow.root.userIdOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,9 +35,9 @@ class RootSpawnCommandTest {
 
     @Test
     fun elevatedProcessName_carriesUserIdOutsideMainUser() {
-        assertEquals("pkg:svc", elevatedProcessName("pkg", "svc", 10343))
+        assertEquals("pkg:svc", elevatedProcessName("pkg", "svc", userIdOf(10343)))
         // 分身与主用户同名会互相当残留杀
-        assertEquals("pkg:svc_u999", elevatedProcessName("pkg", "svc", 99910343))
+        assertEquals("pkg:svc_u999", elevatedProcessName("pkg", "svc", userIdOf(99910343)))
     }
 
     @Test

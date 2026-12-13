@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.PowerManager
@@ -14,6 +15,7 @@ import com.aliothmoon.maameow.domain.launch.LaunchPipeline
 import com.aliothmoon.maameow.domain.launch.LaunchPresentation
 import com.aliothmoon.maameow.domain.launch.LaunchRequest
 import com.aliothmoon.maameow.domain.launch.LaunchSession
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.domain.service.SpecialUseFgsGate
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.receiver.ScheduleCountdownActionReceiver
@@ -39,6 +41,23 @@ class ScheduleExecutionService : Service() {
         private const val NOTIFICATION_ID = 9001
         private const val CHANNEL_ID = "schedule_execution"
         private const val STARTUP_WAKE_TIMEOUT_MS = 5 * 60_000L
+
+        const val EXTRA_TRIGGER_SOURCE = "trigger_source"
+
+        fun triggerIntent(
+            context: Context,
+            strategyId: String,
+            scheduledTimeMs: Long,
+            retryCount: Int,
+            source: RunTriggerSource,
+        ): Intent = Intent().apply {
+            setClassName(context, ScheduleExecutionService::class.java.name)
+            action = ScheduleAlarmManager.ACTION_SCHEDULE_TRIGGER
+            putExtra(ScheduleAlarmManager.EXTRA_STRATEGY_ID, strategyId)
+            putExtra(ScheduleAlarmManager.EXTRA_SCHEDULED_TIME, scheduledTimeMs)
+            putExtra(ScheduleAlarmManager.EXTRA_RETRY_COUNT, retryCount)
+            putExtra(EXTRA_TRIGGER_SOURCE, source.value)
+        }
     }
 
     private val triggerHandler: ScheduleTriggerHandler by inject()
@@ -78,7 +97,14 @@ class ScheduleExecutionService : Service() {
 
         val scheduledTime = intent.getLongExtra(ScheduleAlarmManager.EXTRA_SCHEDULED_TIME, 0L)
         val retryCount = intent.getIntExtra(ScheduleAlarmManager.EXTRA_RETRY_COUNT, 0)
-        Timber.i("$TAG: started: %s, scheduled=%d, retry=%d", strategyId, scheduledTime, retryCount)
+        val source = RunTriggerSource.of(intent.getStringExtra(EXTRA_TRIGGER_SOURCE))
+        Timber.i(
+            "$TAG: started: %s, scheduled=%d, retry=%d, source=%s",
+            strategyId,
+            scheduledTime,
+            retryCount,
+            source.value,
+        )
         // 须先于 launch：协程调度前计数仍是 0，会被并发触发的收尾停掉
         val wakeLock = ScheduleWakeLock.acquire(this, STARTUP_WAKE_TIMEOUT_MS)
         wakeLocks.add(wakeLock)
@@ -94,7 +120,7 @@ class ScheduleExecutionService : Service() {
                 Timber.i("$TAG: app ready: %s", strategyId)
                 observeSilentStart()
                 withContext(Dispatchers.IO) {
-                    triggerHandler.handle(strategyId, scheduledTime, retryCount)
+                    triggerHandler.handle(strategyId, scheduledTime, retryCount, source)
                 }
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
@@ -112,6 +138,7 @@ class ScheduleExecutionService : Service() {
                                 e.message ?: e.javaClass.simpleName,
                             ),
                             notify = !retrying,
+                            triggerSource = source,
                         )
                     }
                 }

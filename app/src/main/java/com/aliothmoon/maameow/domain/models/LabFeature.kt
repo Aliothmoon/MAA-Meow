@@ -35,6 +35,7 @@ object LabFeatures {
     const val HYPEROS_DIM_KEEP_ALIVE = "hyperos_dim_keep_alive"
     const val MAGICOS_SKIP_PROXIMITY_WND = "magicos_skip_proximity_wnd"
     const val SHUTDOWN_ON_TASK_END = "shutdown_on_task_end"
+    const val SCHEDULE_WAKE_DAEMON = "schedule_wake_daemon"
 
     val all: List<LabFeature> = listOf(
         LabFeature(
@@ -55,6 +56,11 @@ object LabFeatures {
             id = SHUTDOWN_ON_TASK_END,
             titleRes = R.string.lab_shutdown_on_task_end_title,
             descriptionRes = R.string.lab_shutdown_on_task_end_desc,
+        ),
+        LabFeature(
+            id = SCHEDULE_WAKE_DAEMON,
+            titleRes = R.string.lab_schedule_wake_daemon_title,
+            descriptionRes = R.string.lab_schedule_wake_daemon_desc,
         ),
     )
 }

@@ -2304,6 +2304,7 @@
 
     <!-- i18n: schedule trigger journal (pipeline) -->
     <string name="schedule_log_received">시작 요청 수신: %1$s</string>
+    <string name="schedule_log_woken_by_daemon">알람이 제때 전달되지 않아 예약 깨우기 데몬이 깨웠습니다 (%1$d초 늦음)</string>
     <string name="schedule_log_skipped_busy">다른 예약 작업이 이미 처리 중입니다</string>
     <string name="schedule_log_silent_start">휴대폰 사용 중, 조용한 시작: 앱 화면을 열지 않고 알림에서 카운트다운합니다</string>
     <string name="schedule_log_blacklist_hit">포그라운드 앱 「%1$s」이(가) 블랙리스트에 있어 건너뜁니다</string>
@@ -3214,6 +3215,8 @@
     <string name="lab_magicos_skip_proximity_wnd_desc">깨우기 및 잠금 해제 중 Honor / Huawei 오작동 방지를 잠시 끄고 끝나면 복원합니다</string>
     <string name="lab_shutdown_on_task_end_title">「작업 종료 후 전원 끄기」 기능 사용</string>
     <string name="lab_shutdown_on_task_end_desc">켜면 빠른 옵션에서 이번만 또는 항상을 선택할 수 있습니다. 작업이 자동으로 끝나면 60초 카운트다운 후 전원을 끄며, 알림에서 취소할 수 있습니다. 수동으로 중지하면 끄지 않습니다</string>
+    <string name="lab_schedule_wake_daemon_title">예약 깨우기 데몬</string>
+    <string name="lab_schedule_wake_daemon_desc">앱이 시스템에 의해 동결되거나 백그라운드에서 정리될 때 예약 작업 가용성을 높여 누락을 줄입니다(재부팅하거나 디버깅을 끈 뒤에는 서비스를 다시 연결해야 복구됩니다)</string>
     <string name="shutdown_channel_name">전원 끄기 카운트다운</string>
     <string name="shutdown_channel_desc">작업 종료 후 전원을 끄기 전 카운트다운 알림</string>
     <string name="shutdown_countdown_title">곧 전원이 꺼집니다</string>

@@ -2,7 +2,6 @@ package com.aliothmoon.maameow.telemetry
 
 import com.aliothmoon.maameow.utils.log.LogCatalog
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -40,6 +39,7 @@ internal class IncidentReporter(
     private val beforeSend: suspend (Incident) -> Unit = {},
     /** worker 的日志先镜像到外置再取证 */
     private val flushLogs: suspend () -> Unit = {},
+    private val pullDaemonLog: suspend () -> String? = { null },
     private val send: suspend (Incident, Evidence) -> Unit,
 ) {
 
@@ -85,10 +85,15 @@ internal class IncidentReporter(
             // 任务失败只看这个任务期间的
             is TaskFailure -> taskStart.also { taskStart = null }
             // 触发日志一次一个文件，整份都是这次的
-            is LaunchFailure -> if (incident.withBootLogs) {
-                scope.async(workers + io) { withBootLogTails(store(), incident.logFile) }
-            } else {
-                CompletableDeferred(wholeFile(incident.logFile))
+            is LaunchFailure -> scope.async(workers + io) {
+                val trigger = if (incident.withBootLogs) {
+                    withBootLogTails(store(), incident.logFile)
+                } else {
+                    wholeFile(incident.logFile)
+                }
+                val name = incident.daemonLog ?: return@async trigger
+                val tail = pullDaemonLog() ?: return@async trigger
+                withPulled(trigger, DiagnosticLog(name, "schedule_daemon", tail, tail.toByteArray().size.toLong()))
             }
             // 本地日志里没有 Shizuku 的死因
             is ShizukuDown -> null
@@ -236,6 +241,14 @@ internal class IncidentReporter(
             images = null,
         )
 
+        fun withPulled(snapshot: EvidenceStart, log: DiagnosticLog) = EvidenceStart(
+            files = snapshot.files,
+            lengths = snapshot.lengths,
+            images = snapshot.images,
+            applyPrelude = snapshot.applyPrelude,
+            pulled = snapshot.pulled + log,
+        )
+
         /** 不分轮次，只取最近一段 */
         val BOOT_LOGS = listOf(
             EvidenceFile("service_bind_debug.log", kind = "boot", core = false),
@@ -261,7 +274,7 @@ internal class IncidentReporter(
                 .filter { latest -> snapshot.files.none { it.path == latest.path } }
             if (extra.isEmpty()) return snapshot
             val files = snapshot.files.toMutableList().apply { addAll(coreIdx + 1, extra) }
-            return EvidenceStart(files, snapshot.lengths, snapshot.images, snapshot.applyPrelude)
+            return EvidenceStart(files, snapshot.lengths, snapshot.images, snapshot.applyPrelude, snapshot.pulled)
         }
 
         /** 基线往回退一段，取证时这一段就算新写的 */

@@ -165,11 +165,16 @@ class LaunchPipeline(
             strategyName = request.displayName,
             scheduledTimeMs = request.scheduledTimeMs,
             runMode = appSettingsManager.runMode.value.name,
+            triggerSource = request.trigger?.source,
         )
 
         try {
             setPhase(request, LaunchSession.Phase.DevicePrep, presentation)
             log.append(uiTextOf(R.string.schedule_log_received, request.displayName))
+            val trigger = request.trigger
+            if (trigger != null && trigger.source.byDaemon) {
+                log.append(uiTextOf(R.string.schedule_log_woken_by_daemon, trigger.delayMs / 1000L))
+            }
 
             val state = compositionService.state.value
             val busy = state == MaaExecutionState.RUNNING
@@ -360,6 +365,7 @@ class LaunchPipeline(
                         profileId = request.profileId,
                         launchSource = launchSource,
                         coldWake = coldWake,
+                        trigger = request.trigger,
                     ),
                     scheduleLabel = request.displayName,
                 )
@@ -540,6 +546,7 @@ class LaunchPipeline(
                 result = result,
                 message = message,
                 runMode = appSettingsManager.runMode.value.name,
+                triggerSource = request.trigger?.source,
             )
             if (request.strategyId.isNotEmpty()) {
                 scheduleRepository.recordExecutionResult(

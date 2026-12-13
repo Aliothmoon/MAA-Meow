@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.schedule.service
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.utils.i18n.UiText
@@ -57,6 +58,7 @@ class ScheduleFailureReporter(
         message: UiText,
         /** 已排了重试就别报，重试成功时这条就成了误报 */
         notify: Boolean = true,
+        triggerSource: RunTriggerSource? = null,
     ) = withContext(NonCancellable) {
         try {
             triggerLogger.writeClosed(
@@ -66,6 +68,7 @@ class ScheduleFailureReporter(
                 result = result,
                 message = message,
                 runMode = appSettings.runMode.value.name,
+                triggerSource = triggerSource,
             )
         } catch (e: Exception) {
             Timber.w(e, "Trigger log write failed: %s", strategyId)

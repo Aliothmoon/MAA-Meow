@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.schedule
 
 import com.aliothmoon.maameow.data.config.MaaPathConfig
 import com.aliothmoon.maameow.domain.service.RunTelemetry
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerLogger
 import io.mockk.every
@@ -21,9 +22,13 @@ class ScheduleTriggerLoggerTest {
         val telemetry = mockk<RunTelemetry>(relaxed = true)
         val logger = ScheduleTriggerLogger(pathConfig, mockk(relaxed = true), telemetry)
 
-        val session = logger.open("strategy", "定时任务", scheduledTimeMs = 0L)
+        val session = logger.open("strategy", "定时任务", scheduledTimeMs = 0L, triggerSource = RunTriggerSource.DAEMON)
         session.end(ExecutionResult.SKIPPED_LOCKED)
 
-        verify { telemetry.onLaunchFinished(match { it.result == ExecutionResult.SKIPPED_LOCKED }) }
+        verify {
+            telemetry.onLaunchFinished(match {
+                it.result == ExecutionResult.SKIPPED_LOCKED && it.triggerSource == RunTriggerSource.DAEMON
+            })
+        }
     }
 }

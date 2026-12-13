@@ -34,6 +34,13 @@
 -keep class com.aliothmoon.maameow.remote.recovery.RecoveryRunner {
     public static void main(java.lang.String[]);
 }
+# 定时唤醒守护进程（app_process 入口与系统隐藏闹钟回调接口）
+-keep class com.aliothmoon.maameow.root.ScheduleWakeDaemon {
+    public static void main(java.lang.String[]);
+}
+-keepclassmembers class * extends android.app.IAlarmListener$Stub {
+    public void doAlarm(android.app.IAlarmCompleteListener);
+}
 -keep class com.aliothmoon.maameow.root.RootUserService { *; }
 -keep class com.aliothmoon.maameow.root.RemoteLogBootstrap { *; }
 -keep class com.aliothmoon.maameow.root.RootServiceBootstrapProvider { *; }

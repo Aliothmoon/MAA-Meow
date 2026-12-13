@@ -2267,6 +2267,7 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
 
     <!-- i18n: schedule trigger journal (pipeline) -->
     <string name="schedule_log_received">Launch request received: %1$s</string>
+    <string name="schedule_log_woken_by_daemon">Alarm was not delivered on time; woken by the schedule wake daemon (%1$d s late)</string>
     <string name="schedule_log_skipped_busy">Another scheduled launch is already in progress</string>
     <string name="schedule_log_silent_start">Phone in use; starting silently with the countdown in the notification instead of opening the app</string>
     <string name="schedule_log_blacklist_hit">Foreground app \"%1$s\" is blacklisted; skipped</string>
@@ -3158,6 +3159,8 @@ If the reward is claimed but not all communications are unlocked, MAA will not e
     <string name="lab_magicos_skip_proximity_wnd_desc">Temporarily turns off Honor / Huawei accidental-touch protection during wake-up and unlock, then restores it</string>
     <string name="lab_shutdown_on_task_end_title">Enable \"Shut down after tasks\"</string>
     <string name="lab_shutdown_on_task_end_desc">Once enabled, choose Once or Always in Options. When tasks end on their own, the device shuts down after a 60-second countdown that can be cancelled from the notification. Stopping manually never shuts down</string>
+    <string name="lab_schedule_wake_daemon_title">Schedule wake daemon</string>
+    <string name="lab_schedule_wake_daemon_desc">Improves scheduled task reliability when the app is frozen or killed in the background, reducing missed triggers (reconnect the service to resume after a reboot or turning off debugging)</string>
     <string name="shutdown_channel_name">Shutdown countdown</string>
     <string name="shutdown_channel_desc">Countdown before shutting down after tasks end</string>
     <string name="shutdown_countdown_title">Shutting down soon</string>

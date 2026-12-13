@@ -96,6 +96,17 @@
             android:process=":restart"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- 供定时唤醒守护进程拉起以解冻应用进程，启动后立即退出；用 DUMP 权限限制仅 shell 可调用 -->
+        <activity
+            android:name=".schedule.ScheduleWakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:permission="android.permission.DUMP"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay"
+            tools:ignore="ExportedActivity" />
+
         <service
             android:name=".service.AccessibilityHelperService"
             android:exported="false"

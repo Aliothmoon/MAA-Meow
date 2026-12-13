@@ -415,6 +415,7 @@ class MaaCompositionService(
         profileId: String? = null,
         launchSource: RunLaunchSource = RunLaunchSource.MANUAL,
         coldWake: Boolean? = null,
+        trigger: RunTrigger? = null,
         onSessionStarted: (suspend () -> Unit)? = null,
     ): StartResult = executeStart(
         kind = RunKind.CHAIN,
@@ -433,6 +434,7 @@ class MaaCompositionService(
         profileId = profileId,
         launchSource = launchSource,
         coldWake = coldWake,
+        trigger = trigger,
     )
 
     // 抄作业 / 工具箱 / 小游戏不受运行时长上限约束
@@ -1012,10 +1014,11 @@ class MaaCompositionService(
         profileId: String? = null,
         launchSource: RunLaunchSource = RunLaunchSource.MANUAL,
         coldWake: Boolean? = null,
+        trigger: RunTrigger? = null,
     ): StartResult = startMutex.withLock {
         executeStartLocked(
             kind, tasks, clientType, startMessage, successMessage, preflightLogs, fallbacks, onSessionStarted,
-            runDurationLimitMinutes, profileId, launchSource, coldWake,
+            runDurationLimitMinutes, profileId, launchSource, coldWake, trigger,
         )
     }
 
@@ -1032,6 +1035,7 @@ class MaaCompositionService(
         profileId: String?,
         launchSource: RunLaunchSource,
         coldWake: Boolean?,
+        trigger: RunTrigger?,
     ): StartResult {
         // 会话与日志先开；STARTING/FGS 必须在前置检查通过后再进入。
         // 否则竖屏等快速失败会 stop 尚未 startForeground 的 FGS，触发
@@ -1050,7 +1054,7 @@ class MaaCompositionService(
         val displayBackend = appSettings.virtualDisplayBackend.value
         sessionLogger.startSession(tasks.map { it.type.value })
         // 凭这行能从会话日志找到遥测里的那一轮
-        telemetry.onRunStarted(kind, tasks, launchSource, coldWake)
+        telemetry.onRunStarted(kind, tasks, launchSource, coldWake, trigger)
             ?.let { sessionLogger.appendToFileOnly("[Telemetry] run_id=$it") }
         subTaskHandler.resetSessionState()
         // 使用启动瞬间捕获的配置档钉住记账目标，缺省时退回当前活跃档（如工具箱/抄作业）

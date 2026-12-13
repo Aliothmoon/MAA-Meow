@@ -3,9 +3,11 @@ package com.aliothmoon.maameow.schedule
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.launch.LaunchPipeline
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
+import com.aliothmoon.maameow.schedule.model.ScheduleType
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerHandler
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerLogger
@@ -67,7 +69,9 @@ class ScheduleTriggerHandlerTest {
         handler.handle(strategy.id, scheduledTime, retryCount = 2)
         verify(exactly = 1) { alarms.scheduleRetry(strategy.id, scheduledTime, 2) }
         verify(exactly = 0) { pipeline.execute(any()) }
-        verify { logger.writeClosed(any(), any(), scheduledTime, ExecutionResult.FAILED_START, any(), any()) }
+        verify {
+            logger.writeClosed(any(), any(), scheduledTime, ExecutionResult.FAILED_START, any(), any(), RunTriggerSource.ALARM)
+        }
     }
 
     @Test
@@ -75,7 +79,7 @@ class ScheduleTriggerHandlerTest {
         coEvery { repository.getById(strategy.id) } coAnswers { awaitCancellation() }
         withTimeout(2_000L) { handler.handle(strategy.id, scheduledTime) }
         verify(exactly = 1) { alarms.scheduleRetry(strategy.id, scheduledTime, 0) }
-        verify { logger.writeClosed(any(), any(), scheduledTime, ExecutionResult.FAILED_START, any(), any()) }
+        verify { logger.writeClosed(any(), any(), scheduledTime, ExecutionResult.FAILED_START, any(), any(), any()) }
     }
 
     @Test
@@ -90,6 +94,24 @@ class ScheduleTriggerHandlerTest {
         // 残留的重试槽要一起撤
         verify(exactly = 2) { alarms.cancel(strategy.id) }
         verify(exactly = 0) { alarms.markFired(any(), any()) }
+    }
+
+    @Test
+    fun staleDaemonTriggerIsDroppedWithoutTouchingTheAlarmChain() = runBlocking {
+        val hourly = strategy.copy(scheduleType = ScheduleType.INTERVAL, startTimeMs = scheduledTime, intervalMinutes = 60)
+        for (current in listOf(null, hourly.copy(enabled = false), hourly.copy(startTimeMs = scheduledTime + 60_000L))) {
+            coEvery { repository.getById(strategy.id) } returns current
+            handler.handle(strategy.id, scheduledTime, triggerSource = RunTriggerSource.DAEMON)
+        }
+        verify(exactly = 0) { pipeline.execute(any()) }
+        verify(exactly = 0) { alarms.cancel(any(), any()) }
+        verify(exactly = 0) { alarms.markFired(any(), any()) }
+        verify(exactly = 0) { logger.writeClosed(any(), any(), any(), any(), any(), any(), any()) }
+
+        coEvery { repository.getById(strategy.id) } returns hourly
+        every { pipeline.execute(any()) } returns Job().apply { complete() }
+        handler.handle(strategy.id, scheduledTime, triggerSource = RunTriggerSource.DAEMON)
+        verify(exactly = 1) { pipeline.execute(match { it.trigger?.source == RunTriggerSource.DAEMON }) }
     }
 
     @Test

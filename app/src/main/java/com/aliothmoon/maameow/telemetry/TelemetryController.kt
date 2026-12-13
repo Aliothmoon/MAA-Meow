@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Process
 import androidx.core.graphics.scale
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.BuildConfig
@@ -16,6 +17,7 @@ import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.repository.YituliuTokenRepository
 import com.aliothmoon.maameow.data.resource.MaaCoreVersion
 import com.aliothmoon.maameow.data.resource.MaaFileSystem
+import com.aliothmoon.maameow.domain.models.LabFeatures
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
@@ -24,6 +26,7 @@ import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.LaunchOutcome
 import com.aliothmoon.maameow.domain.service.RunKind
 import com.aliothmoon.maameow.domain.service.RunLaunchSource
+import com.aliothmoon.maameow.domain.service.RunTrigger
 import com.aliothmoon.maameow.domain.service.MaaResourceLoader
 import com.aliothmoon.maameow.domain.service.RunTelemetry
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
@@ -38,6 +41,8 @@ import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.RemoteCallStuckException
 import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.remote.VirtualDisplayStatus
+import com.aliothmoon.maameow.root.ScheduleWakePlan
+import com.aliothmoon.maameow.root.userIdOf
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.utils.device.RomDetector
 import io.sentry.Attachment
@@ -123,6 +128,7 @@ class TelemetryController(
             }
         },
         flushLogs = { outputMirror.flush() },
+        pullDaemonLog = ::pullDaemonLog,
         send = ::send,
     )
 
@@ -178,13 +184,15 @@ class TelemetryController(
         tasks: List<MaaTaskParams>,
         launchSource: RunLaunchSource,
         coldWake: Boolean?,
+        trigger: RunTrigger?,
     ): String? {
         if (!active) return null
         val runId = UUID.randomUUID().toString()
-        val runTags = mapOf(
-            LAUNCH_SOURCE_TAG to launchSource.value,
-            LAUNCH_COLD_WAKE_TAG to (coldWake?.toString() ?: LAUNCH_COLD_WAKE_NONE),
-        )
+        val runTags = buildMap {
+            put(LAUNCH_SOURCE_TAG, launchSource.value)
+            put(LAUNCH_COLD_WAKE_TAG, coldWake?.toString() ?: LAUNCH_COLD_WAKE_NONE)
+            putAll(TelemetryRunTags.triggerTags(trigger?.source, trigger?.delayMs))
+        }
         val begun = guarded {
             if (!active) return@guarded false
             runIncidentReported = false
@@ -323,14 +331,42 @@ class TelemetryController(
                     delayMs = outcome.delayMs,
                     logFile = outcome.logFile,
                     tags = mapOf("run_mode" to outcome.runMode.lowercase()) +
+                            TelemetryRunTags.triggerTags(outcome.triggerSource, outcome.delayMs) +
                             (if (shizuku) TelemetryShizuku.tags(context) else emptyMap()) +
                             missedTags +
                             outcome.unlock?.let(::unlockTags).orEmpty(),
                     extras = if (shizuku) TelemetryShizuku.extras() else emptyMap(),
                     withBootLogs = outcome.result == ExecutionResult.FAILED_START,
+                    daemonLog = if (LabFeatures.SCHEDULE_WAKE_DAEMON in labSettings.enabledIds.value &&
+                        (outcome.triggerSource != null || outcome.result == ExecutionResult.MISSED)
+                    ) {
+                        ScheduleWakePlan.logFileName(userIdOf(Process.myUid()))
+                    } else {
+                        null
+                    },
                 )
             )
         }
+    }
+
+    /** 经提权服务读取守护进程日志尾部（仅在内存附加，不落盘；正在连接时短暂等待，未连接直接跳过） */
+    private suspend fun pullDaemonLog(): String? {
+        val service = when (val state = RemoteServiceManager.state.value) {
+            is RemoteServiceManager.ServiceState.Connected -> state.service
+            is RemoteServiceManager.ServiceState.Connecting -> withTimeoutOrNull(DAEMON_LOG_CONNECT_WAIT_MS) {
+                RemoteServiceManager.state
+                    .filterIsInstance<RemoteServiceManager.ServiceState.Connected>()
+                    .first()
+                    .service
+            }
+
+            else -> null
+        } ?: return null
+        // 拼接 .old 与当前日志，避免刚轮转后内容过短
+        val text = ScheduleWakePlan.logFileNames(userIdOf(Process.myUid())).joinToString("") {
+            runCatching { service.readRuntimeLogTail(it, DAEMON_LOG_TAIL_BYTES) }.getOrDefault("")
+        }
+        return text.takeLast(DAEMON_LOG_TAIL_BYTES).ifBlank { null }
     }
 
     /** 唤醒解锁没成才有；SKIPPED_LOCKED 必然带着它 */
@@ -627,6 +663,9 @@ class TelemetryController(
         const val TRACES_SAMPLE_RATE = 1.0
 
         const val INCIDENT_FLUSH_TIMEOUT_MS = 10_000L
+        private const val DAEMON_LOG_CONNECT_WAIT_MS = 5_000L
+
+        private const val DAEMON_LOG_TAIL_BYTES = 16 * 1024
 
         val TRACKED_MESSAGES = setOf(
             AsstMsg.TaskChainStart,

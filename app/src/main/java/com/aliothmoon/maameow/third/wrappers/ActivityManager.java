@@ -19,6 +19,7 @@ public final class ActivityManager {
     private Method getContentProviderExternalMethod;
     private boolean getContentProviderExternalMethodNewVersion = true;
     private Method removeContentProviderExternalMethod;
+    private Method removeContentProviderExternalAsUserMethod;
     private Method startActivityAsUserMethod;
     private Method forceStopPackageMethod;
 
@@ -97,6 +98,23 @@ public final class ActivityManager {
         } catch (ReflectiveOperationException e) {
             Ln.e("Could not invoke method", e);
         }
+    }
+
+    /** 非主用户需通过 removeContentProviderExternalAsUser 释放引用（Android 10+） */
+    public void removeContentProviderExternal(String name, IBinder token, int userId) {
+        if (userId != 0) {
+            try {
+                if (removeContentProviderExternalAsUserMethod == null) {
+                    removeContentProviderExternalAsUserMethod = manager.getClass()
+                            .getMethod("removeContentProviderExternalAsUser", String.class, IBinder.class, int.class);
+                }
+                removeContentProviderExternalAsUserMethod.invoke(manager, name, token, userId);
+                return;
+            } catch (ReflectiveOperationException e) {
+                Ln.w("removeContentProviderExternalAsUser unavailable: " + e);
+            }
+        }
+        removeContentProviderExternal(name, token);
     }
 
 //    public ContentProvider createSettingsProvider() {

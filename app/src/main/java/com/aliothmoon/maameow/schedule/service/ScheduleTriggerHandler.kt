@@ -3,6 +3,8 @@ package com.aliothmoon.maameow.schedule.service
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.domain.launch.LaunchPipeline
+import com.aliothmoon.maameow.domain.service.RunTrigger
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.schedule.LaunchIntentMapper
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
@@ -27,7 +29,12 @@ class ScheduleTriggerHandler(
         const val DEFAULT_READ_TIMEOUT_MS = 5_000L
     }
 
-    suspend fun handle(strategyId: String, scheduledTimeMs: Long, retryCount: Int = 0) {
+    suspend fun handle(
+        strategyId: String,
+        scheduledTimeMs: Long,
+        retryCount: Int = 0,
+        triggerSource: RunTriggerSource = RunTriggerSource.ALARM,
+    ) {
         val strategy = try {
             withTimeout(readTimeoutMs) { repository.getById(strategyId) }
         } catch (e: Exception) {
@@ -48,7 +55,16 @@ class ScheduleTriggerHandler(
                 result = ExecutionResult.FAILED_START,
                 message = uiTextOf(R.string.schedule_log_data_unavailable),
                 runMode = appSettings.runMode.value.name,
+                triggerSource = triggerSource,
             )
+            return
+        }
+
+        // 守护进程持有的计划可能早于策略删除或修改，已失效的触发点直接丢弃
+        if (triggerSource.byDaemon &&
+            (strategy == null || !strategy.enabled || !ScheduleAlarmManager.isTriggerTime(strategy, scheduledTimeMs))
+        ) {
+            Timber.w("Stale daemon trigger dropped: %s@%d", strategyId, scheduledTimeMs)
             return
         }
 
@@ -63,6 +79,7 @@ class ScheduleTriggerHandler(
                 result = ExecutionResult.FAILED_VALIDATION,
                 message = uiTextOf(R.string.schedule_log_strategy_missing),
                 runMode = appSettings.runMode.value.name,
+                triggerSource = triggerSource,
             )
             return
         }
@@ -79,7 +96,11 @@ class ScheduleTriggerHandler(
         runCatching { repository.getAll() }
             .onSuccess { alarmManager.reconcile(it) }
             .onFailure { Timber.w(it, "Schedule peer reconcile skipped") }
-        val request = LaunchIntentMapper.fromStrategy(strategy, scheduledTimeMs)
+        val request = LaunchIntentMapper.fromStrategy(
+            strategy,
+            scheduledTimeMs,
+            trigger = RunTrigger(triggerSource, System.currentTimeMillis() - scheduledTimeMs),
+        )
         launchPipeline.execute(request).join()
         Timber.i("Schedule pipeline finished: %s", request.requestId)
     }

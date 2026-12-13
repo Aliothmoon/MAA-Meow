@@ -5,6 +5,7 @@ import com.aliothmoon.maameow.domain.models.LabFeature
 import com.aliothmoon.maameow.domain.models.WorkerExit
 import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.GameExitCause
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import io.sentry.SentryEvent
 import io.sentry.protocol.Mechanism
 import io.sentry.protocol.SentryException
@@ -266,6 +267,32 @@ class TelemetryTagsTest {
         assertEquals("unknown", TelemetryRunTags.shizukuIdentity(available = true, granted = true, uid = null))
         assertEquals("root", TelemetryRunTags.shizukuIdentity(available = true, granted = true, uid = 0))
         assertEquals("adb", TelemetryRunTags.shizukuIdentity(available = true, granted = true, uid = 2000))
+    }
+
+    @Test
+    fun `定时触发偏移分桶，来源缺省按闹钟`() {
+        assertEquals("unknown", TelemetryRunTags.triggerDelayBucket(-1L))
+        assertEquals("under_10s", TelemetryRunTags.triggerDelayBucket(9_999L))
+        assertEquals("10s_1m", TelemetryRunTags.triggerDelayBucket(10_000L))
+        assertEquals("1m_5m", TelemetryRunTags.triggerDelayBucket(60_000L))
+        assertEquals("5m_30m", TelemetryRunTags.triggerDelayBucket(5 * 60_000L))
+        assertEquals("30m_plus", TelemetryRunTags.triggerDelayBucket(30 * 60_000L))
+
+        assertEquals(RunTriggerSource.DAEMON_ACTIVITY, RunTriggerSource.of("daemon_activity"))
+        assertEquals(RunTriggerSource.ALARM, RunTriggerSource.of(null))
+        assertEquals(RunTriggerSource.ALARM, RunTriggerSource.of("bogus"))
+        assertFalse(RunTriggerSource.ALARM.byDaemon)
+        assertTrue(RunTriggerSource.DAEMON.byDaemon)
+    }
+
+    @Test
+    fun `不知道触发来源就不带触发 tag`() {
+        assertEquals(emptyMap<String, String>(), TelemetryRunTags.triggerTags(null, 61_000L))
+        assertEquals(
+            mapOf("trigger.source" to "daemon", "trigger.delay" to "1m_5m"),
+            TelemetryRunTags.triggerTags(RunTriggerSource.DAEMON, 61_000L),
+        )
+        assertEquals("unknown", TelemetryRunTags.triggerTags(RunTriggerSource.ALARM, null)["trigger.delay"])
     }
 
     @Test

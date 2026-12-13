@@ -2324,6 +2324,7 @@
 
     <!-- i18n: schedule trigger journal (pipeline) -->
     <string name="schedule_log_received">收到启动请求: %1$s</string>
+    <string name="schedule_log_woken_by_daemon">闹钟未按时送达，由定时唤醒守护进程补唤起（晚 %1$d 秒）</string>
     <string name="schedule_log_skipped_busy">已有定时任务正在处理中</string>
     <string name="schedule_log_silent_start">正在使用手机，静默启动：不拉起界面，改在通知栏倒计时</string>
     <string name="schedule_log_blacklist_hit">前台应用「%1$s」在黑名单中，已跳过</string>
@@ -3216,6 +3217,8 @@
     <string name="lab_magicos_skip_proximity_wnd_desc">唤醒解锁时临时关闭荣耀 / 华为的防误触遮罩，结束后恢复</string>
     <string name="lab_shutdown_on_task_end_title">启用「任务结束后关机」功能</string>
     <string name="lab_shutdown_on_task_end_desc">开启后可在快捷选项中选择仅本次或每次。任务自动结束后倒计时 60 秒关机，可在通知中取消；手动停止不关机</string>
+    <string name="lab_schedule_wake_daemon_title">定时唤醒守护进程</string>
+    <string name="lab_schedule_wake_daemon_desc">提高应用被系统冻结或后台清理时的定时任务可用性，减少漏触发（重启或关闭调试后需重连服务恢复）</string>
     <string name="shutdown_channel_name">关机倒计时</string>
     <string name="shutdown_channel_desc">任务结束后关机前的倒计时提醒</string>
     <string name="shutdown_countdown_title">即将关机</string>

@@ -166,4 +166,7 @@ interface RemoteService {
 
     // 不弹确认直接关机，靠 shell 自带的 REBOOT 权限；返回请求是否发出
     boolean shutdown() = 87;
+
+    // 同步定时唤醒守护进程计划（无条目时停止守护进程）
+    boolean syncScheduleDaemon(String plan) = 88;
 }

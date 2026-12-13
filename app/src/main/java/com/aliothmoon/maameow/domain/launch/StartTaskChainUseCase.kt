@@ -92,6 +92,7 @@ class StartTaskChainUseCase(
             profileId = plan.profileId,
             launchSource = context.launchSource,
             coldWake = context.coldWake,
+            trigger = context.trigger,
         ) {
             if (scheduleLabel != null) {
                 sessionLogger.appendAndWait(

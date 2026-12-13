@@ -22,6 +22,7 @@ public final class ServiceManager {
     private static DisplayManager displayManager;
     private static InputManager inputManager;
     private static PowerManager powerManager;
+    private static AlarmManager alarmManager;
     private static StatusBarManager statusBarManager;
     private static ActivityManager activityManager;
     private static CameraManager cameraManager;
@@ -85,6 +86,13 @@ public final class ServiceManager {
             powerManager = PowerManager.create();
         }
         return powerManager;
+    }
+
+    public static AlarmManager getAlarmManager() {
+        if (alarmManager == null) {
+            alarmManager = AlarmManager.create();
+        }
+        return alarmManager;
     }
 
     public static StatusBarManager getStatusBarManager() {

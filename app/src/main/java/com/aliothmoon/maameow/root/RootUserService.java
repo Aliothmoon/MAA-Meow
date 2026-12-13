@@ -30,7 +30,7 @@ public final class RootUserService {
             return null;
         }
 
-        int userId = parsed.uid / 100000;
+        int userId = ProcessNames.userIdOf(parsed.uid);
         callerUserId = userId;
         String appName = parsed.debugName != null ? parsed.debugName : parsed.packageName + ":root_service";
 

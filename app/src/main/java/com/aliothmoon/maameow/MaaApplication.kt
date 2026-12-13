@@ -40,6 +40,7 @@ import com.aliothmoon.maameow.manager.RemoteServiceManager
 import com.aliothmoon.maameow.overlay.OverlayController
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
+import com.aliothmoon.maameow.schedule.service.ScheduleDaemonSync
 import com.aliothmoon.maameow.schedule.service.ScheduleFailureReporter
 import com.aliothmoon.maameow.schedule.service.ShizukuDownMonitor
 import com.aliothmoon.maameow.telemetry.TelemetryController
@@ -140,6 +141,7 @@ class MaaApplication : Application() {
         applicationScope.launch { get<ProcessExitRecorder>().recordSelf() }
         RemoteServiceManager.initialize(this, appSettingsManager, labSettingsManager, pathConfig)
         get<LabRemoteSync>().start()
+        get<ScheduleDaemonSync>().start()
         get<PrimaryScreenKeepOnSync>().start()
         overlayController.setup()
         unifiedStateDispatcher.start()

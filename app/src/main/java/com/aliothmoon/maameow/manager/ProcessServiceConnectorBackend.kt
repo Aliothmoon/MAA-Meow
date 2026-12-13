@@ -12,6 +12,8 @@ import com.aliothmoon.maameow.root.BootstrapRegistry
 import com.aliothmoon.maameow.root.ProcessExit
 import com.aliothmoon.maameow.root.RootServiceBootstrapRegistry
 import com.aliothmoon.maameow.root.RemoteServiceStarter
+import com.aliothmoon.maameow.root.elevatedProcessName
+import com.aliothmoon.maameow.root.userIdOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +76,7 @@ abstract class ProcessServiceConnectorBackend(
     val isConnecting: Boolean get() = activeLaunch?.job?.isActive == true
 
     private val processName: String
-        get() = elevatedProcessName(appContext.packageName, processNameSuffix, appContext.applicationInfo.uid)
+        get() = elevatedProcessName(appContext.packageName, processNameSuffix, userIdOf(appContext.applicationInfo.uid))
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -147,7 +149,7 @@ abstract class ProcessServiceConnectorBackend(
             append(" --uid=").append(Process.myUid())
             append(" --log-file=").append(shellQuote(logFile.absolutePath))
             if (enableCrashRecovery) {
-                val userId = Process.myUid() / PER_USER_RANGE
+                val userId = userIdOf(Process.myUid())
                 val journalFile = RecoveryPaths.journalFile(userId, appContext.packageName)
                 val socketName = RecoveryPaths.leaseSocketName(userId, appContext.packageName)
                 append(" --recovery-file=").append(shellQuote(journalFile.absolutePath))
@@ -314,14 +316,3 @@ abstract class ProcessServiceConnectorBackend(
         const val LAUNCH_LOG_TAIL_BYTES = 65_536
     }
 }
-
-/**
- * 分身等非主用户的实例共用同一个 Shizuku，同名进程会被对方当残留硬杀
- * 主用户保持原名，升级前的残留照清
- */
-internal fun elevatedProcessName(packageName: String, suffix: String, uid: Int): String {
-    val userId = uid / PER_USER_RANGE
-    return if (userId == 0) "$packageName:$suffix" else "$packageName:${suffix}_u$userId"
-}
-
-private const val PER_USER_RANGE = 100_000

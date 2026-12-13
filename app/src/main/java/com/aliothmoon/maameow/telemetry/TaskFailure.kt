@@ -245,6 +245,7 @@ internal data class LaunchFailure(
     val extras: Map<String, Long> = emptyMap(),
     /** 再带启动诊断日志尾巴，连不上的根因在那里 */
     val withBootLogs: Boolean = false,
+    val daemonLog: String? = null,
 ) : Incident {
 
     override val runId: String? get() = null

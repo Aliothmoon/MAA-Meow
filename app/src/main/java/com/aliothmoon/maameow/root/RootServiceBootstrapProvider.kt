@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import com.aliothmoon.maameow.schedule.service.ScheduleDaemonEntry
 import timber.log.Timber
 
 class RootServiceBootstrapProvider : ContentProvider() {
@@ -16,7 +17,8 @@ class RootServiceBootstrapProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
         if (method != RootServiceBootstrapRegistry.METHOD_ATTACH_REMOTE_SERVICE &&
             method != RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP &&
-            method != RootServiceBootstrapRegistry.METHOD_FETCH_LOG_FDS
+            method != RootServiceBootstrapRegistry.METHOD_FETCH_LOG_FDS &&
+            method != ScheduleWakeDaemon.METHOD_TRIGGER
         ) {
             return super.call(method, arg, extras)
         }
@@ -25,6 +27,10 @@ class RootServiceBootstrapProvider : ContentProvider() {
         if (callingUid != Process.SHELL_UID) {
             Timber.w("Rejecting root bootstrap caller uid=%s", callingUid)
             return null
+        }
+
+        if (method == ScheduleWakeDaemon.METHOD_TRIGGER) {
+            return ScheduleDaemonEntry.onTrigger(context ?: return null, extras)
         }
 
         if (method == RootServiceBootstrapRegistry.METHOD_ACK_BOOTSTRAP) {

@@ -103,6 +103,14 @@ internal object TaskEvidence {
             truncated = truncated || readLength < selected
             entries += DiagnosticLog(file.path, file.kind, content, bytes.size.toLong())
         }
+        for (log in start.pulled) {
+            if (selectedRawBytes + log.rawBytes > MAX_LOG_RAW_BYTES) {
+                truncated = true
+                break
+            }
+            selectedRawBytes += log.rawBytes
+            entries += log
+        }
         return DiagnosticLogs(entries, selectedRawBytes, truncated, warnings.distinct().sorted())
     }
 
@@ -176,6 +184,8 @@ internal class EvidenceStart(
     val images: Set<String>?,
     /** 仅取尾部时不额外倒推 prelude */
     val applyPrelude: Boolean = true,
+    /** 取证时从内存直接附加的日志（不写入 debug 目录） */
+    val pulled: List<DiagnosticLog> = emptyList(),
 )
 
 internal class DiagnosticLog(

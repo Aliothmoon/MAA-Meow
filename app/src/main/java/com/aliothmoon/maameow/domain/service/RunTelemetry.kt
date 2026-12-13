@@ -18,6 +18,7 @@ interface RunTelemetry {
         tasks: List<MaaTaskParams>,
         launchSource: RunLaunchSource = RunLaunchSource.MANUAL,
         coldWake: Boolean? = null,
+        trigger: RunTrigger? = null,
     ): String?
 
     fun onTaskRegistered(taskId: Int, params: String)
@@ -62,6 +63,7 @@ data class LaunchOutcome(
     val logFile: String,
     /** 唤醒解锁没成时才有 */
     val unlock: UnlockAttempt? = null,
+    val triggerSource: RunTriggerSource? = null,
 )
 
 /** 一次没成的唤醒解锁；不带凭证本身 */
@@ -93,6 +95,20 @@ enum class RunLaunchSource(val value: String) {
     MANUAL("manual"),
     SCHEDULE("schedule"),
     EXTERNAL("external"),
+}
+
+data class RunTrigger(val source: RunTriggerSource, val delayMs: Long)
+
+enum class RunTriggerSource(val value: String) {
+    ALARM("alarm"),
+    DAEMON("daemon"),
+    DAEMON_ACTIVITY("daemon_activity");
+
+    val byDaemon: Boolean get() = this != ALARM
+
+    companion object {
+        fun of(value: String?): RunTriggerSource = entries.firstOrNull { it.value == value } ?: ALARM
+    }
 }
 
 data class ServiceDeathInfo(

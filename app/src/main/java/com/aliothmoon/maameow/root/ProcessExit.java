@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntConsumer;
 
 /**
- * 提权进程的统一退出口：先起硬期限再清理，清理卡死也一定退出，不留孤儿
+ * 提权进程与定时唤醒守护进程的统一退出口：先起硬期限再清理，清理卡死也一定退出，不留孤儿
  * 用 halt 不用 System.exit：不重跑 shutdown hook，也不会被 hook 卡住
  */
 public final class ProcessExit {
