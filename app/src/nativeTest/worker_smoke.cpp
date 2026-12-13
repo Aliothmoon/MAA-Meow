@@ -402,7 +402,8 @@ int Host(const std::string &lib_dir) {
            fail.reason == whost::ExitReason::kNone, "launch failure exit=%d reason=%d", fail.value, (int) fail.reason);
     EXPECT(fail.stderr_tail.find("dlopen libmaaworker") != std::string::npos, "stderr captured: %s",
            fail.stderr_tail.c_str());
-    EXPECT(err.find("exit 90") != std::string::npos && err.find("dlopen libmaaworker") != std::string::npos,
+    EXPECT(err.find("exit 90") != std::string::npos && err.find("dlopen libmaaworker") != std::string::npos &&
+           err.find("step=attach_status") != std::string::npos && err.find("stage=dlopen_worker") != std::string::npos,
            "start error detail: %s", err.c_str());
     EXPECT(l.WaitExit(6, &ex) && ex.pid == fail.pid && ex.stderr_tail == fail.stderr_tail, "exit record carries stderr");
     EXPECT(!host.Alive(), "no worker after failed start");

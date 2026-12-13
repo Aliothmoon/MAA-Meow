@@ -41,7 +41,7 @@ std::vector<std::string> BuildEnv(const std::string &lib_dir) {
 
 } // namespace
 
-bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, std::string *err) {
+bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, std::string *err, int status_fd) {
     int ctrl[2] = {-1, -1}, bridge[2] = {-1, -1}, event[2] = {-1, -1}, life[2] = {-1, -1};
     auto cleanup = [&] {
         for (int *p: {ctrl, bridge, event, life}) {
@@ -64,13 +64,15 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
             if (fd >= 0) close(fd);
         }
     };
-    // stderr 源也挪到 ≥10 的副本：落在 0..2 会被前面的 addopen 覆盖，或同号 dup2 留着 CLOEXEC
+    // stderr 与可选状态页源也挪到 ≥10 的副本：落在 0..7 会被前面的 addopen/adddup2 覆盖，或同号 dup2 留着 CLOEXEC
     int err_src = stderr_fd >= 0 ? fcntl(stderr_fd, F_DUPFD_CLOEXEC, 10) : -1;
+    int status_src = status_fd >= 0 ? fcntl(status_fd, F_DUPFD_CLOEXEC, 10) : -1;
     for (int fd: child) {
-        if (fd < 0 || (stderr_fd >= 0 && err_src < 0)) {
+        if (fd < 0 || (stderr_fd >= 0 && err_src < 0) || (status_fd >= 0 && status_src < 0)) {
             *err = "move fds failed";
             close_child();
             CloseIf(err_src);
+            CloseIf(status_src);
             cleanup();
             return false;
         }
@@ -84,6 +86,7 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
     else posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
     const int targets[4] = {wproto::kFdCtrl, wproto::kFdBridge, wproto::kFdEvent, wproto::kFdLifeline};
     for (int i = 0; i < 4; ++i) posix_spawn_file_actions_adddup2(&fa, child[i], targets[i]);
+    if (status_src >= 0) posix_spawn_file_actions_adddup2(&fa, status_src, wproto::kFdStatus);
 
     posix_spawnattr_t attr;
     posix_spawnattr_init(&attr);
@@ -104,7 +107,13 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
     for (auto &s: env) envp.push_back(s.data());
     envp.push_back(nullptr);
     std::string arg1 = lib_dir;
-    char *argv[] = {const_cast<char *>(exe.c_str()), arg1.data(), nullptr};
+    std::string arg2 = "--status-fd";
+    char *argv[] = {
+            const_cast<char *>(exe.c_str()),
+            arg1.data(),
+            status_src >= 0 ? arg2.data() : nullptr,
+            nullptr,
+    };
 
     pid_t pid = -1;
     const int rc = posix_spawn(&pid, exe.c_str(), &fa, &attr, argv, envp.data());
@@ -112,6 +121,7 @@ bool SpawnWorker(const std::string &lib_dir, int stderr_fd, SpawnedWorker *out, 
     posix_spawnattr_destroy(&attr);
     close_child();
     CloseIf(err_src);
+    CloseIf(status_src);
     if (rc != 0) {
         *err = "posix_spawn " + exe + ": " + std::strerror(rc);
         cleanup();

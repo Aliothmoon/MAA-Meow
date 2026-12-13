@@ -1,6 +1,7 @@
 #include "vfs_hooks.h"
 
 #include "crash_guard.h"
+#include "worker_proto.h"
 #include "vfs_fd.h"
 #include "vfs_ops.h"
 #include "vfs_table.h"
@@ -423,10 +424,12 @@ bool InitShadowHook(std::string *err) {
 
 } // namespace
 
-bool InstallHooks(std::string *err) {
+bool InstallHooks(std::string *err, void (*on_stage)(int32_t)) {
     static std::atomic<bool> installed{false};
     if (installed.load(std::memory_order_acquire)) return true;
+    if (on_stage) on_stage(wproto::kStageShadowHook);
     if (!InitShadowHook(err)) return false;
+    if (on_stage) on_stage(wproto::kStageByteHook);
     const int rc = bytehook_init(BYTEHOOK_MODE_AUTOMATIC, false);
     if (rc != BYTEHOOK_STATUS_CODE_OK) {
         *err = "bytehook_init rc=" + std::to_string(rc);
@@ -474,6 +477,7 @@ bool InstallHooks(std::string *err) {
         }
         stubs.push_back(stub);
     }
+    if (on_stage) on_stage(wproto::kStageCrashInit);
     crash::Init();
     installed.store(true, std::memory_order_release);
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "installed %zu hooks", stubs.size());

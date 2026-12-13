@@ -105,4 +105,28 @@ class CoreWireContractTest {
         assertTrue(!bad.payload.ok)
         assertEquals(CoreWire.STATUS_WORKER_GONE, CoreWire.Reply(ByteArray(0)).status)
     }
+
+    @Test
+    fun `main_c boot stage constants match worker_proto`() {
+        val mainC = sequenceOf(
+            File("src/main/native/worker/main.c"),
+            File("app/src/main/native/worker/main.c"),
+        ).firstOrNull { it.isFile }
+        assertNotNull("worker/main.c not found", mainC)
+        val text = mainC!!.readText()
+        fun cMacro(name: String): Int = Regex("""#define\s+$name\s+(\d+)""")
+            .find(text)?.groupValues?.get(1)?.toInt()
+            ?: error("macro $name not found in main.c")
+        fun protoConst(name: String): Int = Regex("""inline constexpr (?:int|size_t) $name = (\d+);""")
+            .find(header)?.groupValues?.get(1)?.toInt()
+            ?: error("const $name not found in worker_proto.h")
+
+        val stages = enumValues("BootStage")
+        assertEquals(protoConst("kFdStatus"), cMacro("FD_STATUS"))
+        assertEquals(protoConst("kFirstFreeFd"), cMacro("FIRST_FREE_FD"))
+        assertEquals(protoConst("kStatusPageSize"), cMacro("STATUS_PAGE_SIZE"))
+        assertEquals(stages["kStageMain"], cMacro("STAGE_MAIN"))
+        assertEquals(stages["kStageDlopenWorker"], cMacro("STAGE_DLOPEN_WORKER"))
+        assertTrue(header.contains("offsetof(StatusPage, boot_stage) == ${cMacro("BOOT_STAGE_OFFSET")}"))
+    }
 }

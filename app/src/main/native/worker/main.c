@@ -8,16 +8,29 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
 #define TAG "MaaWorker"
+#define FD_STATUS 7
 #define FIRST_FREE_FD 7
 #define EXIT_LAUNCH_FAILED 90
+#define STATUS_PAGE_SIZE 4096
+#define BOOT_STAGE_OFFSET 12
+#define STAGE_MAIN 1
+#define STAGE_DLOPEN_WORKER 2
+
+static void set_boot_stage(void *page, int32_t stage) {
+    if (!page) return;
+    int32_t *slot = (int32_t *) ((char *) page + BOOT_STAGE_OFFSET);
+    __atomic_store_n(slot, stage, __ATOMIC_RELEASE);
+}
 
 #ifndef __NR_close_range
 #define __NR_close_range 436
@@ -43,6 +56,16 @@ static int fail(const char *what, const char *detail) {
 }
 
 int main(int argc, char **argv) {
+    // 在 close_extra_fds 前映射状态页并关闭 fd 7
+    void *status_page = NULL;
+    if (argc >= 3 && strcmp(argv[2], "--status-fd") == 0) {
+        void *p = mmap(NULL, STATUS_PAGE_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, FD_STATUS, 0);
+        close(FD_STATUS);
+        if (p != MAP_FAILED) {
+            status_page = p;
+            set_boot_stage(status_page, STAGE_MAIN);
+        }
+    }
     // linker 启动时已读过它，之后的 dlopen 仍按它搜索；MaaCore fork 出的子进程不再继承
     unsetenv("LD_LIBRARY_PATH");
     close_extra_fds();
@@ -57,9 +80,10 @@ int main(int argc, char **argv) {
     if (snprintf(path, sizeof(path), "%s/libmaaworker.so", argv[1]) >= (int) sizeof(path)) {
         return fail("path too long", argv[1]);
     }
+    set_boot_stage(status_page, STAGE_DLOPEN_WORKER);
     void *h = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!h) return fail("dlopen libmaaworker", dlerror());
-    int (*entry)(const char *) = (int (*)(const char *)) dlsym(h, "MaaWorkerMain");
+    int (*entry)(const char *, void *) = (int (*)(const char *, void *)) dlsym(h, "MaaWorkerMain");
     if (!entry) return fail("dlsym MaaWorkerMain", dlerror());
-    return entry(argv[1]);
+    return entry(argv[1], status_page);
 }

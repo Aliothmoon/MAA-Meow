@@ -23,6 +23,7 @@ inline constexpr int kFdCtrl = 3;
 inline constexpr int kFdBridge = 4;
 inline constexpr int kFdEvent = 5;
 inline constexpr int kFdLifeline = 6;
+inline constexpr int kFdStatus = 7;
 inline constexpr int kFirstFreeFd = 7;
 
 // worker 退出码；被信号终止与 127（exec 失败）由宿主按 waitpid 结果区分
@@ -148,14 +149,46 @@ struct MountEntry {
 inline constexpr uint32_t kStatusMagic = 0x54415453u; // 'STAT'
 inline constexpr size_t kStatusPageSize = 4096;
 
+enum BootStage : int32_t {
+    kStageNone = 0,
+    kStageMain = 1,
+    kStageDlopenWorker = 2,
+    kStageWorkerEntry = 3,
+    kStageShadowHook = 4,
+    kStageByteHook = 5,
+    kStageCrashInit = 6,
+    kStageDlopenCore = 7,
+    kStageCtrlLoop = 8,
+    kStageStatusAttached = 9,
+    kStageHello = 10,
+};
+
+inline const char *BootStageName(int32_t stage) {
+    switch (stage) {
+        case kStageNone: return "none";
+        case kStageMain: return "main";
+        case kStageDlopenWorker: return "dlopen_worker";
+        case kStageWorkerEntry: return "worker_entry";
+        case kStageShadowHook: return "shadowhook";
+        case kStageByteHook: return "bytehook";
+        case kStageCrashInit: return "crash_init";
+        case kStageDlopenCore: return "dlopen_core";
+        case kStageCtrlLoop: return "ctrl_loop";
+        case kStageStatusAttached: return "status_attached";
+        case kStageHello: return "hello";
+        default: return "unknown";
+    }
+}
+
 struct StatusPage {
     uint32_t magic;
     uint32_t version;
     int32_t crash_signal;      // 0 表示未进入崩溃处理；只用原子内建读写
-    int32_t reserved0;
+    int32_t boot_stage;        // BootStage，main.c 按偏移 12 写入
     int64_t crash_time_ms;     // CLOCK_MONOTONIC
 };
 static_assert(sizeof(StatusPage) <= kStatusPageSize, "StatusPage fits a page");
+static_assert(offsetof(StatusPage, boot_stage) == 12, "boot_stage offset must match main.c");
 
 // ── asst.ctl（32 字节，单次 pwrite）──
 

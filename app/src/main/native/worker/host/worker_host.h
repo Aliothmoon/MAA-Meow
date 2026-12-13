@@ -78,6 +78,9 @@ private:
     std::shared_ptr<Session> session_;
 };
 
+std::string FormatProcStatus(std::string_view status_text);
+std::string ReadProcDiag(pid_t pid);
+
 } // namespace maameow::whost
 
 #endif // MAAMEOW_WORKER_HOST_H

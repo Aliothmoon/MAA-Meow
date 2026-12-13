@@ -24,6 +24,13 @@ using wproto::Writer;
 namespace {
 
 std::mutex g_ctrl_send_mu;
+wproto::StatusPage *g_status_page = nullptr;
+
+void SetBootStage(int32_t stage) {
+    if (g_status_page) {
+        __atomic_store_n(&g_status_page->boot_stage, stage, __ATOMIC_RELEASE);
+    }
+}
 
 void Reply(const Message &req, int32_t status, const Writer &w = {}) {
     if (req.hdr.flags & wproto::kFlagNoReply) return;
@@ -90,14 +97,25 @@ void HandleMountLayers(Message &msg) {
 
 void HandleAttachStatusPage(Message &msg) {
     const int fd = msg.TakeFd(0);
-    void *p = fd >= 0 ? mmap(nullptr, wproto::kStatusPageSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
-                      : MAP_FAILED;
-    if (fd >= 0) close(fd);
+    if (fd < 0) {
+        Reply(msg, wproto::kFailed);
+        return;
+    }
+    if (g_status_page) {
+        close(fd);
+        SetBootStage(wproto::kStageStatusAttached);
+        Reply(msg, wproto::kOk);
+        return;
+    }
+    void *p = mmap(nullptr, wproto::kStatusPageSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
     if (p == MAP_FAILED) {
         Reply(msg, wproto::kFailed);
         return;
     }
+    g_status_page = static_cast<wproto::StatusPage *>(p);
     crash::AttachStatusPage(p);
+    SetBootStage(wproto::kStageStatusAttached);
     Reply(msg, wproto::kOk);
 }
 
@@ -224,6 +242,7 @@ void Dispatch(Message msg) {
     Reader r(msg.payload);
     switch (msg.hdr.type) {
         case wproto::kHello:
+            SetBootStage(wproto::kStageHello);
             Reply(msg, wproto::kOk, Writer().i32(getpid()));
             return;
         case wproto::kPing:
@@ -277,22 +296,29 @@ void WatchLifeline() {
 
 } // namespace
 
-extern "C" __attribute__((visibility("default"))) int MaaWorkerMain(const char *lib_dir) {
+extern "C" __attribute__((visibility("default"))) int MaaWorkerMain(const char *lib_dir, void *status_page) {
+    if (status_page) {
+        g_status_page = static_cast<wproto::StatusPage *>(status_page);
+        crash::AttachStatusPage(status_page);
+    }
+    SetBootStage(wproto::kStageWorkerEntry);
     WLOGI("worker start pid=%d lib_dir=%s", getpid(), lib_dir);
     if (fcntl(wproto::kFdLifeline, F_GETFD) >= 0) std::thread(WatchLifeline).detach();
 
     std::string err;
-    if (!vfs::InstallHooks(&err)) {
+    if (!vfs::InstallHooks(&err, SetBootStage)) {
         WLOGE("InstallHooks: %s", err.c_str());
         fprintf(stderr, "InstallHooks: %s\n", err.c_str());
         return wproto::kExitHookUnsupported;
     }
+    SetBootStage(wproto::kStageDlopenCore);
     if (!core::Load(std::string(lib_dir) + "/libMaaCore.so", &err)) {
         WLOGE("load MaaCore: %s", err.c_str());
         fprintf(stderr, "load MaaCore: %s\n", err.c_str());
         return wproto::kExitCoreLoadFailed;
     }
     WLOGI("MaaCore %s loaded", core::Version());
+    SetBootStage(wproto::kStageCtrlLoop);
 
     for (;;) {
         Message msg;

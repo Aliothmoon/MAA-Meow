@@ -11,10 +11,12 @@
 #include <condition_variable>
 #include <csignal>
 #include <cstring>
+#include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <ctime>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -53,7 +55,126 @@ std::string OneLine(std::string s) {
     return out;
 }
 
+std::string_view Trim(std::string_view s) {
+    while (!s.empty() && (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n')) {
+        s.remove_prefix(1);
+    }
+    while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) {
+        s.remove_suffix(1);
+    }
+    return s;
+}
+
+bool ReadSmallFile(const std::string &path, std::string *out, int *err_out = nullptr, size_t limit = 8192) {
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        if (err_out) *err_out = errno;
+        return false;
+    }
+    out->clear();
+    char buf[1024];
+    while (out->size() < limit) {
+        const size_t want = std::min(sizeof(buf), limit - out->size());
+        const ssize_t n = read(fd, buf, want);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        out->append(buf, static_cast<size_t>(n));
+    }
+    close(fd);
+    return true;
+}
+
+void AppendDiag(std::string *dst, std::string_view item) {
+    if (item.empty()) return;
+    if (!dst->empty()) *dst += ' ';
+    dst->append(item);
+}
+
 } // namespace
+
+std::string FormatProcStatus(std::string_view status_text) {
+    struct Field {
+        std::string_view prefix;
+        std::string_view label;
+    };
+    static constexpr Field kFields[] = {
+            {"State:", "state"},
+            {"PPid:", "ppid"},
+            {"TracerPid:", "tracer"},
+            {"Threads:", "threads"},
+            {"SigPnd:", "sigpnd"},
+            {"ShdPnd:", "shdpnd"},
+            {"SigBlk:", "sigblk"},
+    };
+    std::string out;
+    size_t pos = 0;
+    while (pos < status_text.size()) {
+        size_t end = status_text.find('\n', pos);
+        if (end == std::string_view::npos) end = status_text.size();
+        const std::string_view line = status_text.substr(pos, end - pos);
+        pos = end + 1;
+        for (const auto &f: kFields) {
+            if (line.size() >= f.prefix.size() && line.substr(0, f.prefix.size()) == f.prefix) {
+                const std::string_view val = Trim(line.substr(f.prefix.size()));
+                if (!val.empty()) {
+                    if (!out.empty()) out += ' ';
+                    out.append(f.label);
+                    out += '=';
+                    out.append(val);
+                }
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+std::string ReadProcDiag(pid_t pid) {
+    if (pid <= 0) return {};
+    const std::string base = "/proc/" + std::to_string(pid);
+    std::string status_raw;
+    int open_err = 0;
+    if (!ReadSmallFile(base + "/status", &status_raw, &open_err)) {
+        return "proc_errno=" + std::to_string(open_err);
+    }
+    std::string out = FormatProcStatus(status_raw);
+    std::string wchan;
+    if (ReadSmallFile(base + "/wchan", &wchan, nullptr, 128)) {
+        const std::string_view w = Trim(wchan);
+        if (!w.empty()) AppendDiag(&out, std::string("wchan=") + std::string(w));
+    }
+    DIR *d = opendir((base + "/task").c_str());
+    if (d) {
+        const std::string self_tid = std::to_string(pid);
+        std::string tasks;
+        int shown = 0;
+        while (dirent *e = readdir(d)) {
+            if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+            if (self_tid == e->d_name) continue;
+            if (shown >= 4) break;
+            const std::string tbase = base + "/task/" + e->d_name;
+            std::string tw, tcomm;
+            if (!ReadSmallFile(tbase + "/wchan", &tw, nullptr, 128)) continue;
+            const std::string_view w = Trim(tw);
+            if (w.empty() || w == "0") continue;
+            ReadSmallFile(tbase + "/comm", &tcomm, nullptr, 64);
+            const std::string_view c = Trim(tcomm);
+            if (!tasks.empty()) tasks += ',';
+            tasks += e->d_name;
+            if (!c.empty()) {
+                tasks += '(';
+                tasks.append(c);
+                tasks += ')';
+            }
+            tasks += ':';
+            tasks.append(w);
+            ++shown;
+        }
+        closedir(d);
+        if (!tasks.empty()) AppendDiag(&out, "tasks=[" + tasks + "]");
+    }
+    return out;
+}
 
 // 一个 worker 进程的全部状态；各线程持有 shared_ptr，最后一个退出时关 fd
 class Session : public std::enable_shared_from_this<Session> {
@@ -66,11 +187,13 @@ public:
     std::mutex send_mu;
     std::mutex mu;
     std::condition_variable cv;
+    std::condition_variable watch_cv;
     std::unordered_map<uint32_t, std::shared_ptr<Pending>> pending;
     uint32_t next_id = 0;
     bool dead = false;           // ctrl 不可用
     bool ready = false;          // kHello 已完成，之后才做心跳检测
     bool exited = false;         // 已确认进程退出（尚未回收或已回收）
+    bool abandoned = false;
     bool events_drained = false;
     uint32_t ping_id = 0;
     int64_t ping_sent_ms = 0;
@@ -101,12 +224,39 @@ public:
     }
 
     // 只在进程未回收前发信号，避免误杀复用的 pid
-    void KillWith(ExitReason r) {
+    int KillWith(ExitReason r) {
         std::lock_guard lock(mu);
-        if (exited) return;
+        if (exited) return 0;
         int32_t expected = 0;
         reason.compare_exchange_strong(expected, static_cast<int32_t>(r));
-        kill(w.pid, SIGKILL);
+        if (kill(w.pid, SIGKILL) != 0 && errno != ESRCH) {
+            const int err = errno;
+            HLOGW("kill(%d, SIGKILL) failed: %s (%d)", w.pid, std::strerror(err), err);
+            return err;
+        }
+        return 0;
+    }
+
+    std::string StderrTail() {
+        std::lock_guard lock(mu);
+        return OneLine(err_tail);
+    }
+
+    // 只 shutdown 不 close，避免与阻塞在 recvmsg 的读线程竞态复用 fd
+    void Abandon() {
+        {
+            std::lock_guard lock(mu);
+            abandoned = true;
+            if (w.lifeline >= 0) {
+                close(w.lifeline);
+                w.lifeline = -1;
+            }
+            cv.notify_all();
+            watch_cv.notify_all();
+        }
+        if (w.ctrl >= 0) shutdown(w.ctrl, SHUT_RDWR);
+        if (w.bridge >= 0) shutdown(w.bridge, SHUT_RDWR);
+        if (w.event >= 0) shutdown(w.event, SHUT_RDWR);
     }
 
     Reply Call(uint8_t type, const std::vector<uint8_t> &payload, const std::vector<int> &fds, int timeout_ms) {
@@ -179,7 +329,7 @@ public:
         MarkDead();
         // 进程退出时 ctrl 跟着断，退出确认很快就到；断了进程却还在（协议错乱）就再也管不了它，杀掉
         std::unique_lock lock(mu);
-        if (!cv.wait_for(lock, std::chrono::seconds(1), [&] { return exited; })) {
+        if (!cv.wait_for(lock, std::chrono::seconds(1), [&] { return exited || abandoned; })) {
             lock.unlock();
             HLOGW("worker %d ctrl broken while alive, killing", w.pid);
             KillWith(ExitReason::kKilled);
@@ -208,6 +358,7 @@ public:
         for (;;) {
             {
                 std::lock_guard lock(mu);
+                if (abandoned) break;
                 if (exited && exited_ms == 0) exited_ms = MonoMs();
             }
             if (exited_ms != 0 && MonoMs() - exited_ms > kDrainWaitMs) break;
@@ -249,16 +400,25 @@ public:
         do {
             rc = waitid(P_PID, static_cast<id_t>(w.pid), &si, WEXITED | WNOWAIT);
         } while (rc < 0 && errno == EINTR);
+        if (rc < 0) {
+            const int err = errno;
+            HLOGW("waitid(%d) failed: %s (%d)", w.pid, std::strerror(err), err);
+        }
         {
             std::lock_guard lock(mu);
             exited = true;
             cv.notify_all();
+            watch_cv.notify_all();
         }
         int status = 0;
         pid_t r;
         do {
             r = waitpid(w.pid, &status, 0);
         } while (r < 0 && errno == EINTR);
+        if (r != w.pid) {
+            const int err = errno;
+            HLOGW("waitpid(%d) failed: rc=%d %s (%d)", w.pid, static_cast<int>(r), std::strerror(err), err);
+        }
 
         ExitInfo info;
         info.pid = w.pid;
@@ -289,13 +449,14 @@ public:
 
     void Watchdog() {
         for (;;) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            {
+                std::unique_lock lock(mu);
+                if (watch_cv.wait_for(lock, std::chrono::milliseconds(250), [&] { return exited || abandoned; })) {
+                    return;
+                }
+            }
             const int64_t now = MonoMs();
             uint32_t ping = 0;
-            {
-                std::lock_guard lock(mu);
-                if (exited) return;
-            }
             if (page && __atomic_load_n(&page->crash_signal, __ATOMIC_ACQUIRE) != 0) {
                 // 崩溃处理里加锁、分配内存，可能死锁在那里
                 if (now - __atomic_load_n(&page->crash_time_ms, __ATOMIC_ACQUIRE) > opts.crash_hang_ms) {
@@ -385,6 +546,7 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
         *err = "mmap status page failed";
         return false;
     }
+    std::memset(page, 0, wproto::kStatusPageSize);
     s->page = static_cast<wproto::StatusPage *>(page);
 
     int err_pipe[2];
@@ -393,7 +555,7 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
         close(page_fd);
         return false;
     }
-    const bool spawned = SpawnWorker(lib_dir, err_pipe[1], &s->w, err);
+    const bool spawned = SpawnWorker(lib_dir, err_pipe[1], &s->w, err, page_fd);
     close(err_pipe[1]);
     if (!spawned) {
         close(err_pipe[0]);
@@ -409,20 +571,42 @@ bool WorkerHost::Start(const std::string &lib_dir, Listener *listener, const Hos
     std::thread([s] { s->BridgeServer(); }).detach();
     std::thread([s] { s->Watchdog(); }).detach();
 
-    const Reply attach = s->Call(wproto::kAttachStatusPage, {}, {page_fd}, opts.ready_timeout_ms);
+    const char *step = "attach_status";
+    Reply hello = s->Call(wproto::kAttachStatusPage, {}, {page_fd}, opts.ready_timeout_ms);
     close(page_fd);
-    const Reply hello = attach.status == wproto::kOk
-                        ? s->Call(wproto::kHello, {}, {}, opts.ready_timeout_ms) : attach;
+    if (hello.status == wproto::kOk) {
+        step = "hello";
+        hello = s->Call(wproto::kHello, {}, {}, opts.ready_timeout_ms);
+    }
     if (hello.status != wproto::kOk) {
-        *err = "worker not ready, status=" + std::to_string(hello.status);
+        const int32_t stage = __atomic_load_n(&s->page->boot_stage, __ATOMIC_ACQUIRE);
+        const int32_t crash_sig = __atomic_load_n(&s->page->crash_signal, __ATOMIC_ACQUIRE);
+        *err = "worker not ready, status=" + std::to_string(hello.status) +
+               ", step=" + step +
+               ", pid=" + std::to_string(s->w.pid) +
+               ", stage=" + wproto::BootStageName(stage);
+        if (crash_sig != 0) *err += ", crash_sig=" + std::to_string(crash_sig);
         // ctrl 断了多半是进程已经没了（自己退或被 LMK 杀），先等它落地，免得把别人的 SIGKILL 记成宿主杀的
         if (hello.status == wproto::kWorkerGone) s->AwaitExit(1000);
-        s->KillWith(ExitReason::kKilled);
+        const int kill_err = s->KillWith(ExitReason::kKilled);
+        if (kill_err != 0) *err += ", kill_errno=" + std::to_string(kill_err);
         ExitInfo ex;
         if (s->AwaitReaped(opts.crash_hang_ms + kDrainWaitMs, &ex)) {
             *err += (ex.signaled ? ", signal " : ", exit ") + std::to_string(ex.value);
             if (!ex.stderr_tail.empty()) *err += ", stderr: " + ex.stderr_tail;
             if (exit) *exit = std::move(ex);
+        } else {
+            const int32_t stage_after = __atomic_load_n(&s->page->boot_stage, __ATOMIC_ACQUIRE);
+            if (stage_after != stage) {
+                *err += ", stage_after=";
+                *err += wproto::BootStageName(stage_after);
+            }
+            const std::string diag = ReadProcDiag(s->w.pid);
+            *err += ", unreaped";
+            if (!diag.empty()) *err += " (" + diag + ")";
+            const std::string tail = s->StderrTail();
+            if (!tail.empty()) *err += ", stderr: " + tail;
+            s->Abandon();
         }
         return false;
     }

@@ -19,6 +19,18 @@ class WorkerStartFailureTest {
     }
 
     @Test
+    fun `握手超时且未回收的现场诊断`() {
+        val e = workerStartFailure(
+            """{"error":"worker not ready, status=-7, step=attach_status, pid=14580, stage=dlopen_core, unreaped (state=D (disk sleep) ppid=14524 tracer=0 threads=2 wchan=wait_for_completion), stderr: partial"}"""
+        )
+        assertNull(e.exit)
+        assertTrue(!e.environmentUnsupported)
+        assertTrue(e.message!!.contains("step=attach_status"))
+        assertTrue(e.message!!.contains("stage=dlopen_core"))
+        assertTrue(e.message!!.contains("wchan=wait_for_completion"))
+    }
+
+    @Test
     fun `没等到退出时只有 error`() {
         val e = workerStartFailure("""{"error":"posix_spawn: Permission denied"}""")
         assertNull(e.exit)
