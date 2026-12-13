@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -363,7 +362,7 @@ fun FightConfigPanel(
                                             maximum = FightConfig.MEDICINE_EXPIRE_DAYS_MAX,
                                             modifier = Modifier
                                                 .fillMaxWidth(0.5f)
-                                                .height(56.dp)
+                                                .padding(top = 4.dp)
                                         )
                                         Text(
                                             text = stringResource(R.string.panel_fight_medicine_expire_days_tip),
