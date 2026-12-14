@@ -415,7 +415,9 @@ abstract class VerifyDualAbiNativeLibCountTask : DefaultTask() {
 }
 
 androidComponents {
-    val dualAbi = "arm64-v8a" in nativeAbis && "x86_64" in nativeAbis
+    // IDE 运行会注入 android.injected.build.abi，AGP 只编单个 ABI 的 CMake，但 mergeNativeLibs 仍含其他 ABI 预编译库
+    val injectedAbi = providers.gradleProperty("android.injected.build.abi").orNull?.trim().orEmpty()
+    val dualAbi = injectedAbi.isEmpty() && "arm64-v8a" in nativeAbis && "x86_64" in nativeAbis
     onVariants { variant ->
         val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
         val genTask = tasks.register(
