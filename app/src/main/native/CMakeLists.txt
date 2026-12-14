@@ -85,6 +85,8 @@ add_library(bridge SHARED
         bridge_shm.h
         bridge_frame_buffer.h
         bridge_frame_buffer.cpp
+        bridge_pixels.h
+        bridge_pixels.cpp
         bridge_preview.h
         bridge_preview.cpp
         bridge_capture.h
@@ -102,6 +104,7 @@ target_include_directories(bridge PRIVATE
 set_source_files_properties(
         bridge.cpp
         bridge_frame_buffer.cpp
+        bridge_pixels.cpp
         bridge_preview.cpp
         bridge_capture.cpp
         PROPERTIES COMPILE_OPTIONS "-O2")

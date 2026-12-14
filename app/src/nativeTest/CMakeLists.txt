@@ -8,6 +8,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(NATIVE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../main/native)
 
+add_executable(bridge_pixels_test
+        bridge_pixels_test.cpp
+        ${NATIVE_SRC}/bridge_pixels.cpp)
+target_include_directories(bridge_pixels_test PRIVATE ${NATIVE_SRC})
+target_compile_options(bridge_pixels_test PRIVATE -O2)
+
 add_executable(worker_wire_test
         worker_wire_test.cpp
         ${NATIVE_SRC}/worker/worker_wire.cpp)
