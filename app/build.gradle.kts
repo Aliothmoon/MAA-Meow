@@ -370,7 +370,52 @@ abstract class GenerateAchievementStringResTask : DefaultTask() {
     }
 }
 
+abstract class VerifyDualAbiNativeLibCountTask : DefaultTask() {
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val mergedNativeLibsDir: DirectoryProperty
+
+    @get:OutputFile
+    abstract val markerFile: RegularFileProperty
+
+    @TaskAction
+    fun verify() {
+        val libRoot = mergedNativeLibsDir.get().asFile.resolve("lib")
+        val arm64 = libRoot.resolve("arm64-v8a").listFiles { f -> f.isFile && f.extension == "so" }
+            ?.map { it.name }?.sorted().orEmpty()
+        val x8664 = libRoot.resolve("x86_64").listFiles { f -> f.isFile && f.extension == "so" }
+            ?.map { it.name }?.sorted().orEmpty()
+
+        if (arm64.isEmpty() || x8664.isEmpty()) {
+            throw GradleException(
+                "双 ABI 原生库目录异常：arm64-v8a=${arm64.size}, x86_64=${x8664.size} ($libRoot)"
+            )
+        }
+        if (x8664.size < arm64.size) {
+            val onlyArm64 = arm64 - x8664.toSet()
+            val onlyX64 = x8664 - arm64.toSet()
+            throw GradleException(
+                "x86_64 .so 数量 (${x8664.size}) 少于 arm64-v8a (${arm64.size})，" +
+                    "MuMu 等模拟器会把双 ABI 包错选为 arm64-v8a；" +
+                    "请更新 app/src/main/native/CMakeLists.txt 中的 abi_pad 占位库 " +
+                    "(only arm64=$onlyArm64, only x86_64=$onlyX64)"
+            )
+        }
+        if (x8664.size > arm64.size) {
+            logger.warn(
+                "[ABI] x86_64 .so 数量 (${x8664.size}) 多于 arm64-v8a (${arm64.size})，可清理多余 abi_pad 占位库"
+            )
+        }
+        markerFile.get().asFile.apply {
+            parentFile.mkdirs()
+            writeText("arm64-v8a=${arm64.size}\nx86_64=${x8664.size}\n")
+        }
+    }
+}
+
 androidComponents {
+    val dualAbi = "arm64-v8a" in nativeAbis && "x86_64" in nativeAbis
     onVariants { variant ->
         val variantName = variant.name.replaceFirstChar { it.uppercaseChar() }
         val genTask = tasks.register(
@@ -383,5 +428,31 @@ androidComponents {
             stringsFile.set(layout.projectDirectory.file("src/main/res/values/strings.xml"))
         }
         variant.sources.kotlin?.addGeneratedSourceDirectory(genTask) { it.outputDir }
+
+        if (dualAbi) {
+            val mergeTaskName = "merge${variantName}NativeLibs"
+            val verifyAbiTask = tasks.register(
+                "verify${variantName}DualAbiNativeLibCount",
+                VerifyDualAbiNativeLibCountTask::class.java,
+            ) {
+                description = "Ensure x86_64 has at least as many .so files as arm64-v8a"
+                group = "verification"
+                dependsOn(mergeTaskName)
+                mergedNativeLibsDir.set(
+                    layout.buildDirectory.dir(
+                        "intermediates/merged_native_libs/${variant.name}/$mergeTaskName/out"
+                    )
+                )
+                markerFile.set(
+                    layout.buildDirectory.file("intermediates/abi_lib_count/${variant.name}/verified.txt")
+                )
+            }
+            tasks.matching { it.name == mergeTaskName }.configureEach {
+                finalizedBy(verifyAbiTask)
+            }
+            tasks.matching { it.name == "package${variantName}" }.configureEach {
+                dependsOn(verifyAbiTask)
+            }
+        }
     }
 }

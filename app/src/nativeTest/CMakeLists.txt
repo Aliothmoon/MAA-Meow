@@ -34,6 +34,12 @@ add_executable(worker_host_test
 target_include_directories(worker_host_test PRIVATE ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/host .)
 target_link_libraries(worker_host_test android log)
 
+add_executable(meowlog_test
+        meowlog_test.cpp
+        ${NATIVE_SRC}/meowlog/meowlog.cpp)
+target_include_directories(meowlog_test PRIVATE ${NATIVE_SRC}/meowlog .)
+target_link_libraries(meowlog_test log dl)
+
 # 冒烟测试：要装好的 App 与参数，只由 native_tests.py --smoke 运行
 add_executable(worker_smoke
         worker_smoke.cpp

@@ -8,10 +8,12 @@
 #include <cstring>
 #include <ctime>
 #include <dlfcn.h>
+#include <elf.h>
 #include <fcntl.h>
 #include <jni.h>
 #include <pthread.h>
 #include <sys/stat.h>
+#include <sys/system_properties.h>
 #include <sys/uio.h>
 #include <unistd.h>
 
@@ -394,12 +396,61 @@ void meow_liblog_callback(const struct __android_log_message *m) {
     }
 }
 
+// Native Bridge 下注册全局 liblog 回调会让无转译 TLS 的宿主线程崩溃
+const char *native_bridge_reason(const void *set_logger_sym) {
+    Dl_info info{};
+    if (dladdr(set_logger_sym, &info) != 0 && info.dli_fname) {
+        if (std::strstr(info.dli_fname, "/nb/") != nullptr ||
+            std::strstr(info.dli_fname, "/arm64/") != nullptr ||
+            std::strstr(info.dli_fname, "/arm/") != nullptr) {
+            return "dladdr";
+        }
+    }
+
+#if defined(__aarch64__) || defined(__arm__)
+    // 未开 bridge 直接返回，避免真机读 /proc/self/exe (zygote_exec)
+    char nb[PROP_VALUE_MAX] = {};
+    if (__system_property_get("ro.dalvik.vm.native.bridge", nb) <= 0 ||
+        (nb[0] == '0' && nb[1] == '\0')) {
+        return nullptr;
+    }
+
+    int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        unsigned char hdr[20] = {};
+        ssize_t n = read(fd, hdr, sizeof(hdr));
+        close(fd);
+        if (n == static_cast<ssize_t>(sizeof(hdr)) &&
+            hdr[0] == 0x7f && hdr[1] == 'E' && hdr[2] == 'L' && hdr[3] == 'F') {
+            uint16_t e_machine = static_cast<uint16_t>(hdr[18]) |
+                                 (static_cast<uint16_t>(hdr[19]) << 8);
+#if defined(__aarch64__)
+            if (e_machine != EM_AARCH64) return "exe";
+#elif defined(__arm__)
+            if (e_machine != EM_ARM) return "exe";
+#endif
+        }
+    }
+#endif
+    return nullptr;
+}
+
 bool install_liblog_hook_locked() {
     if (g_hooked.load(std::memory_order_acquire)) return true;
 
     auto set_logger = reinterpret_cast<SetLoggerFn>(dlsym(RTLD_DEFAULT, "__android_log_set_logger"));
     auto logd_logger = reinterpret_cast<LogdLoggerFn>(dlsym(RTLD_DEFAULT, "__android_log_logd_logger"));
     if (!set_logger || !logd_logger) {
+        return false;
+    }
+    if (const char *reason = native_bridge_reason(reinterpret_cast<const void *>(set_logger))) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            __android_log_print(ANDROID_LOG_WARN, "MeowLog",
+                                "native bridge detected (%s), skipping __android_log_set_logger hook",
+                                reason);
+        }
         return false;
     }
     g_logd_logger.store(logd_logger, std::memory_order_release);

@@ -127,3 +127,12 @@ add_library(meowlog SHARED
 target_compile_options(meowlog PRIVATE -O2 -fno-exceptions -fno-rtti)
 target_link_options(meowlog PRIVATE -nostdlib++)
 target_link_libraries(meowlog log)
+
+# ── x86_64 ABI 占位库：抵消 arm64 独有的 shadowhook 双库，防 MuMu 按 .so 数量错选 arm64 ──
+if (ANDROID_ABI STREQUAL "x86_64")
+    foreach (_pad abi_pad_1 abi_pad_2)
+        add_library(${_pad} SHARED abi_pad.c)
+        set_target_properties(${_pad} PROPERTIES LINKER_LANGUAGE C)
+        target_link_options(${_pad} PRIVATE -nostdlib)
+    endforeach ()
+endif ()
