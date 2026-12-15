@@ -38,15 +38,15 @@ class ScheduleReconcileJobService : JobService() {
             Timber.w("ScheduleReconcileJob: Koin not initialized")
             return false
         }
-        val repository: ScheduleStrategyRepository = koin.get()
-        val alarmManager: ScheduleAlarmManager = koin.get()
-        val failureReporter: ScheduleFailureReporter = koin.get()
-        val telemetry: TelemetryController = koin.get()
-
         runningJob?.cancel()
         runningJob = scope.launch {
             var reschedule = false
             try {
+                // 冷启动首次解析会拉起 DataStore/Telemetry 链，放主线程 onStartJob 易 ANR
+                val repository: ScheduleStrategyRepository = koin.get()
+                val alarmManager: ScheduleAlarmManager = koin.get()
+                val failureReporter: ScheduleFailureReporter = koin.get()
+                val telemetry: TelemetryController = koin.get()
                 val loaded = withTimeoutOrNull(LOAD_TIMEOUT_MS) {
                     repository.isLoaded.filter { it }.first()
                 }
