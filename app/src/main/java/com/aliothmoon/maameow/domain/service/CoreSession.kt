@@ -31,6 +31,9 @@ interface CoreSession {
     /** 当前实例的回调接收者；回调按 seq 送达，漏掉的会补齐 */
     fun setCallback(cb: Callback?)
 
+    /** 立刻按 seq 补齐积压事件，不等定期补拉 */
+    suspend fun syncEvents()
+
     /** 没有活着的 worker 就拉起一个；要求已连上 RemoteService */
     suspend fun ensureConnected(): MaaCoreService
 

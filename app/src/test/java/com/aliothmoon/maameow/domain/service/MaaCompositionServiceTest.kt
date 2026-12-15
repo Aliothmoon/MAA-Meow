@@ -5,7 +5,10 @@ import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.SystemClock
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.MaaCoreService
 import com.aliothmoon.maameow.RemoteService
+import com.aliothmoon.maameow.maa.AsstMsg
+import com.aliothmoon.maameow.maa.callback.MaaCallbackDispatcher
 import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -37,7 +40,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +51,9 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -64,6 +72,11 @@ class MaaCompositionServiceTest {
         )
     }
 
+    @After
+    fun tearDown() {
+        stopKoin()
+    }
+
     /** 未指定的依赖一律 relaxed */
     private fun createService(
         context: Context = mockk(relaxed = true) {
@@ -75,6 +88,7 @@ class MaaCompositionServiceTest {
         serviceDiedEvent: MutableSharedFlow<ServiceDeathInfo> = MutableSharedFlow(),
         sessionLogger: MaaSessionLogger = mockk(relaxed = true),
         taskChainState: TaskChainState = mockk(relaxed = true),
+        coreSession: CoreSession = mockk(relaxed = true),
         hotUpdate: HotUpdateGate = mockk(relaxed = true),
         telemetry: RunTelemetry = mockk(relaxed = true),
     ) = MaaCompositionService(
@@ -99,7 +113,7 @@ class MaaCompositionServiceTest {
         dropsRefresher = mockk(relaxed = true),
         setParamsErrors = mockk(relaxed = true),
         toolboxResultCollector = mockk(relaxed = true),
-        coreSession = mockk(relaxed = true),
+        coreSession = coreSession,
         mountPlanner = mockk(relaxed = true),
         telemetry = telemetry,
         screenGate = mockk(relaxed = true),
@@ -677,6 +691,288 @@ class MaaCompositionServiceTest {
 
         coVerify(exactly = 0) { sessionLogger.appendToFileOnly(any()) }
         coVerify(exactly = 0) { sessionLogger.appendAndWait(any(), any()) }
+    }
+
+    // ==================== 连接重连与空闲等待 ====================
+
+    private fun stubCallbackDispatcher(forward: (Int) -> Unit) {
+        val dispatcher = mockk<MaaCallbackDispatcher> {
+            every { onEvent(any(), any()) } answers { forward(firstArg()) }
+        }
+        startKoin { modules(module { single { dispatcher } }) }
+    }
+
+    @Test
+    fun ensureMaaInstance_existingInstanceStillBindsCallback() = runBlocking {
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { hasInstance() } returns true
+        }
+        val service = createService(coreSession = coreSession)
+
+        val err = service.ensureMaaInstance(maa)
+
+        assertEquals(null, err)
+        verify(exactly = 1) { coreSession.setCallback(service.callback) }
+        verify(exactly = 0) { maa.CreateInstance() }
+    }
+
+    @Test
+    fun asyncConnect_waitsForCoreIdleBeforeConnectingWithoutStopping() = runTest {
+        var polls = 0
+        var connectedWhileRunning = false
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } answers { ++polls <= 2 }
+        }
+        val service = createService()
+        every { maa.AsyncConnect(any(), any(), any(), any()) } answers {
+            connectedWhileRunning = polls <= 2
+            // 回调先于 AsyncConnect 返回（早到），仍应按 callId 命中
+            service.callback.onCallback(
+                AsstMsg.AsyncCallInfo.value,
+                """{"async_call_id":7,"what":"Connect","details":{"ret":true}}""",
+            )
+            7
+        }
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertEquals(null, err)
+        assertEquals(false, connectedWhileRunning)
+        verify(exactly = 0) { maa.Stop() }
+        verify(exactly = 1) { maa.AsyncConnect("", "Android", "{}", false) }
+    }
+
+    @Test
+    fun asyncConnect_recoversLostPushCallbackViaSyncEvents() = runTest {
+        var syncCalls = 0
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+            every { AsyncConnect(any(), any(), any(), any()) } returns 5
+        }
+        val service = createService(coreSession = coreSession)
+        coEvery { coreSession.syncEvents() } coAnswers {
+            syncCalls++
+            if (syncCalls == 1) {
+                // 连接前排空：旧的失败 AsyncCallInfo 不得干扰本次连接
+                service.callback.onCallback(
+                    AsstMsg.AsyncCallInfo.value,
+                    """{"async_call_id":4,"what":"Connect","details":{"ret":false}}""",
+                )
+            } else {
+                // 1.5s 推送未到时主动补拉到本次成功结果
+                service.callback.onCallback(
+                    AsstMsg.AsyncCallInfo.value,
+                    """{"async_call_id":5,"what":"Connect","details":{"ret":true}}""",
+                )
+            }
+        }
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertEquals(null, err)
+        assertEquals(2, syncCalls)
+    }
+
+    @Test
+    fun asyncConnect_ignoresMismatchedCallIdAndNonConnectCallbacks() = runTest {
+        var syncCalls = 0
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+        }
+        val service = createService(coreSession = coreSession)
+        every { maa.AsyncConnect(any(), any(), any(), any()) } answers {
+            // 提前到达一条旧 Connect 失败与一条同 ID 的非 Connect 回调，均应被忽略
+            service.callback.onCallback(
+                AsstMsg.AsyncCallInfo.value,
+                """{"async_call_id":8,"what":"Connect","details":{"ret":false}}""",
+            )
+            service.callback.onCallback(
+                AsstMsg.AsyncCallInfo.value,
+                """{"async_call_id":9,"what":"Click","details":{"ret":false}}""",
+            )
+            9
+        }
+        coEvery { coreSession.syncEvents() } coAnswers {
+            syncCalls++
+            if (syncCalls == 2) {
+                // 等待期间又来一条旧 callId=8 的失败回调，同样忽略，直到 callId=9 到达
+                service.callback.onCallback(
+                    AsstMsg.AsyncCallInfo.value,
+                    """{"async_call_id":8,"what":"Connect","details":{"ret":false}}""",
+                )
+                service.callback.onCallback(
+                    AsstMsg.AsyncCallInfo.value,
+                    """{"async_call_id":9,"what":"Connect","details":{"ret":true}}""",
+                )
+            }
+        }
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertEquals(null, err)
+        assertEquals(2, syncCalls)
+    }
+
+    @Test
+    fun asyncConnect_invalidCallIdFailsImmediately() = runTest {
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+            every { AsyncConnect(any(), any(), any(), any()) } returns 0
+        }
+        val service = createService(coreSession = coreSession)
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertTrue(err is MaaCompositionService.StartResult.ConnectionError)
+        assertEquals(
+            MaaCompositionService.StartResult.ConnectionError.ConnectPhase.MAA_CONNECT,
+            (err as MaaCompositionService.StartResult.ConnectionError).phase,
+        )
+        // 无效 callId 不应走 1.5s 超时补拉
+        coVerify(exactly = 1) { coreSession.syncEvents() }
+    }
+
+    @Test
+    fun asyncConnect_dropsStaleTerminalCallbacksDuringDrainAndCatchUp() = runTest {
+        var syncCalls = 0
+        val forwarded = mutableListOf<Int>()
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+        }
+        val service = createService(coreSession = coreSession)
+        stubCallbackDispatcher { msg ->
+            forwarded += msg
+            if (msg == AsstMsg.AllTasksCompleted.value ||
+                msg == AsstMsg.TaskChainStopped.value ||
+                msg == AsstMsg.InitFailed.value ||
+                msg == AsstMsg.Destroyed.value
+            ) {
+                service.reportRunState(MaaExecutionState.IDLE)
+            }
+        }
+        service.reportRunState(MaaExecutionState.STARTING)
+
+        every { maa.AsyncConnect(any(), any(), any(), any()) } answers {
+            // 连接阶段放行本次 ConnectionInfo，屏蔽旧终态回调
+            service.callback.onCallback(AsstMsg.ConnectionInfo.value, """{"what":"Connected"}""")
+            service.callback.onCallback(AsstMsg.AllTasksCompleted.value, "{}")
+            5
+        }
+        coEvery { coreSession.syncEvents() } coAnswers {
+            syncCalls++
+            if (syncCalls == 1) {
+                // 连接前排空：旧会话终态、初始化失败与旧连接日志全部丢弃
+                service.callback.onCallback(AsstMsg.AllTasksCompleted.value, "{}")
+                service.callback.onCallback(AsstMsg.TaskChainStopped.value, "{}")
+                service.callback.onCallback(AsstMsg.InitFailed.value, """{"what":"old"}""")
+                service.callback.onCallback(AsstMsg.Destroyed.value, "{}")
+                service.callback.onCallback(AsstMsg.ConnectionInfo.value, """{"what":"Disconnect"}""")
+                service.callback.onCallback(
+                    AsstMsg.AsyncCallInfo.value,
+                    """{"async_call_id":4,"what":"Connect","details":{"ret":false}}""",
+                )
+            } else {
+                // 补拉期间仍屏蔽旧终态，仅让本次 callId=5 完成连接
+                service.callback.onCallback(AsstMsg.TaskChainStopped.value, "{}")
+                service.callback.onCallback(
+                    AsstMsg.AsyncCallInfo.value,
+                    """{"async_call_id":5,"what":"Connect","details":{"ret":true}}""",
+                )
+            }
+        }
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertEquals(null, err)
+        assertEquals(2, syncCalls)
+        assertEquals(MaaExecutionState.STARTING, service.state.value)
+        assertEquals(listOf(AsstMsg.ConnectionInfo.value), forwarded)
+
+        // 连接返回后门控恢复 NORMAL，后续正常回调可送达
+        service.callback.onCallback(AsstMsg.AllTasksCompleted.value, "{}")
+        assertEquals(MaaExecutionState.IDLE, service.state.value)
+        assertEquals(listOf(AsstMsg.ConnectionInfo.value, AsstMsg.AllTasksCompleted.value), forwarded)
+    }
+
+    @Test
+    fun asyncConnect_failsWithoutConnectingWhenStopReturnsFalse() = runTest {
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns true
+            every { Stop() } returns false
+        }
+        val service = createService(coreSession = coreSession)
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertTrue(err is MaaCompositionService.StartResult.ConnectionError)
+        assertEquals(
+            MaaCompositionService.StartResult.ConnectionError.ConnectPhase.MAA_CONNECT,
+            (err as MaaCompositionService.StartResult.ConnectionError).phase,
+        )
+        verify(exactly = 1) { maa.Stop() }
+        verify(exactly = 0) { maa.AsyncConnect(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { coreSession.syncEvents() }
+    }
+
+    @Test
+    fun asyncConnect_failsWithoutConnectingWhenCoreStaysRunningAfterStop() = runTest {
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns true
+            every { Stop() } returns true
+        }
+        val service = createService(coreSession = coreSession)
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertTrue(err is MaaCompositionService.StartResult.ConnectionError)
+        assertEquals(
+            MaaCompositionService.StartResult.ConnectionError.ConnectPhase.MAA_CONNECT,
+            (err as MaaCompositionService.StartResult.ConnectionError).phase,
+        )
+        verify(exactly = 1) { maa.Stop() }
+        verify(exactly = 0) { maa.AsyncConnect(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { coreSession.syncEvents() }
+    }
+
+    @Test
+    fun asyncConnect_stopsStuckCoreThenDrainsAndConnects() = runTest {
+        var stopped = false
+        val forwarded = mutableListOf<Int>()
+        val coreSession = mockk<CoreSession>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } answers { !stopped }
+            every { Stop() } answers {
+                stopped = true
+                true
+            }
+        }
+        val service = createService(coreSession = coreSession)
+        stubCallbackDispatcher { forwarded += it }
+        coEvery { coreSession.syncEvents() } coAnswers {
+            // Stop() 产生的 TaskChainStopped 在排空阶段应被吞掉，不伤及新会话
+            service.callback.onCallback(AsstMsg.TaskChainStopped.value, "{}")
+        }
+        every { maa.AsyncConnect(any(), any(), any(), any()) } answers {
+            service.callback.onCallback(
+                AsstMsg.AsyncCallInfo.value,
+                """{"async_call_id":11,"what":"Connect","details":{"ret":true}}""",
+            )
+            11
+        }
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertEquals(null, err)
+        assertTrue(forwarded.isEmpty())
+        verify(exactly = 1) { maa.Stop() }
+        verify(exactly = 1) { maa.AsyncConnect("", "Android", "{}", false) }
     }
 
     companion object {

@@ -62,8 +62,12 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     private val _debugChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val debugChanged: SharedFlow<Unit> = _debugChanged.asSharedFlow()
 
+    private class EventBinding(val host: ICoreHost, val sequencer: EventSequencer)
+
     @Volatile
-    private var host: ICoreHost? = null
+    private var binding: EventBinding? = null
+
+    private val host: ICoreHost? get() = binding?.host
 
     @Volatile
     private var stopping = false
@@ -92,6 +96,11 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
     /** worker 的回调统一走 ICoreHost 事件流 */
     override fun setCallback(cb: CoreSession.Callback?) {
         callback = cb
+    }
+
+    override suspend fun syncEvents() {
+        val b = binding ?: return
+        withContext(Dispatchers.IO) { catchUp(b) }
     }
 
     override suspend fun ensureConnected(): MaaCoreService = mutex.withLock {
@@ -206,31 +215,36 @@ class CoreWorkerManager(private val mountPlanner: CoreMountPlanner) : CoreSessio
         if (host?.asBinder() === h.asBinder()) return h
         val sequencer = EventSequencer(deliverLock) { if (host === h) dispatch(it) }
         sequencer.resetTo(h.lastEventSeq())
-        host = h
+        val b = EventBinding(h, sequencer)
+        binding = b
         try {
             // RemoteService 死了 worker 随 lifeline 退出，按服务断开处理，不算 worker 意外死亡
             remote.asBinder().linkToDeath({
-                if (host === h) {
-                    host = null
+                if (binding === b) {
+                    binding = null
                     _service.value = null
                 }
             }, 0)
             h.setEventCallback(EventCallback(h, sequencer))
         } catch (e: Exception) {
-            if (host === h) host = null
+            if (binding === b) binding = null
             throw e
         }
-        scope.launch { catchUpLoop(h, sequencer) }
+        scope.launch { catchUpLoop(b) }
         return h
     }
 
     /** oneway 投递给冻结中的 App 可能失败，定期按 seq 补齐，免得一直停在 RUNNING；没有任务时也补，worker 退出记录靠它 */
-    private suspend fun catchUpLoop(h: ICoreHost, sequencer: EventSequencer) {
-        while (host === h) {
+    private suspend fun catchUpLoop(b: EventBinding) {
+        while (binding === b) {
             delay(CATCH_UP_INTERVAL_MS)
-            val remoteLast = runCatching { h.lastEventSeq() }.getOrNull() ?: continue
-            if (remoteLast > sequencer.last()) sequencer.catchUp(Long.MAX_VALUE, fetchFrom(h))
+            catchUp(b)
         }
+    }
+
+    private fun catchUp(b: EventBinding) {
+        val remoteLast = runCatching { b.host.lastEventSeq() }.getOrNull() ?: return
+        if (remoteLast > b.sequencer.last()) b.sequencer.catchUp(Long.MAX_VALUE, fetchFrom(b.host))
     }
 
     private fun fetchFrom(h: ICoreHost): (Long) -> List<CoreEvent>? =
