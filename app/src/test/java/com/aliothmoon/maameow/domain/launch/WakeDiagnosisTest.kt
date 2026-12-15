@@ -229,4 +229,28 @@ class WakeDiagnosisTest {
     }
 
     private fun firstArg(text: UiText) = (text as UiText.Resource).args.first()
+
+    @Test
+    fun `classifyUnlockCause 仅细分 credential_rejected 且防误触优先于熄屏`() {
+        assertEquals(
+            UNLOCK_CAUSE_PROXIMITY_BLOCKED,
+            classifyUnlockCause("credential_rejected", focusKind = "proximity_guide", postScreen = "off"),
+        )
+        assertEquals(
+            UNLOCK_CAUSE_SCREEN_SLEPT,
+            classifyUnlockCause("credential_rejected", focusKind = "keyguard", postScreen = "off"),
+        )
+        assertEquals(
+            UNLOCK_CAUSE_SCREEN_SLEPT,
+            classifyUnlockCause("credential_rejected", focusKind = null, postScreen = "doze"),
+        )
+        assertEquals(
+            "credential_rejected",
+            classifyUnlockCause("credential_rejected", focusKind = "keyguard", postScreen = "on"),
+        )
+        assertEquals(
+            "ipc_failed",
+            classifyUnlockCause("ipc_failed", focusKind = "proximity_guide", postScreen = "off"),
+        )
+    }
 }

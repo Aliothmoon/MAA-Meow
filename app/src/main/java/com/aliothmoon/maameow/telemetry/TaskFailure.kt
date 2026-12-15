@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.telemetry
 
+import com.aliothmoon.maameow.domain.launch.classifyUnlockCause
 import com.aliothmoon.maameow.domain.models.WorkerExit
 import io.sentry.ISpan
 import io.sentry.SentryEvent
@@ -262,22 +263,29 @@ internal data class LaunchFailure(
         event.logger = RUN_LOGGER
         event.transaction = LAUNCH_FAILURE_TRANSACTION
         val unlockResult = tags["unlock.result"]?.takeIf { it.isNotBlank() }
-        val splitByUnlock = result == SKIPPED_LOCKED_RESULT && unlockResult != null
+        val unlockCause = unlockResult?.let {
+            classifyUnlockCause(it, tags["unlock.focus_kind"], tags["unlock.post_screen"])
+        }
+        val splitByUnlock = result == SKIPPED_LOCKED_RESULT && unlockCause != null
         event.message = Message().apply {
             formatted = when {
-                splitByUnlock -> "Maa launch skipped: $result ($unlockResult)"
+                splitByUnlock -> "Maa launch skipped: $result ($unlockCause)"
                 skipped -> "Maa launch skipped: $result"
                 else -> "Maa launch failed: $result" + (launchReason?.let { " ($it)" } ?: "")
             }
         }
         event.fingerprints = when {
-            splitByUnlock -> listOf(LAUNCH_FAILURE_FINGERPRINT, result, unlockResult)
+            splitByUnlock -> listOf(LAUNCH_FAILURE_FINGERPRINT, result, unlockCause)
             skipped -> listOf(LAUNCH_FAILURE_FINGERPRINT, result)
             else -> listOf(LAUNCH_FAILURE_FINGERPRINT, result, launchReason.orEmpty())
         }
-        event.putTags(
-            tags + mapOf("launch.result" to result, "launch.reason" to launchReason.orEmpty(), "result" to "failure")
-        )
+        val extraTags = buildMap {
+            put("launch.result", result)
+            put("launch.reason", launchReason.orEmpty())
+            put("result", "failure")
+            if (unlockCause != null) put("unlock.cause", unlockCause)
+        }
+        event.putTags(tags + extraTags)
         message?.let { event.setExtra("launch.message", it) }
         delayMs?.let { event.setExtra("launch.delay_ms", it) }
         extras.forEach { (key, value) -> event.setExtra(key, value) }

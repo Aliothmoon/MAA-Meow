@@ -393,6 +393,43 @@ class TaskFailureTest {
 
         assertEquals(listOf("maameow-launch-failure", "skipped_locked", "ipc_failed"), ipcFailed.fingerprints)
         assertEquals("Maa launch skipped: skipped_locked (ipc_failed)", ipcFailed.message?.formatted)
+        assertEquals("credential_rejected", rejected.getTag("unlock.cause"))
+        assertEquals("ipc_failed", ipcFailed.getTag("unlock.cause"))
+    }
+
+    @Test
+    fun `credential_rejected 按防误触与熄屏快照拆组且保留原始 unlock_result`() {
+        fun skipped(extra: Map<String, String>) = LaunchFailure(
+            result = "skipped_locked",
+            launchReason = "Device is locked",
+            message = "设备已锁屏",
+            delayMs = 0,
+            logFile = "schedule/trigger_20261201_030000_000.log",
+            tags = mapOf("unlock.result" to "credential_rejected") + extra,
+        ).toSentryEvent()
+
+        val proximity = skipped(mapOf("unlock.focus_kind" to "proximity_guide", "unlock.post_screen" to "off"))
+        val screenOff = skipped(mapOf("unlock.focus_kind" to "keyguard", "unlock.post_screen" to "off"))
+        val screenDoze = skipped(mapOf("unlock.focus_kind" to "null", "unlock.post_screen" to "doze"))
+        val plain = skipped(mapOf("unlock.focus_kind" to "keyguard", "unlock.post_screen" to "on"))
+
+        assertEquals(listOf("maameow-launch-failure", "skipped_locked", "proximity_blocked"), proximity.fingerprints)
+        assertEquals("Maa launch skipped: skipped_locked (proximity_blocked)", proximity.message?.formatted)
+        assertEquals("credential_rejected", proximity.getTag("unlock.result"))
+        assertEquals("proximity_blocked", proximity.getTag("unlock.cause"))
+
+        assertEquals(listOf("maameow-launch-failure", "skipped_locked", "screen_slept"), screenOff.fingerprints)
+        assertEquals("Maa launch skipped: skipped_locked (screen_slept)", screenOff.message?.formatted)
+        assertEquals("credential_rejected", screenOff.getTag("unlock.result"))
+        assertEquals("screen_slept", screenOff.getTag("unlock.cause"))
+
+        assertEquals(listOf("maameow-launch-failure", "skipped_locked", "screen_slept"), screenDoze.fingerprints)
+        assertEquals("Maa launch skipped: skipped_locked (screen_slept)", screenDoze.message?.formatted)
+        assertEquals("screen_slept", screenDoze.getTag("unlock.cause"))
+
+        assertEquals(listOf("maameow-launch-failure", "skipped_locked", "credential_rejected"), plain.fingerprints)
+        assertEquals("Maa launch skipped: skipped_locked (credential_rejected)", plain.message?.formatted)
+        assertEquals("credential_rejected", plain.getTag("unlock.cause"))
     }
 
     @Test

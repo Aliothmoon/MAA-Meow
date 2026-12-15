@@ -139,16 +139,33 @@ private fun classifyPostScreen(display: String?, screenOn: String?): String? = w
     }
 }
 
+// 须与 unlock.result tag 取值一致
+private val UNLOCK_RESULT_CREDENTIAL_REJECTED = WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED.name.lowercase(Locale.ROOT)
+internal const val UNLOCK_CAUSE_PROXIMITY_BLOCKED = "proximity_blocked"
+internal const val UNLOCK_CAUSE_SCREEN_SLEPT = "screen_slept"
+
+internal fun classifyUnlockCause(
+    rawResult: String,
+    focusKind: String?,
+    postScreen: String?,
+): String {
+    if (rawResult != UNLOCK_RESULT_CREDENTIAL_REJECTED) return rawResult
+    return when {
+        focusKind == "proximity_guide" -> UNLOCK_CAUSE_PROXIMITY_BLOCKED
+        postScreen == "off" || postScreen == "doze" -> UNLOCK_CAUSE_SCREEN_SLEPT
+        else -> rawResult
+    }
+}
+
 internal fun wakeFailureMessage(
     result: WakeUnlockEngine.WakeResult,
     unlockType: String,
     summary: WakeTraceSummary,
 ): UiText {
     if (result != WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED) return result.message
-    return when {
-        summary.focusKind == "proximity_guide" -> uiTextOf(R.string.wake_result_proximity_blocked)
-        summary.postScreen == "off" || summary.postScreen == "doze" -> uiTextOf(R.string.wake_result_screen_slept)
-        unlockType == UnlockCredential.TYPE_GESTURE -> uiTextOf(R.string.wake_result_gesture_rejected)
-        else -> result.message
+    return when (classifyUnlockCause(UNLOCK_RESULT_CREDENTIAL_REJECTED, summary.focusKind, summary.postScreen)) {
+        UNLOCK_CAUSE_PROXIMITY_BLOCKED -> uiTextOf(R.string.wake_result_proximity_blocked)
+        UNLOCK_CAUSE_SCREEN_SLEPT -> uiTextOf(R.string.wake_result_screen_slept)
+        else -> if (unlockType == UnlockCredential.TYPE_GESTURE) uiTextOf(R.string.wake_result_gesture_rejected) else result.message
     }
 }
