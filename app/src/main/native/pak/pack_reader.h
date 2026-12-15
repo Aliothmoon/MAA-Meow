@@ -86,6 +86,7 @@ struct OverlayFileResult {
     std::shared_ptr<PackArchive> archive;
     PackFileEntry entry{};
     bool found = false;
+    bool from_upper = false;
 };
 
 // 双层只读 Overlay（InitVfs 初始化后只读不可变，零锁并发查询）

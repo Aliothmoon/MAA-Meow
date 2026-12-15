@@ -84,10 +84,13 @@ int Open(const char *path, int flags, mode_t mode) {
             if (fd >= 0 && (flags & O_TRUNC)) (void) ftruncate(fd, 0);
             return fd;
         }
-        case RouteKind::kFile:
+        case RouteKind::kFile: {
             if (IsWriteFlags(flags)) return Fail(EROFS, -1);
             if (flags & O_DIRECTORY) return Fail(ENOTDIR, -1);
-            return OpenVfd(MakeStored(r.file.src, r.file.src->fd, 0, r.file.size), flags);
+            auto st = MakeStored(r.file.src, r.file.src->fd, 0, r.file.size);
+            AttachOnnxDiag(*st, r.norm, false, nullptr);
+            return OpenVfd(std::move(st), flags);
+        }
         case RouteKind::kDir:
             if (IsWriteFlags(flags)) return Fail(EROFS, -1);
             return OpenVfd(MakeDir(Children(r)), flags);
@@ -99,7 +102,12 @@ int Open(const char *path, int flags, mode_t mode) {
             if (!f.found) return Fail(ENOENT, -1);
             if (flags & O_DIRECTORY) return Fail(ENOTDIR, -1);
             auto st = MakeFromPack(f);
-            return st ? OpenVfd(std::move(st), flags) : -1;
+            if (!st) {
+                LogOnnxOpenFailed(r.rel, false, f);
+                return -1;
+            }
+            AttachOnnxDiag(*st, r.rel, false, &f);
+            return OpenVfd(std::move(st), flags);
         }
         default:
             return Fail(ENOENT, -1);
@@ -120,15 +128,23 @@ FILE *Fopen(const char *path, const char *mode) {
             if (!fp) close(fd);
             return fp;
         }
-        case RouteKind::kFile:
+        case RouteKind::kFile: {
             if (write) return Fail<FILE *>(EROFS, nullptr);
-            return OpenVfdStream(MakeStored(r.file.src, r.file.src->fd, 0, r.file.size));
+            auto st = MakeStored(r.file.src, r.file.src->fd, 0, r.file.size);
+            AttachOnnxDiag(*st, r.norm, true, nullptr);
+            return OpenVfdStream(std::move(st));
+        }
         case RouteKind::kPack: {
             if (write) return Fail<FILE *>(EROFS, nullptr);
             const auto f = r.pack->overlay.LookupFile(r.rel);
             if (!f.found) return Fail<FILE *>(PackIsDir(r) ? EISDIR : ENOENT, nullptr);
             auto st = MakeFromPack(f);
-            return st ? OpenVfdStream(std::move(st)) : nullptr;
+            if (!st) {
+                LogOnnxOpenFailed(r.rel, true, f);
+                return nullptr;
+            }
+            AttachOnnxDiag(*st, r.rel, true, &f);
+            return OpenVfdStream(std::move(st));
         }
         case RouteKind::kDir:
             return Fail<FILE *>(write ? EROFS : EISDIR, nullptr);

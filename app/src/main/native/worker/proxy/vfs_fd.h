@@ -8,6 +8,7 @@
 #include <dirent.h>
 #include <memory>
 #include <mutex>
+#include <string_view>
 #include <sys/stat.h>
 #include <vector>
 
@@ -20,6 +21,8 @@ enum class VfdKind {
     kDir,
 };
 
+struct OnnxDiag;
+
 struct VirtualFd {
     VfdKind kind = VfdKind::kStored;
     std::shared_ptr<const void> keep; // 保活底层 fd 的持有者
@@ -28,15 +31,25 @@ struct VirtualFd {
     uint64_t size = 0;
     std::shared_ptr<const std::vector<uint8_t>> mem;
     std::vector<maavfs::DirListItem> dir_items;
+    std::unique_ptr<OnnxDiag> onnx_diag;
 
     std::mutex mu;
     uint64_t pos = 0;
+
+    VirtualFd();
+    ~VirtualFd();
 };
 
 std::shared_ptr<VirtualFd> MakeStored(std::shared_ptr<const void> keep, int src_fd,
                                       uint64_t abs_offset, uint64_t size);
 std::shared_ptr<VirtualFd> MakeFromPack(const maavfs::OverlayFileResult &res); // 失败置 errno 返回空
 std::shared_ptr<VirtualFd> MakeDir(std::vector<maavfs::DirListItem> items);
+
+bool IsOnnxPath(std::string_view path);
+// 仅 .onnx 生效；pack 为空表示 FILE 挂载
+void AttachOnnxDiag(VirtualFd &st, std::string_view vpath, bool via_fopen,
+                    const maavfs::OverlayFileResult *pack);
+void LogOnnxOpenFailed(std::string_view vpath, bool via_fopen, const maavfs::OverlayFileResult &pack);
 
 int OpenVfd(std::shared_ptr<VirtualFd> st, int flags);
 FILE *OpenVfdStream(std::shared_ptr<VirtualFd> st);

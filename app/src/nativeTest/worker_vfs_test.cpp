@@ -313,6 +313,70 @@ TEST(mmap_file_node_and_mem_entry) {
     CHECK(VfdMmap(*mem, nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, 0) == MAP_FAILED);
 }
 
+TEST(onnx_diag_read_and_mmap_transparent) {
+    CHECK(IsOnnxPath("/maa_vfs/base/resource/onnx/skill_ready_cls.onnx"));
+    CHECK(IsOnnxPath("MODEL.ONNX"));
+    CHECK(!IsOnnxPath("tasks.json"));
+    CHECK(!IsOnnxPath(".onx"));
+
+    std::string content(12000, '\x5a');
+    for (size_t i = 0; i < 32; ++i) content[i] = static_cast<char>(i);
+    WriteFile(TmpPath("diag_test.onnx"), content);
+    CHECK(Mount({Entry(wproto::kFile, "/maa_vfs/hot_update/resource/onnx/diag_test.onnx", 0)},
+                {OpenRo(TmpPath("diag_test.onnx"))}));
+
+    // 顺序读 + seek + 读完，内容与大小保持完全一致
+    const int fd = ops::Open("/maa_vfs/hot_update/resource/onnx/diag_test.onnx", O_RDONLY, 0);
+    auto st = LookupVfd(fd);
+    CHECK(st != nullptr && st->onnx_diag != nullptr);
+    if (st) {
+        std::string got(content.size(), '\0');
+        size_t pos = 0;
+        while (pos < got.size()) {
+            const ssize_t n = VfdRead(*st, got.data() + pos, 1024);
+            CHECK(n > 0);
+            if (n <= 0) break;
+            pos += static_cast<size_t>(n);
+        }
+        CHECK(pos == content.size() && got == content);
+        CHECK(VfdLseek(*st, 0, SEEK_SET) == 0);
+        void *p = VfdMmap(*st, nullptr, content.size(), PROT_READ, MAP_PRIVATE, 0);
+        CHECK(p != MAP_FAILED && std::memcmp(p, content.data(), content.size()) == 0);
+        if (p != MAP_FAILED) munmap(p, content.size());
+    }
+    UnregisterVfd(fd);
+    close(fd);
+
+    // 部分读后提前关闭（模拟 ORT Protobuf 解析中途失败），不崩溃也不污染 errno
+    FILE *fp = ops::Fopen("/maa_vfs/hot_update/resource/onnx/diag_test.onnx", "rb");
+    CHECK(fp != nullptr);
+    if (fp) {
+        char head[16] = {};
+        CHECK(std::fread(head, 1, sizeof(head), fp) == sizeof(head));
+        CHECK(std::memcmp(head, content.data(), sizeof(head)) == 0);
+        errno = ENOENT;
+        CHECK(std::fclose(fp) == 0);
+        CHECK(errno == ENOENT);
+    }
+
+    // 多次 mmap（先局部可读映射，再不可读整文件映射）：不崩溃，不把局部 CRC 错当整文件 CRC
+    const int fd2 = ops::Open("/maa_vfs/hot_update/resource/onnx/diag_test.onnx", O_RDONLY, 0);
+    auto st2 = LookupVfd(fd2);
+    CHECK(st2 != nullptr && st2->onnx_diag != nullptr);
+    if (st2) {
+        void *p1 = VfdMmap(*st2, nullptr, 4096, PROT_READ, MAP_PRIVATE, 0);
+        CHECK(p1 != MAP_FAILED && std::memcmp(p1, content.data(), 4096) == 0);
+        if (p1 != MAP_FAILED) munmap(p1, 4096);
+
+        void *p2 = VfdMmap(*st2, nullptr, content.size(), PROT_NONE, MAP_PRIVATE, 0);
+        CHECK(p2 != MAP_FAILED);
+        if (p2 != MAP_FAILED) munmap(p2, content.size());
+    }
+    st2.reset();
+    CHECK(UnregisterVfd(fd2));
+    close(fd2);
+}
+
 TEST(bad_mounts_rejected) {
     CHECK(!Mount({Entry(wproto::kFile, "/etc/hosts", 0)}, {OpenRo(TmpPath("v1.json"))}));
     CHECK(!Mount({Entry(wproto::kFile, "/maa_vfs/hot_update/a.json", 3)}, {}));

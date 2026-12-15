@@ -334,7 +334,7 @@ void PackOverlay::SetArchives(std::shared_ptr<PackArchive> base, std::shared_ptr
 OverlayFileResult PackOverlay::LookupFile(std::string_view rel_path) const {
     if (upper_) {
         if (const PackFileEntry *e = upper_->FindFile(rel_path)) {
-            return OverlayFileResult{upper_, *e, true};
+            return OverlayFileResult{upper_, *e, true, true};
         }
         if (upper_->IsWhiteout(rel_path)) {
             return OverlayFileResult{};
@@ -342,7 +342,7 @@ OverlayFileResult PackOverlay::LookupFile(std::string_view rel_path) const {
     }
     if (base_) {
         if (const PackFileEntry *e = base_->FindFile(rel_path)) {
-            return OverlayFileResult{base_, *e, true};
+            return OverlayFileResult{base_, *e, true, false};
         }
     }
     return OverlayFileResult{};
