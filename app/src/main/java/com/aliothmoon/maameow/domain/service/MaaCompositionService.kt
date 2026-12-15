@@ -1037,6 +1037,13 @@ class MaaCompositionService(
         if (mode == RunMode.FOREGROUND) {
             screenGate.awaitClear()
         }
+        // 启动途中被停止或进程死了，已由对应流程收尾；清掉已追加的任务，免得混进下一轮
+        val now = _state.value
+        if (now != MaaExecutionState.STARTING) {
+            Timber.w("Run left STARTING before Start: %s", now)
+            runCatching { maa.Stop() }.onFailure { Timber.w(it, "clear appended tasks failed") }
+            return if (now == MaaExecutionState.ERROR) StartResult.StartError else StartResult.Success(maa.GetVersion())
+        }
         if (!maa.Start()) {
             return failStart(
                 context.getString(R.string.runlog_maa_start_failed),
@@ -1105,9 +1112,9 @@ class MaaCompositionService(
         coldWake: Boolean? = null,
         trigger: RunTrigger? = null,
     ): StartResult = startMutex.withLock {
-        // 会话与日志先开；STARTING/FGS 必须在前置检查通过后再进入。
+        // 会话与日志先开；STARTING/FGS 必须在前置检查通过后再进入
         // 否则竖屏等快速失败会 stop 尚未 startForeground 的 FGS，触发
-        // ForegroundServiceDidNotStartInTimeException。
+        // ForegroundServiceDidNotStartInTimeException
         when (_state.value) {
             MaaExecutionState.STARTING,
             MaaExecutionState.RUNNING,

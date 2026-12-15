@@ -22,6 +22,7 @@ import java.io.FileNotFoundException
 import java.io.RandomAccessFile
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * RemoteService 托管 MaaCore worker：起停、事件编号与补齐、bridge 输入注入、残影守卫
@@ -253,23 +254,23 @@ internal class CoreHostImpl(
 internal class CoreEventDispatcher {
     private val dropped = AtomicInteger()
 
-    @Volatile
-    private var callback: ICoreEventCallback? = null
+    // 清空须 CAS：判断与写 null 之间新进程可能已注册新回调
+    private val callback = AtomicReference<ICoreEventCallback?>()
 
     fun setCallback(callback: ICoreEventCallback?) {
-        this.callback = callback
+        this.callback.set(callback)
         if (callback != null) dropped.set(0)
     }
 
     fun deliver(event: CoreEvent) {
-        val cb = callback ?: return
+        val cb = callback.get() ?: return
         runCatching { cb.onEvent(event) }.onFailure {
             handleFailure(cb, "deliver seq=${event.seq}", it)
         }
     }
 
     fun notifyDebugChanged() {
-        val cb = callback ?: return
+        val cb = callback.get() ?: return
         runCatching { cb.onDebugChanged() }.onFailure {
             handleFailure(cb, "onDebugChanged", it)
         }
@@ -277,8 +278,7 @@ internal class CoreEventDispatcher {
 
     private fun handleFailure(cb: ICoreEventCallback, op: String, error: Throwable) {
         val alive = cb.asBinder()?.isBinderAlive == true
-        if (error is DeadObjectException && !alive && callback === cb) {
-            callback = null
+        if (error is DeadObjectException && !alive && callback.compareAndSet(cb, null)) {
             Ln.w("CoreHost: $op failed, callback binder dead, cleared: ${error.message}")
             return
         }
