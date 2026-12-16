@@ -15,7 +15,7 @@ jobs:
     if: ${{ github.repository_owner == 'Aliothmoon' }}
 
     steps:
-      # Release 正文顶部的下载区只给 GitHub 页面看，传给 Mirror酱 的更新说明（也是应用内更新说明的来源）里剔掉
+      # Release 正文末尾的下载表只给 GitHub 页面看（Mirror酱 链接在标记外，保留），传给 Mirror酱 的更新说明（也是应用内更新说明的来源）里剔掉
       - id: note
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -197,12 +197,11 @@ jobs:
           path: apks
 
       - name: Build release body
-        # 下载区按实际要上传的 APK 生成，放在 changelog 之前
+        # 下载说明按实际要上传的 APK 生成，放在 changelog 之后
         run: |
           python3 .github/scripts/release_body.py \
             --artifacts apks \
             --tag "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
             --changelog RELEASE_CHANGELOG.md \
             --output RELEASE_NOTES.md
 
