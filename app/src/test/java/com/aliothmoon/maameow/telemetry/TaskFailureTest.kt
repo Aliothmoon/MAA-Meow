@@ -90,6 +90,29 @@ class TaskFailureTest {
     }
 
     @Test
+    fun `被连累的失败按先失败的链另归一组，记为警告`() {
+        val event = failure.copy(priorFailure = "StartUp").toSentryEvent()
+
+        assertEquals("Maa task failed after StartUp: Depot at DepotRecognitionTask (DepotBegin)", event.message?.formatted)
+        assertEquals(SentryLevel.WARNING, event.level)
+        assertEquals(
+            listOf("maameow-task-failure-cascade", "StartUp", "Depot", "DepotRecognitionTask", "DepotBegin"),
+            event.fingerprints,
+        )
+    }
+
+    @Test
+    fun `前面有失败但自己抛了 Core 异常，照常归组`() {
+        val event = failure.copy(priorFailure = "StartUp", exception = "OutOfMemory").toSentryEvent()
+
+        assertEquals(SentryLevel.ERROR, event.level)
+        assertEquals(
+            listOf("maameow-task-failure", "Depot", "DepotRecognitionTask", "DepotBegin", "", "OutOfMemory"),
+            event.fingerprints,
+        )
+    }
+
+    @Test
     fun `任务名去掉实例地址，普通任务名不动`() {
         assertEquals("SSSBegin", stripTaskAddress("0xb400007401ddbb10@SSSBegin"))
         assertEquals("Sarkaz@Roguelike@Begin", stripTaskAddress("Sarkaz@Roguelike@Begin"))

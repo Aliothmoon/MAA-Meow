@@ -1952,6 +1952,7 @@
     <string name="notification_event_task_time_limit_text">1회 실행 시간 제한에 도달하여 작업을 중지했습니다</string>
     <string name="notification_event_service_died">서비스 오류</string>
     <string name="notification_event_service_died_text">MAA 서비스가 예기치 않게 종료되었습니다</string>
+    <string name="service_died_shizuku_stopped">Shizuku가 중지되었습니다(무선 디버깅 연결 해제 시 흔히 발생). Shizuku를 다시 시작하세요</string>
     <string name="notification_event_recruit_tip">공개모집 알림</string>
     <string name="notification_event_recruit_special_tag">희귀 태그 발견: %1$s</string>
     <string name="notification_event_recruit_robot_tag">로봇 태그 발견: %1$s</string>

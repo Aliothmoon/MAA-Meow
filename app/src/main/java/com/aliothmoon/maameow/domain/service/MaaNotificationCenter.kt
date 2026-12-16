@@ -48,13 +48,13 @@ class MaaNotificationCenter(
         val title = appContext.getString(R.string.notification_event_task_stopped)
         val text = appContext.getString(
             when (origin) {
-                StopOrigin.USER -> R.string.notification_event_task_stopped_text
+                StopOrigin.USER, StopOrigin.PREEMPTED -> R.string.notification_event_task_stopped_text
                 StopOrigin.CALLBACK -> R.string.notification_event_task_aborted_text
                 StopOrigin.RUN_DURATION_LIMIT -> R.string.notification_event_task_time_limit_text
             }
         )
         // 非手动停止多半没人看着，留久一点
-        val timeoutSec = if (origin == StopOrigin.USER) 15 else 120
+        val timeoutSec = if (origin == StopOrigin.USER || origin == StopOrigin.PREEMPTED) 15 else 120
         publishResult(title, text, timeoutSec)
     }
 
@@ -97,9 +97,11 @@ class MaaNotificationCenter(
         eventNotifier.notifyRecruitHighRarity(level)
     }
 
-    fun notifyServiceDied() {
+    fun notifyServiceDied(shizukuGone: Boolean) {
         val title = appContext.getString(R.string.notification_event_service_died)
-        val text = appContext.getString(R.string.notification_event_service_died_text)
+        val text = appContext.getString(
+            if (shizukuGone) R.string.service_died_shizuku_stopped else R.string.notification_event_service_died_text
+        )
         // 服务可能在空闲期挂掉，不能占用本轮运行的一次性结果闸门
         liveCoordinator.publishEvent(resultSession(title, text, timeoutSec = 180, isError = true))
         pushExternal(settings.sendOnServiceDied, title, text)

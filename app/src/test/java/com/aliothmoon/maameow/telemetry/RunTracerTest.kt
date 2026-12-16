@@ -67,6 +67,22 @@ class RunTracerTest {
     private val transaction get() = transactions.single()
 
     @Test
+    fun `登记到首个任务链开跑的耗时记在事务上`() {
+        now += 5_000
+        start(1, "StartUp")
+
+        assertEquals(5_000L, transaction.data[RunTracer.START_LATENCY_KEY])
+    }
+
+    @Test
+    fun `首个任务链开跑前打的 tag 补到事务上`() {
+        tracer.tagActiveRun("stop.origin", "user")
+        start(1, "StartUp")
+
+        assertEquals("user", transaction.tags["stop.origin"])
+    }
+
+    @Test
     fun `一轮对应一条事务，每条任务链一条子 Span`() {
         start(1, "StartUp")
         emit(AsstMsg.TaskChainCompleted, """{"taskchain":"StartUp","taskid":1}""")

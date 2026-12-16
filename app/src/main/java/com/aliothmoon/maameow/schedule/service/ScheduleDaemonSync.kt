@@ -113,7 +113,12 @@ class ScheduleDaemonSync(
         if (entries.isEmpty() && daemonMayRun == false) return
         runCatching { service.syncScheduleDaemon(buildPlan(entries).serialize()) }
             .onSuccess { ok ->
-                if (ok) daemonMayRun = entries.isNotEmpty() else Timber.w("Schedule daemon sync rejected")
+                if (ok) {
+                    daemonMayRun = entries.isNotEmpty()
+                    ScheduleDaemonEntry.markPlanSynced(context, entries.isNotEmpty())
+                } else {
+                    Timber.w("Schedule daemon sync rejected")
+                }
             }
             .onFailure { Timber.w(it, "Sync schedule daemon failed") }
     }

@@ -82,19 +82,26 @@ internal data class TaskFailure(
 
     private val subtask: String get() = terminal?.subtask ?: UNOBSERVED_SUBTASK
 
+    /** 前面已有链失败、自己没抛异常：多半是游戏没回主界面被连累 */
+    private val cascaded: Boolean get() = priorFailure != null && exception == null
+
     /**
      * Sentry 归组用的指纹；同一轮里也靠它认是不是同一个失败
      * 不带 `pre_task`：卡住前走到哪一步每次都可能不同，带上会把同一个失败拆成一堆，它留在 tag 里筛
      */
     val fingerprint: List<String>
-        get() = listOf(
-            TASK_FAILURE_FINGERPRINT,
-            taskChain,
-            subtask,
-            node?.first.orEmpty(),
-            terminal?.what.orEmpty(),
-            exception.orEmpty(),
-        )
+        get() = if (cascaded) {
+            listOf(TASK_FAILURE_CASCADE_FINGERPRINT, priorFailure.orEmpty(), taskChain, subtask, node?.first.orEmpty())
+        } else {
+            listOf(
+                TASK_FAILURE_FINGERPRINT,
+                taskChain,
+                subtask,
+                node?.first.orEmpty(),
+                terminal?.what.orEmpty(),
+                exception.orEmpty(),
+            )
+        }
 
     override val logAttributes: Map<String, String>
         get() = mapOf(
@@ -105,12 +112,12 @@ internal data class TaskFailure(
         )
 
     override fun toSentryEvent(): SentryEvent = SentryEvent().also { event ->
-        event.level = SentryLevel.ERROR
+        event.level = if (cascaded) SentryLevel.WARNING else SentryLevel.ERROR
         event.logger = TASK_LOGGER
         event.transaction = TASK_FAILURE_TRANSACTION
         event.message = Message().apply {
             formatted = buildString {
-                append("Maa task failed: ").append(taskChain)
+                append(if (cascaded) "Maa task failed after $priorFailure: " else "Maa task failed: ").append(taskChain)
                 // 异常没有子任务可指，不硬凑一个占位
                 if (terminal != null || exception == null) append(" at ").append(subtask)
                 // 不带 pre_task，同组事件标题一致
@@ -381,6 +388,7 @@ internal const val REMOTE_CALL_STUCK_TRANSACTION = "maameow.remote.stuck"
 private const val TASK_LOGGER = "maameow.task"
 private const val RUN_LOGGER = "maameow.run"
 private const val TASK_FAILURE_FINGERPRINT = "maameow-task-failure"
+private const val TASK_FAILURE_CASCADE_FINGERPRINT = "maameow-task-failure-cascade"
 private const val START_FAILURE_FINGERPRINT = "maameow-start-failure"
 private const val SERVICE_DEATH_FINGERPRINT = "maameow-service-died"
 private const val LAUNCH_FAILURE_FINGERPRINT = "maameow-launch-failure"

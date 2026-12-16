@@ -28,7 +28,11 @@ internal class RunTracer(
         val kind: String,
         val tasks: List<String>,
         val extraTags: Map<String, String>,
-    )
+        val registeredAt: Long,
+    ) {
+        /** 开事务前打的 tag */
+        val lateTags = mutableMapOf<String, String>()
+    }
 
     private class TaskTrace(
         val taskId: Int,
@@ -80,7 +84,7 @@ internal class RunTracer(
         // 上一轮没等到终局，按取消收掉，别让它挂到新一轮上
         run?.let { finish(it, SpanStatus.CANCELLED) }
         options.clear()
-        pending = PendingRun(runId, kind, tasks, extraTags)
+        pending = PendingRun(runId, kind, tasks, extraTags, clock())
     }
 
     fun register(taskId: Int, summary: Map<String, String>) {
@@ -103,7 +107,11 @@ internal class RunTracer(
     }
 
     fun tagActiveRun(key: String, value: String) {
-        val trace = run ?: return
+        val trace = run
+        if (trace == null) {
+            pending?.lateTags?.put(key, value)
+            return
+        }
         trace.transaction.setTag(key, value)
         trace.task?.span?.setTag(key, value)
     }
@@ -238,8 +246,10 @@ internal class RunTracer(
             if (info != null) {
                 setData("task_count", info.tasks.size)
                 if (info.tasks.isNotEmpty()) setData("tasks", info.tasks.joinToString(","))
+                setData(START_LATENCY_KEY, clock() - info.registeredAt)
             }
             tags.forEach { (key, value) -> setTag(key, value) }
+            info?.lateTags?.forEach { (key, value) -> setTag(key, value) }
         }
         return RunTrace(runId, transaction, tags).also { run = it }
     }
@@ -287,6 +297,9 @@ internal class RunTracer(
         const val RUN_OP = "maameow.run"
         const val TASK_OP = "maameow.task"
         const val SUBTASK_OP = "maameow.subtask"
+
+        /** 登记一轮到首个任务链开跑的毫秒数 */
+        const val START_LATENCY_KEY = "start.latency_ms"
 
         const val MAX_TRACED_SUBTASKS_PER_TASK = 100
         const val MAX_RECENT_SIGNALS = 10

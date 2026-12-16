@@ -9,6 +9,14 @@ import io.sentry.SentryEvent
 /** Shizuku 在本进程里的来去：分清是开机后没起、中途停了还是没装 */
 internal object TelemetryShizuku {
 
+    const val LAUNCH_WAIT_TAG = "shizuku.launch_wait"
+
+    fun launchWait(): String = when (ShizukuManager.launchWaitArrived) {
+        null -> "none"
+        true -> "arrived"
+        false -> "timeout"
+    }
+
     fun tags(context: Context): Map<String, String> = buildMap {
         put("shizuku.binder", binderState(ShizukuManager.binderReceivedAt, ShizukuManager.binderDeadAt))
         put("shizuku.installed", installState(context))

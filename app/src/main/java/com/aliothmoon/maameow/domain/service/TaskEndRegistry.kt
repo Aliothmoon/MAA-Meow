@@ -95,7 +95,8 @@ class TaskEndRegistry(
             MaaExecutionState.RUNNING -> Reason.NATURAL
             MaaExecutionState.STOPPING -> when (compositionService.lastStopOrigin) {
                 MaaCompositionService.StopOrigin.CALLBACK -> Reason.ABORTED
-                MaaCompositionService.StopOrigin.USER -> Reason.MANUAL
+                MaaCompositionService.StopOrigin.USER,
+                MaaCompositionService.StopOrigin.PREEMPTED -> Reason.MANUAL
                 MaaCompositionService.StopOrigin.RUN_DURATION_LIMIT -> Reason.DURATION_LIMIT
             }
             else -> null

@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.schedule.service
 
 import android.content.Context
 import android.os.Bundle
+import android.provider.Settings
 import androidx.core.content.edit
 import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.root.ScheduleWakeDaemon
@@ -13,6 +14,8 @@ import timber.log.Timber
 internal object ScheduleDaemonEntry {
     private const val PREFS = "schedule_daemon"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_PLAN_BOOT = "plan_boot"
+    private const val NO_BOOT = -1
 
     fun isEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
@@ -23,6 +26,21 @@ internal object ScheduleDaemonEntry {
             prefs.edit(commit = true) { putBoolean(KEY_ENABLED, enabled) }
         }
     }
+
+    /** 守护进程活不过重启，记下推送时的开机次数 */
+    fun markPlanSynced(context: Context, hasEntries: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit(commit = true) { putInt(KEY_PLAN_BOOT, if (hasEntries) bootCount(context) else NO_BOOT) }
+    }
+
+    /** 本次开机推送过非空计划，不保证守护进程还活着 */
+    fun planSyncedThisBoot(context: Context): Boolean? {
+        val boot = bootCount(context).takeIf { it != NO_BOOT } ?: return null
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_PLAN_BOOT, NO_BOOT) == boot
+    }
+
+    private fun bootCount(context: Context): Int =
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, NO_BOOT)
 
     fun onTrigger(context: Context, extras: Bundle?): Bundle {
         val strategyId = extras?.getString(ScheduleWakeDaemon.KEY_STRATEGY_ID)

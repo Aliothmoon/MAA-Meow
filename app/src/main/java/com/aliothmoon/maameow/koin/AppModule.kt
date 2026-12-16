@@ -80,6 +80,7 @@ import com.aliothmoon.maameow.domain.launch.PlanSideTaskRunner
 import com.aliothmoon.maameow.domain.launch.ScheduleWaker
 import com.aliothmoon.maameow.domain.launch.StartTaskChainUseCase
 import com.aliothmoon.maameow.domain.models.LabFeatures
+import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.ShutdownOnTaskEnd
 import com.aliothmoon.maameow.domain.notification.LiveSessionCoordinator
 import com.aliothmoon.maameow.domain.notification.LiveUpdatePublisher
@@ -148,6 +149,7 @@ import com.aliothmoon.maameow.manager.RemoteGameAudioAdapter
 import com.aliothmoon.maameow.manager.RemoteScreenPowerController
 import com.aliothmoon.maameow.manager.LabRemoteSync
 import com.aliothmoon.maameow.manager.RemoteServiceManager
+import com.aliothmoon.maameow.manager.ShizukuManager
 import com.aliothmoon.maameow.manager.ShizukuReadinessProvider
 import com.aliothmoon.maameow.overlay.OverlayController
 import com.aliothmoon.maameow.overlay.OverlayViewModelOwner
@@ -284,6 +286,11 @@ val appModule = module {
             remoteAccessBlocker = {
                 var access = RemoteAccessCoordinator.refresh()
                 val backend = access.configuredBackend
+                ShizukuManager.launchWaitArrived = if (backend == RemoteBackend.SHIZUKU && !access.shizukuAvailable) {
+                    RemoteAccessCoordinator.awaitShizuku().also { access = RemoteAccessCoordinator.refresh() }
+                } else {
+                    null
+                }
                 // 冷启动时 Root shell 还在异步申请，快照会误报未授权；和 useRemoteService 一样先申请一次
                 if (access.isAvailable(backend) && !access.isGranted(backend)) {
                     RemoteAccessCoordinator.request(backend)

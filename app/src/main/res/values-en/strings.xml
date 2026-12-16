@@ -1915,6 +1915,7 @@
     <string name="notification_event_task_time_limit_text">Reached the per-run time limit; tasks were stopped</string>
     <string name="notification_event_service_died">Service error</string>
     <string name="notification_event_service_died_text">The MAA service terminated unexpectedly</string>
+    <string name="service_died_shizuku_stopped">Shizuku has stopped (often because wireless debugging was turned off). Start Shizuku again</string>
     <string name="notification_event_recruit_tip">Recruitment Tip</string>
     <string name="notification_event_recruit_special_tag">Rare tag found: %1$s</string>
     <string name="notification_event_recruit_robot_tag">Robot tag found: %1$s</string>

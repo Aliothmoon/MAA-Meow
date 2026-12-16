@@ -35,6 +35,10 @@ object ShizukuManager : RemoteAccessPermissionBackend {
     var binderDeadAt: Long? = null
         private set
 
+    /** 最近一次触发启动检查等 binder 的结果，没等过为 null */
+    @Volatile
+    var launchWaitArrived: Boolean? = null
+
     /** 最近一次连上时服务端的 uid，死后不清 */
     @Volatile
     var lastServerUid: Int? = null

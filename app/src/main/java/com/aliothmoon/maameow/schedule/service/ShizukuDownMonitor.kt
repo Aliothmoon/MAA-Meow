@@ -60,17 +60,11 @@ class ShizukuDownMonitor(
         withTimeoutOrNull(LOAD_TIMEOUT_MS) { repository.isLoaded.first { it } } ?: return
         val enabled = repository.strategies.value.count { it.enabled }
         if (enabled == 0) return
-        if (awaitAvailable()) return
+        if (RemoteAccessCoordinator.awaitShizuku()) return
         Timber.w("Shizuku down with %d enabled schedule(s), afterBoot=%s", enabled, afterBoot)
         notificationCenter.notifyShizukuDown(afterBoot)
         telemetry.onShizukuDown(afterBoot, enabled)
     }
-
-    /** 闹钟拉起的冷进程，binder 可能还在路上 */
-    private suspend fun awaitAvailable(): Boolean = withTimeoutOrNull(BINDER_WAIT_MS) {
-        RemoteAccessCoordinator.refresh()
-        RemoteAccessCoordinator.state.first { it.shizukuAvailable }
-    } != null
 
     // 晚几分钟无妨，不占精确闹钟权限
     private fun arm(afterBoot: Boolean, delayMs: Long) {
@@ -102,7 +96,6 @@ class ShizukuDownMonitor(
     private companion object {
         const val BOOT_GRACE_MS = 3 * 60_000L
         const val STOPPED_GRACE_MS = 60_000L
-        const val BINDER_WAIT_MS = 3_000L
         const val LOAD_TIMEOUT_MS = 3_000L
     }
 }

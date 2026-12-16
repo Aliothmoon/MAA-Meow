@@ -9,10 +9,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 object RemoteAccessCoordinator {
+
+    private const val SHIZUKU_BINDER_WAIT_MS = 3_000L
+    private const val SHIZUKU_GONE_WAIT_MS = 1_000L
 
     private val initialized = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -51,6 +56,18 @@ object RemoteAccessCoordinator {
         _state.value = current
         return current
     }
+
+    /** 闹钟拉起的冷进程，binder 可能还在路上 */
+    suspend fun awaitShizuku(timeoutMs: Long = SHIZUKU_BINDER_WAIT_MS): Boolean = withTimeoutOrNull(timeoutMs) {
+        refresh()
+        state.first { it.shizukuAvailable }
+    } != null
+
+    /** Shizuku 的死讯可能晚于提权进程 */
+    suspend fun awaitShizukuGone(timeoutMs: Long = SHIZUKU_GONE_WAIT_MS): Boolean = withTimeoutOrNull(timeoutMs) {
+        refresh()
+        state.first { !it.shizukuAvailable }
+    } != null
 
     fun isAvailable(backend: RemoteBackend): Boolean {
         return state.value.isAvailable(backend)

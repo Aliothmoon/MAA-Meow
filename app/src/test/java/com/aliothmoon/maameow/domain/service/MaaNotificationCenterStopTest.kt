@@ -47,6 +47,14 @@ class MaaNotificationCenterStopTest {
         assertEquals(15, session.timeoutSec)
     }
 
+    // 触发启动接管在跑的任务，对用户而言等同手动停止
+    @Test
+    fun preemptedStop_saysManual() {
+        val session = published(StopOrigin.PREEMPTED)
+        assertEquals("manual", session.text)
+        assertEquals(15, session.timeoutSec)
+    }
+
     @Test
     fun callbackStop_saysAborted() {
         val session = published(StopOrigin.CALLBACK)

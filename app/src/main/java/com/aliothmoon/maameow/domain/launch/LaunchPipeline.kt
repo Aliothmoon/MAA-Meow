@@ -214,7 +214,7 @@ class LaunchPipeline(
             if (busy) {
                 log.append(uiTextOf(R.string.schedule_log_force_stop_running))
                 takeOverFromPreviousRun()
-                compositionService.stop()
+                compositionService.stop(MaaCompositionService.StopOrigin.PREEMPTED)
                 compositionService.stopVirtualDisplay()
             }
 
@@ -485,7 +485,7 @@ class LaunchPipeline(
             )
         }
         takeOverFromPreviousRun()
-        compositionService.stop()
+        compositionService.stop(MaaCompositionService.StopOrigin.PREEMPTED)
         compositionService.stopVirtualDisplay()
         mutex.releaseAny()
         Timber.i("LaunchPipeline: force preempt for %s", incoming.requestId)

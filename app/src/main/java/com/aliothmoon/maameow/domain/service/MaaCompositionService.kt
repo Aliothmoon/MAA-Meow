@@ -109,8 +109,8 @@ class MaaCompositionService(
     private val _state = MutableStateFlow(MaaExecutionState.IDLE)
     val state: StateFlow<MaaExecutionState> = _state.asStateFlow()
 
-    /** 停止发起方：用户操作 / 回调侧（掉线等）中止 / 到达运行时长上限 */
-    enum class StopOrigin { USER, CALLBACK, RUN_DURATION_LIMIT }
+    /** 停止发起方：用户操作 / 回调侧（掉线等）中止 / 到达运行时长上限 / 触发启动接管在跑的任务 */
+    enum class StopOrigin { USER, CALLBACK, RUN_DURATION_LIMIT, PREEMPTED }
 
     private val runDeadlineGuard = RunDeadlineGuard()
     private val runWakeLock = RunWakeLock(context)
@@ -339,6 +339,11 @@ class MaaCompositionService(
                 telemetry.onServiceDied(_state.value, death)
                 stopBackgroundMonitors()
                 setRunState(MaaExecutionState.ERROR)
+                // adb 模式的 Shizuku 一掉，经它起的提权进程跟着没了
+                val shizukuGone = (death.cause == ServiceDeathInfo.Cause.REMOTE_DIED ||
+                    death.cause == ServiceDeathInfo.Cause.REMOTE_ERROR) &&
+                    RemoteAccessCoordinator.configuredBackend() == RemoteBackend.SHIZUKU &&
+                    RemoteAccessCoordinator.awaitShizukuGone()
                 when (death.cause) {
                     ServiceDeathInfo.Cause.CORE_DIED -> {
                         sessionLogger.appendAndWait(
@@ -359,7 +364,10 @@ class MaaCompositionService(
                     ServiceDeathInfo.Cause.REMOTE_ERROR -> {
                         sessionLogger.completeSessionAndWait(
                             "SERVICE_DIED",
-                            context.getString(R.string.runlog_remote_service_disconnected),
+                            context.getString(
+                                if (shizukuGone) R.string.service_died_shizuku_stopped
+                                else R.string.runlog_remote_service_disconnected
+                            ),
                             LogLevel.ERROR,
                         )
                     }
@@ -372,7 +380,7 @@ class MaaCompositionService(
                         )
                     }
                 }
-                notificationCenter.notifyServiceDied()
+                notificationCenter.notifyServiceDied(shizukuGone)
             }
         }
 
@@ -1074,6 +1082,7 @@ class MaaCompositionService(
         // 检查与切 STOPPING 须原子，被抢先则交给原流程
         if (!_state.compareAndSet(MaaExecutionState.RUNNING, MaaExecutionState.STOPPING)) return
         lastStopOrigin = StopOrigin.RUN_DURATION_LIMIT
+        telemetry.onStopRequested(StopOrigin.RUN_DURATION_LIMIT)
         try {
             Timber.i("Run duration limit reached: %d min, stopping", limitMinutes)
             sessionLogger.appendAndWait(
@@ -1336,6 +1345,7 @@ class MaaCompositionService(
     suspend fun stop(origin: StopOrigin = StopOrigin.USER): StopResult {
         // 先记来源再切状态，TaskEndRegistry 在 STOPPING→IDLE 边沿读取
         lastStopOrigin = origin
+        telemetry.onStopRequested(origin)
         setRunState(MaaExecutionState.STOPPING)
         return performStop()
     }

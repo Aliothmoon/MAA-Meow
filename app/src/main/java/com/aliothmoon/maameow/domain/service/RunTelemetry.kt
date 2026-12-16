@@ -27,6 +27,9 @@ interface RunTelemetry {
 
     fun onGameProcessGone(kind: GameExitCause.Kind?)
 
+    /** 发起停止时调 */
+    fun onStopRequested(origin: MaaCompositionService.StopOrigin)
+
     fun onCallback(message: AsstMsg, details: JSONObject?)
 
     /** [code] 是失败环节的状态码；哪些算故障由实现筛 */

@@ -24,6 +24,7 @@ import com.aliothmoon.maameow.domain.models.VirtualDisplayBackend
 import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.LaunchOutcome
+import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.RunKind
 import com.aliothmoon.maameow.domain.service.RunLaunchSource
 import com.aliothmoon.maameow.domain.service.RunTrigger
@@ -44,6 +45,7 @@ import com.aliothmoon.maameow.remote.VirtualDisplayStatus
 import com.aliothmoon.maameow.root.ScheduleWakePlan
 import com.aliothmoon.maameow.root.userIdOf
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
+import com.aliothmoon.maameow.schedule.service.ScheduleDaemonEntry
 import com.aliothmoon.maameow.utils.device.RomDetector
 import io.sentry.Attachment
 import io.sentry.Hint
@@ -192,6 +194,8 @@ class TelemetryController(
             put(LAUNCH_SOURCE_TAG, launchSource.value)
             put(LAUNCH_COLD_WAKE_TAG, coldWake?.toString() ?: LAUNCH_COLD_WAKE_NONE)
             putAll(TelemetryRunTags.triggerTags(trigger?.source, trigger?.delayMs))
+            // 只有定时与外部触发走启动检查
+            if (launchSource != RunLaunchSource.MANUAL) put(TelemetryShizuku.LAUNCH_WAIT_TAG, TelemetryShizuku.launchWait())
         }
         val begun = guarded {
             if (!active) return@guarded false
@@ -227,6 +231,12 @@ class TelemetryController(
         if (!active) return
         val label = TelemetryRunTags.gameExitKind(kind)
         guarded { if (active) tracer.tagActiveRun(GAME_EXIT_KIND_TAG, label) }
+    }
+
+    override fun onStopRequested(origin: MaaCompositionService.StopOrigin) {
+        if (!active) return
+        val label = origin.name.lowercase()
+        guarded { if (active) tracer.tagActiveRun(STOP_ORIGIN_TAG, label) }
     }
 
     private fun clearVirtualDisplayTags() {
@@ -321,6 +331,13 @@ class TelemetryController(
         } else {
             emptyMap()
         }
+        val daemonOn = LabFeatures.SCHEDULE_WAKE_DAEMON in labSettings.enabledIds.value &&
+            (outcome.triggerSource != null || outcome.result == ExecutionResult.MISSED)
+        val daemonTags = if (daemonOn) {
+            mapOf(DAEMON_SYNCED_THIS_BOOT_TAG to (ScheduleDaemonEntry.planSyncedThisBoot(context)?.toString() ?: "unknown"))
+        } else {
+            emptyMap()
+        }
         guarded {
             if (!active) return@guarded
             reporter.report(
@@ -332,18 +349,13 @@ class TelemetryController(
                     logFile = outcome.logFile,
                     tags = mapOf("run_mode" to outcome.runMode.lowercase()) +
                             TelemetryRunTags.triggerTags(outcome.triggerSource, outcome.delayMs) +
-                            (if (shizuku) TelemetryShizuku.tags(context) else emptyMap()) +
+                            (if (shizuku) TelemetryShizuku.tags(context) + (TelemetryShizuku.LAUNCH_WAIT_TAG to TelemetryShizuku.launchWait()) else emptyMap()) +
                             missedTags +
+                            daemonTags +
                             outcome.unlock?.let(::unlockTags).orEmpty(),
                     extras = if (shizuku) TelemetryShizuku.extras() else emptyMap(),
                     withBootLogs = outcome.result == ExecutionResult.FAILED_START,
-                    daemonLog = if (LabFeatures.SCHEDULE_WAKE_DAEMON in labSettings.enabledIds.value &&
-                        (outcome.triggerSource != null || outcome.result == ExecutionResult.MISSED)
-                    ) {
-                        ScheduleWakePlan.logFileName(userIdOf(Process.myUid()))
-                    } else {
-                        null
-                    },
+                    daemonLog = if (daemonOn) ScheduleWakePlan.logFileName(userIdOf(Process.myUid())) else null,
                 )
             )
         }
@@ -653,6 +665,8 @@ class TelemetryController(
         const val VD_GROUP_TAG = "vd.group"
         const val VD_UPGRADE_TAG = "vd.upgrade"
         const val GAME_EXIT_KIND_TAG = "game_exit.kind"
+        const val STOP_ORIGIN_TAG = "stop.origin"
+        const val DAEMON_SYNCED_THIS_BOOT_TAG = "daemon.synced_this_boot"
         const val LAUNCH_SOURCE_TAG = "launch.source"
         const val LAUNCH_COLD_WAKE_TAG = "launch.cold_wake"
         const val LAUNCH_COLD_WAKE_NONE = "none"
