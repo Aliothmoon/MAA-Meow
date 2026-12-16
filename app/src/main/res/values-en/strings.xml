@@ -430,6 +430,7 @@
     <string name="copilot_status_selected_list_item">Selected task from the job list: %1$s</string>
     <string name="copilot_file_read_error">Failed to read file!</string>
     <string name="copilot_file_read_error_with_detail">Failed to read file: %1$s</string>
+    <string name="copilot_file_write_error">Failed to save file!</string>
     <string name="copilot_status_started">Copilot started</string>
     <string name="copilot_start_failed">Copilot failed to start</string>
     <string name="copilot_operbox_assist_write_failed">Failed to write operator data; formation assist unavailable</string>

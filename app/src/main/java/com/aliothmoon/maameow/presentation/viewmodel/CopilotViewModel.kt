@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.io.IOException
 import java.util.UUID
 
 private const val TAB_MAIN = CopilotTabs.MAIN
@@ -282,6 +283,7 @@ class CopilotViewModel(
         viewModelScope.launch {
             _state.update { it.startingParse() }
             var successCount = 0
+            var hasWriteError = false
             var lastData: CopilotTaskData? = null
             var lastFilePath = ""
             var lastJson = ""
@@ -292,7 +294,13 @@ class CopilotViewModel(
                     continue
                 }
                 val fixed = correctRequirements(data, json, copilotId = 0)
-                val filePath = repository.saveCopilotJsonByName(fileName, fixed.json)
+                val filePath = try {
+                    repository.saveCopilotJsonByName(fileName, fixed.json)
+                } catch (e: IOException) {
+                    Timber.e(e, "$TAG: 保存本地作业文件失败: %s", fileName)
+                    hasWriteError = true
+                    continue
+                }
                 successCount++
                 lastData = fixed.data
                 lastFilePath = filePath
@@ -310,12 +318,13 @@ class CopilotViewModel(
             }
 
             if (successCount == 0) {
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        statusMessage = text(R.string.copilot_import_failed)
-                    )
-                }
+                failLoading(
+                    if (hasWriteError) {
+                        text(R.string.copilot_file_write_error)
+                    } else {
+                        text(R.string.copilot_import_failed)
+                    }
+                )
                 return@launch
             }
 
@@ -377,7 +386,13 @@ class CopilotViewModel(
                     val fixed = correctRequirements(data, json, copilotId = 0)
                     // 内置资源目录只读，改过的作业另存一份到 copilot 目录
                     val filePath = if (fixed.json != json) {
-                        repository.saveCopilotJsonByName(node.name, fixed.json)
+                        try {
+                            repository.saveCopilotJsonByName(node.name, fixed.json)
+                        } catch (e: IOException) {
+                            Timber.e(e, "$TAG: 保存校正后的内置作业失败: %s", node.name)
+                            failLoading(text(R.string.copilot_file_write_error))
+                            return@fold
+                        }
                     } else {
                         path
                     }
@@ -461,7 +476,12 @@ class CopilotViewModel(
                     )
                 }
                 val fixed = correctRequirements(data, json, id)
-                val filePath = repository.saveCopilotJson(id, fixed.json)
+                val filePath = try {
+                    repository.saveCopilotJson(id, fixed.json)
+                } catch (e: IOException) {
+                    Timber.e(e, "$TAG: 保存作业文件失败: %d", id)
+                    return@fold failLoading(text(R.string.copilot_file_write_error))
+                }
                 // 对齐 WPF：单作业校正后仍用原 id
                 applyLoadedCopilot(
                     data = fixed.data,
@@ -540,17 +560,28 @@ class CopilotViewModel(
                                 )
                             } else {
                                 val fixed = correctRequirements(data, json, copilotId)
-                                val filePath = repository.saveCopilotJson(copilotId, fixed.json)
-                                newItems.addAll(
-                                    createListItemsForLoadedCopilot(
-                                        data = fixed.data,
-                                        filePath = filePath,
-                                        copilotId = fixed.copilotId,
-                                        source = "web",
-                                        splitDifficulty = true,
+                                val filePath = try {
+                                    repository.saveCopilotJson(copilotId, fixed.json)
+                                } catch (e: IOException) {
+                                    Timber.e(e, "$TAG: 保存作业集条目失败: %d", copilotId)
+                                    failedCount += 1
+                                    if (firstFailureReason == null) {
+                                        firstFailureReason = text(R.string.copilot_file_write_error)
+                                    }
+                                    null
+                                }
+                                if (filePath != null) {
+                                    newItems.addAll(
+                                        createListItemsForLoadedCopilot(
+                                            data = fixed.data,
+                                            filePath = filePath,
+                                            copilotId = fixed.copilotId,
+                                            source = "web",
+                                            splitDifficulty = true,
+                                        )
                                     )
-                                )
-                                workingTabIndex = resolvedTabIndex
+                                    workingTabIndex = resolvedTabIndex
+                                }
                             }
                         },
                         onFailure = { e ->

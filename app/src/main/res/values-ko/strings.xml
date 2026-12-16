@@ -684,6 +684,7 @@
     <string name="copilot_status_selected_list_item">목록 작업 선택됨: %1$s</string>
     <string name="copilot_file_read_error">파일을 읽지 못했습니다!</string>
     <string name="copilot_file_read_error_with_detail">파일을 읽지 못했습니다: %1$s</string>
+    <string name="copilot_file_write_error">파일을 저장하지 못했습니다!</string>
     <string name="copilot_status_started">자동지휘를 시작했습니다</string>
     <string name="copilot_start_failed">자동지휘를 시작하지 못했습니다</string>
     <string name="copilot_operbox_assist_write_failed">오퍼레이터 육성 데이터를 기록하지 못해 편성을 지원할 수 없습니다</string>

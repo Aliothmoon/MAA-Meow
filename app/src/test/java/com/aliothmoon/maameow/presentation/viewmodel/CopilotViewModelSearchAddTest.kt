@@ -11,8 +11,13 @@ import com.aliothmoon.maameow.data.repository.CopilotRepository
 import com.aliothmoon.maameow.data.resource.MapInfo
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.service.CopilotManager
+import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.resource.CopilotResourceProvider
 import com.aliothmoon.maameow.utils.i18n.UiText
 import io.mockk.coEvery
+import io.mockk.coVerify
+import java.io.FileNotFoundException
+import java.io.IOException
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -240,5 +245,90 @@ class CopilotViewModelSearchAddTest {
 
         assertTrue(vm.state.value.listModeActive)
         assertEquals(listOf(MAIN_ID), vm.listedIds())
+    }
+
+    @Test
+    fun pickSavesCorrectedCopilotOnlyOnce() {
+        val vm = viewModel()
+
+        vm.pick(MAIN_ID)
+
+        coVerify(exactly = 1) { repository.saveCopilotJson(MAIN_ID, any()) }
+    }
+
+    @Test
+    fun pickRejectedSssDoesNotWriteOrphanFile() {
+        val vm = viewModel()
+
+        vm.pick(SSS_ID)
+
+        coVerify(exactly = 0) { repository.saveCopilotJson(any(), any()) }
+    }
+
+    @Test
+    fun pickHandlesStorageFailureWithoutCrashing() {
+        coEvery { repository.saveCopilotJson(any(), any()) } throws FileNotFoundException("ENOENT")
+        val vm = viewModel()
+
+        vm.pick(MAIN_ID)
+
+        assertEquals(UiText.Resource(R.string.copilot_file_write_error), failure)
+        assertTrue(vm.listedIds().isEmpty())
+        assertTrue(!vm.state.value.isLoading)
+    }
+
+    @Test
+    fun setAddContinuesWhenSingleItemSaveFails() {
+        coEvery { repository.saveCopilotJson(MAIN_ID, any()) } throws FileNotFoundException("ENOENT")
+        coEvery { repository.saveCopilotJson(MAIN_ID_2, any()) } returns "/c/$MAIN_ID_2.json"
+        val vm = viewModel()
+
+        vm.addSet(MAIN_ID, MAIN_ID_2)
+
+        assertEquals(listOf(MAIN_ID_2), vm.listedIds())
+        assertNotNull(failure)
+        assertTrue(!vm.state.value.isLoading)
+    }
+
+    @Test
+    fun importLocalFilesHandlesWriteFailureWithoutCrashing() {
+        coEvery { repository.saveCopilotJsonByName(any(), any()) } throws FileNotFoundException("ENOENT")
+        val vm = viewModel()
+
+        vm.onImportLocalFiles(listOf("local.json" to """{"stage_name":"main_01-01","doc":{"title":"t"}}"""))
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(
+            UiText.Resource(R.string.copilot_file_write_error),
+            vm.state.value.statusMessage,
+        )
+        assertTrue(vm.listedIds().isEmpty())
+        assertTrue(!vm.state.value.isLoading)
+    }
+
+    @Test
+    fun selectBuiltinFileHandlesWriteFailureAfterCorrectionWithoutCrashing() {
+        val builtinPath = "/maa_vfs/base/resource/copilot/main/1-7.json"
+        val builtinJson = """{"stage_name":"main_01-01","opers":[{"name":"未收录干员","skill":2}]}"""
+        coEvery { repository.readCopilotJson(builtinPath) } returns builtinJson
+        coEvery { repository.saveCopilotJsonByName(any(), any()) } throws IOException("disk full")
+        val vm = viewModel()
+
+        vm.onSelectBuiltinFile(
+            CopilotResourceProvider.Node(
+                name = "1-7.json",
+                relativePath = "main/1-7.json",
+                isFolder = false,
+                fullPath = builtinPath,
+            )
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(
+            UiText.Resource(R.string.copilot_file_write_error),
+            vm.state.value.statusMessage,
+        )
+        assertNull(vm.state.value.currentCopilot)
+        assertTrue(!vm.state.value.isLoading)
     }
 }

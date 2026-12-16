@@ -699,6 +699,7 @@
     <string name="copilot_status_selected_list_item">已选中列表作业: %1$s</string>
     <string name="copilot_file_read_error">读取文件失败！</string>
     <string name="copilot_file_read_error_with_detail">读取文件失败：%1$s</string>
+    <string name="copilot_file_write_error">保存文件失败！</string>
     <string name="copilot_status_started">自动战斗已启动</string>
     <string name="copilot_start_failed">自动战斗启动失败</string>
     <string name="copilot_operbox_assist_write_failed">干员练度数据写入失败，无法辅助编队</string>

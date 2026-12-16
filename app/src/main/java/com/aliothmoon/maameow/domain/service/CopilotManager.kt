@@ -231,8 +231,6 @@ class CopilotManager(
                 )
             )
         }
-        // Save to local file
-        repository.saveCopilotJson(id, content)
         return Result.success(Triple(id, taskData, content))
     }
 
