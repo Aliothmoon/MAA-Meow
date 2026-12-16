@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.presentation.viewmodel
 
+import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.api.CopilotApiService
 import com.aliothmoon.maameow.data.model.CopilotConfig
 import com.aliothmoon.maameow.data.model.copilot.CopilotListItem
@@ -8,16 +9,13 @@ import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotResponse
 import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotSetData
 import com.aliothmoon.maameow.data.model.copilot.PrtsCopilotSetResponse
 import com.aliothmoon.maameow.data.repository.CopilotRepository
+import com.aliothmoon.maameow.data.resource.CopilotResourceProvider
 import com.aliothmoon.maameow.data.resource.MapInfo
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.service.CopilotManager
-import com.aliothmoon.maameow.R
-import com.aliothmoon.maameow.data.resource.CopilotResourceProvider
 import com.aliothmoon.maameow.utils.i18n.UiText
 import io.mockk.coEvery
 import io.mockk.coVerify
-import java.io.FileNotFoundException
-import java.io.IOException
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +32,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.FileNotFoundException
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CopilotViewModelSearchAddTest {

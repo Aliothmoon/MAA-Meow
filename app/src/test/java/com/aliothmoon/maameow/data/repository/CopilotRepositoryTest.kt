@@ -58,21 +58,22 @@ class CopilotRepositoryTest {
         assertTrue(byName.startsWith(expectedInternalDir))
         assertEquals("""{"stage_name":"1-7"}""", repo.readCopilotJson(byId))
         assertEquals("""{"stage_name":"CE-6"}""", repo.readCopilotJson(byName))
-
-        repo.clearCopilotDir()
-        assertFalse(File(byId).exists())
-        assertFalse(File(byName).exists())
     }
 
     @Test
-    fun clearCopilotDirDoesNotCreateMissingExternalDir() = runBlocking {
-        val extRoot = File(tempFolder.root, "nonexistent_ext_maa")
+    fun failedExternalWriteKeepsExistingFileIntact() = runBlocking {
+        val extRoot = tempFolder.newFolder("ext_maa")
         val internalMaa = tempFolder.newFolder("internal_maa")
         val repo = repository(extRoot, internalMaa)
+        val first = repo.saveCopilotJson(112254, "old")
+        // tmp 被占成目录，外置写在落 tmp 时失败
+        assertTrue(File(extRoot, "copilot/112254.json.tmp").mkdirs())
 
-        repo.clearCopilotDir()
+        val second = repo.saveCopilotJson(112254, "new")
 
-        assertFalse(extRoot.exists())
+        assertEquals("old", File(first).readText(Charsets.UTF_8))
+        assertTrue(second.startsWith(File(internalMaa, "copilot").absolutePath))
+        assertEquals("new", File(second).readText(Charsets.UTF_8))
     }
 
     @Test
