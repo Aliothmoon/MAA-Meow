@@ -18,6 +18,7 @@
 #include <elf.h>
 #include <fcntl.h>
 #include <link.h>
+#include <poll.h>
 #include <signal.h>
 #include <string>
 #include <sys/mman.h>
@@ -322,7 +323,30 @@ int Host(const std::string &lib_dir) {
     std::string err;
     whost::ExitInfo ex;
 
+    // 验证 worker main 关闭了宿主非 CLOEXEC 继承来的多余 fd
+    int leaked_pipe[2] = {-1, -1};
+    int leaked_wr = -1;
+    if (pipe2(leaked_pipe, O_CLOEXEC) == 0) {
+        leaked_wr = fcntl(leaked_pipe[1], F_DUPFD, 16);
+        close(leaked_pipe[1]);
+        leaked_pipe[1] = -1;
+    }
+    EXPECT(leaked_pipe[0] >= 0 && leaked_wr >= 16, "prepared inherited non-CLOEXEC fd=%d", leaked_wr);
     EXPECT(host.Start(lib_dir, &l, opts, &err), "Start %s", err.c_str());
+    if (leaked_wr >= 0) {
+        close(leaked_wr);
+        leaked_wr = -1;
+    }
+    if (leaked_pipe[0] >= 0) {
+        pollfd pfd{leaked_pipe[0], POLLIN, 0};
+        char dummy = 0;
+        const int pr = poll(&pfd, 1, 500);
+        const ssize_t nr = pr > 0 ? read(leaked_pipe[0], &dummy, 1) : -1;
+        EXPECT(pr > 0 && nr == 0, "worker closed inherited extra fd (poll=%d revents=0x%x read=%zd)",
+               pr, pfd.revents, nr);
+        close(leaked_pipe[0]);
+        leaked_pipe[0] = -1;
+    }
     EXPECT(!host.Start(lib_dir, &l, opts, &err), "second Start rejected");
     const std::string ver = VersionOf(host);
     EXPECT(ver.rfind('v', 0) == 0, "GetVersion via host = %s", ver.c_str());

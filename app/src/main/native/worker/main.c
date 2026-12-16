@@ -14,7 +14,6 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <unistd.h>
 
 #define TAG "MaaWorker"
@@ -32,12 +31,8 @@ static void set_boot_stage(void *page, int32_t stage) {
     __atomic_store_n(slot, stage, __ATOMIC_RELEASE);
 }
 
-#ifndef __NR_close_range
-#define __NR_close_range 436
-#endif
-
 static void close_extra_fds(void) {
-    if (syscall(__NR_close_range, FIRST_FREE_FD, ~0U, 0) == 0) return;
+    // 不用 close_range(..., ~0U, 0)：部分 4.14/4.19 定制内核 backport 了 03ba0fe4d09f 却漏了 f49fd6d3c070，__range_close 内核态死循环且 SIGKILL 无效
     DIR *d = opendir("/proc/self/fd");
     if (!d) return;
     const int self = dirfd(d);
