@@ -75,10 +75,30 @@ internal data class WakeTraceSummary(
     val focusKind: String? = null,
     val postScreen: String? = null,
     val dismissCb: String? = null,
+    val startScreen: String? = null,
+    val endScreen: String? = null,
+    val initDisplay: String? = null,
+    val delivery: String? = null,
+    val occluded: Boolean? = null,
+    val bouncer: Boolean? = null,
+    val verify: Int? = null,
+    val biometrics: Boolean? = null,
+    val injectAtMs: Long? = null,
+    val acceptMs: Long? = null,
 )
 
 private val WAS_ON_REGEX = Regex("""\bwasOn=(true|false)\b""")
+private val INIT_DISPLAY_REGEX = Regex("""\bdisplay=([A-Z0-9_]+)->([A-Z0-9_]+)\b""")
+private val START_SCREEN_REGEX = Regex("""\bstartScreen=(on|doze|off)\b""")
+private val END_SCREEN_REGEX = Regex("""\bendScreen=(on|doze|off)\b""")
+private val DELIVERY_REGEX = Regex("""(?:\bdelivery=|\binjected downs (?:all|partial|none), events )(all|partial|none)\b""")
+private val INJECT_AT_REGEX = Regex("""(?m)^\+(\d+)ms (?:replaying gesture|injecting PIN) after""")
+private val ACCEPT_REGEX = Regex("""unlocked \((?:gesture|PIN) accepted\) after (\d+)ms""")
+private val VERIFY_REGEX = Regex("""\bverify=(\d+)\b""")
+private val BIOMETRICS_REGEX = Regex("""\bbio=(true|false)\b""")
 private val SNAPSHOT_LINE_REGEX = Regex("""snapshot:\s*([^\r\n]+)""")
+private val SNAP_OCCLUDED_REGEX = Regex("""\bmKeyguardOccluded=(true|false)\b""")
+private val SNAP_BOUNCER_REGEX = Regex("""\bbouncer=(true|false)\b""")
 private val SNAP_SCREEN_ON_REGEX = Regex("""\bscreenOn=(true|false|null)\b""")
 private val SNAP_DISPLAY_REGEX = Regex("""\bdisplay=([A-Za-z0-9_]+)\b""")
 private val SNAP_DISMISS_REGEX = Regex("""\bdismiss=([A-Za-z0-9_]+)\b""")
@@ -92,14 +112,27 @@ private val KEYGUARD_FOCUS_MARKERS = listOf(
     "bouncer",
     "lockscreen",
     "biometric",
+    "com.android.systemui",
 )
 
-/** 解析提权侧唤醒轨迹：提取冷唤醒标记与最后一条失败快照的焦点/屏幕/回调归类 */
+/** 解析提权侧唤醒轨迹；快照类字段取最后一条失败快照 */
 internal fun parseWakeTraceSummary(trace: String?): WakeTraceSummary {
     if (trace.isNullOrBlank()) return WakeTraceSummary()
-    val coldWake = WAS_ON_REGEX.find(trace)?.groupValues?.getOrNull(1)?.let { it == "false" }
-    val snapshot = SNAPSHOT_LINE_REGEX.findAll(trace).lastOrNull()?.groupValues?.getOrNull(1)
-        ?: return WakeTraceSummary(coldWake = coldWake)
+    val initDisplay = INIT_DISPLAY_REGEX.find(trace)?.let {
+        classifyInitDisplay(it.groupValues[1], it.groupValues[2])
+    }
+    val base = WakeTraceSummary(
+        coldWake = WAS_ON_REGEX.find(trace)?.groupValues?.getOrNull(1)?.let { it == "false" },
+        startScreen = START_SCREEN_REGEX.lastValue(trace),
+        endScreen = END_SCREEN_REGEX.lastValue(trace),
+        initDisplay = initDisplay,
+        delivery = DELIVERY_REGEX.lastValue(trace),
+        verify = VERIFY_REGEX.lastValue(trace)?.toIntOrNull(),
+        biometrics = BIOMETRICS_REGEX.lastValue(trace)?.toBooleanStrict(),
+        injectAtMs = INJECT_AT_REGEX.lastValue(trace)?.toLongOrNull(),
+        acceptMs = ACCEPT_REGEX.lastValue(trace)?.toLongOrNull(),
+    )
+    val snapshot = SNAPSHOT_LINE_REGEX.lastValue(trace) ?: return base
 
     val display = SNAP_DISPLAY_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
     val screenOn = SNAP_SCREEN_ON_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
@@ -108,13 +141,16 @@ internal fun parseWakeTraceSummary(trace: String?): WakeTraceSummary {
         ?.takeIf { it in ALLOWED_DISMISS_CALLBACKS }
     val focus = SNAP_FOCUS_REGEX.find(snapshot)?.groupValues?.getOrNull(1)
 
-    return WakeTraceSummary(
-        coldWake = coldWake,
+    return base.copy(
         focusKind = classifyWakeFocus(focus),
         postScreen = classifyPostScreen(display, screenOn),
         dismissCb = dismiss,
+        occluded = SNAP_OCCLUDED_REGEX.find(snapshot)?.groupValues?.getOrNull(1)?.toBooleanStrict(),
+        bouncer = SNAP_BOUNCER_REGEX.find(snapshot)?.groupValues?.getOrNull(1)?.toBooleanStrict(),
     )
 }
+
+private fun Regex.lastValue(text: String): String? = findAll(text).lastOrNull()?.groupValues?.getOrNull(1)
 
 private fun classifyWakeFocus(focus: String?): String? {
     if (focus.isNullOrBlank()) return null
@@ -139,20 +175,40 @@ private fun classifyPostScreen(display: String?, screenOn: String?): String? = w
     }
 }
 
+private fun classifyInitDisplay(from: String, to: String): String {
+    val dst = to.uppercase(Locale.ROOT)
+    if (dst != "ON" && dst != "ON_SUSPEND" && dst != "VR") return "not_on"
+    return when (from.uppercase(Locale.ROOT)) {
+        "OFF" -> "off_to_on"
+        "DOZE", "DOZE_SUSPEND" -> "doze_to_on"
+        "ON", "ON_SUSPEND", "VR" -> "on_to_on"
+        else -> "other_to_on"
+    }
+}
+
 // 须与 unlock.result tag 取值一致
 private val UNLOCK_RESULT_CREDENTIAL_REJECTED = WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED.name.lowercase(Locale.ROOT)
 internal const val UNLOCK_CAUSE_PROXIMITY_BLOCKED = "proximity_blocked"
 internal const val UNLOCK_CAUSE_SCREEN_SLEPT = "screen_slept"
+internal const val UNLOCK_CAUSE_OCCLUDED = "occluded"
 
+/**
+ * 熄屏只认注入刚结束时的采样，失败快照晚 5s 多半已超时熄屏
+ * 凭证已校验或 bouncer 已弹说明输入送达，不归咎遮挡
+ */
 internal fun classifyUnlockCause(
     rawResult: String,
     focusKind: String?,
-    postScreen: String?,
+    endScreen: String?,
+    occluded: Boolean?,
+    verify: Int?,
+    bouncer: Boolean?,
 ): String {
     if (rawResult != UNLOCK_RESULT_CREDENTIAL_REJECTED) return rawResult
     return when {
         focusKind == "proximity_guide" -> UNLOCK_CAUSE_PROXIMITY_BLOCKED
-        postScreen == "off" || postScreen == "doze" -> UNLOCK_CAUSE_SCREEN_SLEPT
+        occluded == true && (verify ?: 0) < 1 && bouncer != true -> UNLOCK_CAUSE_OCCLUDED
+        endScreen == "off" || endScreen == "doze" -> UNLOCK_CAUSE_SCREEN_SLEPT
         else -> rawResult
     }
 }
@@ -163,8 +219,18 @@ internal fun wakeFailureMessage(
     summary: WakeTraceSummary,
 ): UiText {
     if (result != WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED) return result.message
-    return when (classifyUnlockCause(UNLOCK_RESULT_CREDENTIAL_REJECTED, summary.focusKind, summary.postScreen)) {
+    return when (
+        classifyUnlockCause(
+            UNLOCK_RESULT_CREDENTIAL_REJECTED,
+            summary.focusKind,
+            summary.endScreen,
+            summary.occluded,
+            summary.verify,
+            summary.bouncer,
+        )
+    ) {
         UNLOCK_CAUSE_PROXIMITY_BLOCKED -> uiTextOf(R.string.wake_result_proximity_blocked)
+        UNLOCK_CAUSE_OCCLUDED -> uiTextOf(R.string.wake_result_occluded)
         UNLOCK_CAUSE_SCREEN_SLEPT -> uiTextOf(R.string.wake_result_screen_slept)
         else -> if (unlockType == UnlockCredential.TYPE_GESTURE) uiTextOf(R.string.wake_result_gesture_rejected) else result.message
     }

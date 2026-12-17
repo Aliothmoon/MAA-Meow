@@ -194,6 +194,7 @@ class TelemetryController(
             put(LAUNCH_SOURCE_TAG, launchSource.value)
             put(LAUNCH_COLD_WAKE_TAG, coldWake?.toString() ?: LAUNCH_COLD_WAKE_NONE)
             putAll(TelemetryRunTags.triggerTags(trigger?.source, trigger?.delayMs))
+            trigger?.unlock?.let { putAll(unlockTags(it)) }
             // 只有定时与外部触发走启动检查
             if (launchSource != RunLaunchSource.MANUAL) put(TelemetryShizuku.LAUNCH_WAIT_TAG, TelemetryShizuku.launchWait())
         }
@@ -381,15 +382,9 @@ class TelemetryController(
         return text.takeLast(DAEMON_LOG_TAIL_BYTES).ifBlank { null }
     }
 
-    /** 唤醒解锁没成才有；SKIPPED_LOCKED 必然带着它 */
+    /** SKIPPED_LOCKED 必然带着它 */
     private fun unlockTags(attempt: UnlockAttempt): Map<String, String> = buildMap {
-        put("unlock.type", attempt.type)
-        put("unlock.ready", attempt.ready.toString())
-        put("unlock.result", attempt.result)
-        attempt.coldWake?.let { put("unlock.cold_wake", it.toString()) }
-        attempt.focusKind?.let { put("unlock.focus_kind", it) }
-        attempt.postScreen?.let { put("unlock.post_screen", it) }
-        attempt.dismissCb?.let { put("unlock.dismiss_cb", it) }
+        putAll(TelemetryRunTags.unlockTags(attempt))
         runCatching { context.getSystemService(KeyguardManager::class.java).isDeviceSecure }
             .onSuccess { put("keyguard.secure", it.toString()) }
     }

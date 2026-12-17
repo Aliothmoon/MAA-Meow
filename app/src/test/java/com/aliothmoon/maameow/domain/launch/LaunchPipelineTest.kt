@@ -15,6 +15,8 @@ import com.aliothmoon.maameow.domain.service.RunLaunchSource
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
 import com.aliothmoon.maameow.domain.service.ScreenSaverController
 import com.aliothmoon.maameow.domain.service.TaskEndRegistry
+import com.aliothmoon.maameow.domain.service.RunTrigger
+import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.domain.service.UnlockAttempt
 import com.aliothmoon.maameow.domain.service.UnlockGestureReader
 import com.aliothmoon.maameow.domain.service.WakeCredentialSource
@@ -363,6 +365,7 @@ class LaunchPipelineTest {
         closeGame: Boolean = false,
         silent: Boolean = false,
         exitApp: Boolean = false,
+        trigger: RunTrigger? = null,
     ) = LaunchRequest(
         requestId = id,
         source = LaunchSource.Schedule,
@@ -379,6 +382,7 @@ class LaunchPipelineTest {
         skipAutoSleepIfAwake = skipIfAwake,
         strategyId = "strat-1",
         countdownSeconds = 1,
+        trigger = trigger,
     )
 
     /** 同提权侧：解锁成了或锁屏已不在才拉界面 */
@@ -1126,11 +1130,71 @@ class LaunchPipelineTest {
     }
 
     @Test
-    fun unlockSucceeded_handsNoAttemptToTelemetry() = runTest(dispatcher) {
+    fun unlockSucceeded_keepsLaunchOutcomeClean_andTagsRunWithInjectionTiming() = runTest(dispatcher) {
+        val captured = slot<TaskStartContext>()
+        coEvery {
+            startTaskChain.invoke(
+                chain = any(),
+                profileRunDurationLimitMinutes = any(),
+                context = capture(captured),
+                scheduleLabel = any(),
+            )
+        } coAnswers {
+            compositionState.value = MaaExecutionState.RUNNING
+            StartTaskChainUseCase.Result.Success
+        }
         givenWakeGate(keyguard = true, locked = true, type = "pin", pin = "1234")
-        pipeline().execute(scheduleRequest()).join()
+        coEvery { wake.lastTrace() } returns "+60ms screen on in 9ms, wasOn=false, display=OFF->ON (+51ms)\n" +
+            "+2500ms injecting PIN after 2150ms settle (wake 70ms, cold=true), startScreen=on\n" +
+            "+3500ms PIN injected, endScreen=on, delivery=all\n" +
+            "+4100ms unlocked (PIN accepted) after 600ms\n" +
+            "+4150ms credential checks: verify=1, bio=true"
+        val trigger = RunTrigger(RunTriggerSource.ALARM, 1_000L)
+        every { logger.open(any(), any(), any(), any(), any()) } returns logSession
+
+        pipeline().execute(scheduleRequest(trigger = trigger)).join()
+
         verify { logSession.end(ExecutionResult.STARTED, any(), null) }
-        coVerify(exactly = 0) { wake.lastTrace() }
+        coVerify(exactly = 1) { wake.lastTrace() }
+        assertEquals(
+            trigger.copy(
+                unlock = UnlockAttempt(
+                    type = "pin",
+                    ready = true,
+                    result = "ok",
+                    coldWake = true,
+                    startScreen = "on",
+                    endScreen = "on",
+                    initDisplay = "off_to_on",
+                    delivery = "all",
+                    verify = 1,
+                    biometrics = true,
+                    injectAtMs = 2_500L,
+                    acceptMs = 600L,
+                ),
+            ),
+            captured.captured.trigger,
+        )
+    }
+
+    @Test
+    fun keyguardAlreadyGone_tagsRunWithoutUnlock() = runTest(dispatcher) {
+        val captured = slot<TaskStartContext>()
+        coEvery {
+            startTaskChain.invoke(
+                chain = any(),
+                profileRunDurationLimitMinutes = any(),
+                context = capture(captured),
+                scheduleLabel = any(),
+            )
+        } returns StartTaskChainUseCase.Result.Success
+        givenWakeGate(keyguard = true, locked = true, type = "pin", pin = "1234")
+        coEvery { wake.lastTrace() } returns "+60ms screen on in 9ms, wasOn=false\n+70ms keyguard not showing, nothing to do"
+        val trigger = RunTrigger(RunTriggerSource.ALARM, 1_000L)
+
+        pipeline().execute(scheduleRequest(trigger = trigger)).join()
+
+        assertEquals(trigger, captured.captured.trigger)
     }
 
     @Test
@@ -1840,6 +1904,7 @@ class LaunchPipelineTest {
         givenWakeGate(interactive = true, keyguard = true, locked = true, type = "pin", pin = "1234")
         givenWakeResult(WakeUnlockEngine.WakeResult.CREDENTIAL_REJECTED)
         val trace = "+10ms screen on in 90ms, wasOn=false, display=OFF->ON (+20ms)\n" +
+            "+2500ms PIN injected, endScreen=on, delivery=all\n" +
             "+3800ms snapshot: screenOn=true, display=ON, dismiss=cancelled, focus=ScreenOnProximitySensorGuide, screenState=SCREEN_STATE_ON"
         coEvery { wake.lastTrace() } returns trace
 
@@ -1858,6 +1923,9 @@ class LaunchPipelineTest {
                     focusKind = "proximity_guide",
                     postScreen = "on",
                     dismissCb = "cancelled",
+                    endScreen = "on",
+                    initDisplay = "off_to_on",
+                    delivery = "all",
                 ),
             )
         }

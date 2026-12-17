@@ -166,7 +166,7 @@ class WakeDiagnosisTest {
     @Test
     fun parseWakeTrace_ignoresTrailingInputDiagnosticLine() {
         val trace = "+5ms screen on in 90ms, wasOn=false, display=OFF->ON (+20ms)\n" +
-            "+3000ms replay done, injected downs none, events none, reason=returned_false\n" +
+            "+3000ms replay done, endScreen=on, injected downs none, events none, reason=returned_false\n" +
             "+3800ms snapshot: screenOn=true, display=ON, dismiss=none, focus=NotificationShade, screenState=SCREEN_STATE_ON\n" +
             "+3840ms input: dispatchEnabled=true, frozen=false, filter=false, focusedDisplay=0, verifier=dev(-1):[0]"
         val summary = parseWakeTraceSummary(trace)
@@ -174,6 +174,37 @@ class WakeDiagnosisTest {
         assertEquals("keyguard", summary.focusKind)
         assertEquals("on", summary.postScreen)
         assertEquals("none", summary.dismissCb)
+        assertEquals("on", summary.endScreen)
+    }
+
+    @Test
+    fun parseWakeTrace_endScreenComesFromInjectionLineNotSnapshot() {
+        // 回放时屏还亮着、5s 后快照已被锁屏超时熄成 DOZE：不能算解锁途中熄屏
+        val timedOutAfterwards = parseWakeTraceSummary(
+            "+79ms screen on in 8ms, wasOn=false, display=OFF->ON (+53ms)\n" +
+                "+4790ms replay done, endScreen=on, injected downs all, events all\n" +
+                "+10098ms snapshot: screenOn=false, display=DOZE, dismiss=none, focus=NotificationShade, screenState=SCREEN_STATE_OFF"
+        )
+        assertEquals("doze", timedOutAfterwards.postScreen)
+        assertEquals("on", timedOutAfterwards.endScreen)
+        assertEquals(
+            uiTextOf(R.string.wake_result_gesture_rejected),
+            wakeFailureMessage(WakeResult.CREDENTIAL_REJECTED, UnlockCredential.TYPE_GESTURE, timedOutAfterwards),
+        )
+
+        val sleptDuringPin = parseWakeTraceSummary(
+            "+2400ms PIN injected, endScreen=off, delivery=all\n" +
+                "+8400ms snapshot: screenOn=false, display=OFF, dismiss=none, focus=NotificationShade"
+        )
+        assertEquals("off", sleptDuringPin.endScreen)
+        assertEquals(
+            uiTextOf(R.string.wake_result_screen_slept),
+            wakeFailureMessage(WakeResult.CREDENTIAL_REJECTED, UnlockCredential.TYPE_PIN, sleptDuringPin),
+        )
+
+        // 采样失败的 unknown 与没有注入行的旧格式都不归为熄屏
+        assertNull(parseWakeTraceSummary("+4790ms replay done, endScreen=unknown, injected downs all").endScreen)
+        assertNull(parseWakeTraceSummary("+4790ms replay done, injected downs all, events all").endScreen)
     }
 
     @Test
@@ -191,15 +222,15 @@ class WakeDiagnosisTest {
             wakeFailureMessage(
                 WakeResult.CREDENTIAL_REJECTED,
                 UnlockCredential.TYPE_GESTURE,
-                WakeTraceSummary(focusKind = "keyguard", postScreen = "off"),
+                WakeTraceSummary(focusKind = "keyguard", postScreen = "off", endScreen = "off"),
             ),
         )
         assertEquals(
-            uiTextOf(R.string.wake_result_screen_slept),
+            uiTextOf(R.string.wake_result_gesture_rejected),
             wakeFailureMessage(
                 WakeResult.CREDENTIAL_REJECTED,
                 UnlockCredential.TYPE_GESTURE,
-                WakeTraceSummary(focusKind = "keyguard", postScreen = "doze"),
+                WakeTraceSummary(focusKind = "keyguard", postScreen = "doze", endScreen = "on"),
             ),
         )
         assertEquals(
@@ -223,7 +254,7 @@ class WakeDiagnosisTest {
             wakeFailureMessage(
                 WakeResult.WAKE_FAILED,
                 UnlockCredential.TYPE_GESTURE,
-                WakeTraceSummary(focusKind = "proximity_guide", postScreen = "off"),
+                WakeTraceSummary(focusKind = "proximity_guide", endScreen = "off"),
             ),
         )
     }
@@ -231,26 +262,144 @@ class WakeDiagnosisTest {
     private fun firstArg(text: UiText) = (text as UiText.Resource).args.first()
 
     @Test
-    fun `classifyUnlockCause 仅细分 credential_rejected 且防误触优先于熄屏`() {
+    fun `classifyUnlockCause 仅细分 credential_rejected，防误触优先于遮挡，遮挡优先于熄屏`() {
         assertEquals(
             UNLOCK_CAUSE_PROXIMITY_BLOCKED,
-            classifyUnlockCause("credential_rejected", focusKind = "proximity_guide", postScreen = "off"),
+            classify(focusKind = "proximity_guide", endScreen = "off", occluded = true),
+        )
+        assertEquals(
+            UNLOCK_CAUSE_OCCLUDED,
+            classify(focusKind = "other_window", endScreen = "off", occluded = true),
+        )
+        assertEquals(
+            UNLOCK_CAUSE_OCCLUDED,
+            classify(focusKind = "other_window", endScreen = "on", occluded = true, verify = 0, bouncer = false),
         )
         assertEquals(
             UNLOCK_CAUSE_SCREEN_SLEPT,
-            classifyUnlockCause("credential_rejected", focusKind = "keyguard", postScreen = "off"),
+            classify(focusKind = "keyguard", endScreen = "off", occluded = false),
         )
         assertEquals(
             UNLOCK_CAUSE_SCREEN_SLEPT,
-            classifyUnlockCause("credential_rejected", focusKind = null, postScreen = "doze"),
+            classify(focusKind = null, endScreen = "off", occluded = null),
         )
         assertEquals(
             "credential_rejected",
-            classifyUnlockCause("credential_rejected", focusKind = "keyguard", postScreen = "on"),
+            classify(focusKind = "keyguard", endScreen = "on", occluded = false),
+        )
+        assertEquals(
+            "credential_rejected",
+            classify(focusKind = "keyguard", endScreen = null, occluded = null),
         )
         assertEquals(
             "ipc_failed",
-            classifyUnlockCause("ipc_failed", focusKind = "proximity_guide", postScreen = "off"),
+            classifyUnlockCause("ipc_failed", "proximity_guide", "off", occluded = true, verify = null, bouncer = null),
+        )
+    }
+
+    @Test
+    fun `classifyUnlockCause 凭据已校验或 bouncer 已弹出时不归咎遮挡`() {
+        // 闹钟盖着但 PIN 已提交并被拒：多半是 PIN 错了
+        assertEquals(
+            "credential_rejected",
+            classify(focusKind = "other_window", endScreen = "on", occluded = true, verify = 1),
+        )
+        assertEquals(
+            "credential_rejected",
+            classify(focusKind = "other_window", endScreen = "on", occluded = true, verify = 2, bouncer = false),
+        )
+        assertEquals(
+            "credential_rejected",
+            classify(focusKind = "other_window", endScreen = "on", occluded = true, bouncer = true),
+        )
+        // 让出遮挡后仍按熄屏归因
+        assertEquals(
+            UNLOCK_CAUSE_SCREEN_SLEPT,
+            classify(focusKind = "other_window", endScreen = "off", occluded = true, verify = 1),
+        )
+    }
+
+    private fun classify(
+        focusKind: String?,
+        endScreen: String?,
+        occluded: Boolean?,
+        verify: Int? = null,
+        bouncer: Boolean? = null,
+    ) = classifyUnlockCause("credential_rejected", focusKind, endScreen, occluded, verify, bouncer)
+
+    @Test
+    fun parseWakeTrace_extractsTimingVerifyBouncerAndOccluded() {
+        val ok = parseWakeTraceSummary(
+            "+0ms unlock, gesture\n" +
+                "+170ms screen on in 23ms, wasOn=false, display=OFF->ON (+103ms)\n" +
+                "+2640ms replaying gesture after 2652ms settle (wake 126ms, cold=true)\n" +
+                "+5818ms replay done, endScreen=on, injected downs all, events all\n" +
+                "+6424ms unlocked (gesture accepted) after 606ms\n" +
+                "+6470ms credential checks: verify=1, bio=false\n" +
+                "+6470ms settle 500ms before ui launch"
+        )
+        assertEquals(2_640L, ok.injectAtMs)
+        assertEquals(606L, ok.acceptMs)
+        assertEquals(1, ok.verify)
+        assertEquals(false, ok.biometrics)
+        assertNull(ok.bouncer)
+
+        // 闹钟盖住锁屏，PIN 没提交
+        val alarm = parseWakeTraceSummary(
+            "+2500ms injecting PIN after 2150ms settle (wake 70ms, cold=true)\n" +
+                "+3500ms PIN injected, endScreen=on, delivery=all\n" +
+                "+8500ms credential checks: verify=0, bio=unknown\n" +
+                "+8700ms snapshot: screenOn=true, display=ON, dismiss=cancelled, bouncer=false, " +
+                "focus=com.coloros.alarmclock/com.oplus.alarmclock.alert.AlarmAlertFullScreen, mKeyguardOccluded=true"
+        )
+        assertEquals(2_500L, alarm.injectAtMs)
+        assertNull(alarm.acceptMs)
+        assertEquals(0, alarm.verify)
+        assertNull(alarm.biometrics)
+        assertEquals(false, alarm.bouncer)
+        assertEquals(true, alarm.occluded)
+        assertEquals(
+            uiTextOf(R.string.wake_result_occluded),
+            wakeFailureMessage(WakeResult.CREDENTIAL_REJECTED, UnlockCredential.TYPE_PIN, alarm),
+        )
+
+        // 读不到 logcat 时不给次数
+        assertNull(parseWakeTraceSummary("+8500ms credential checks: verify=unknown").verify)
+    }
+
+    @Test
+    fun parseWakeTrace_extractsStartScreenInitDisplayDeliveryAndSystemUiFocus() {
+        val gesture = parseWakeTraceSummary(
+            "+0ms unlock, gesture\n" +
+                "+79ms screen on in 8ms, wasOn=false, display=OFF->ON (+53ms)\n" +
+                "+2520ms replaying gesture after 2440ms settle (wake 61ms, cold=true), startScreen=on\n" +
+                "+5704ms replay done, endScreen=doze, injected downs partial, events partial, reason=returned_false\n" +
+                "+10800ms snapshot: screenOn=true, display=ON, dismiss=none, focus=com.android.systemui, mKeyguardOccluded=false"
+        )
+        assertEquals("on", gesture.startScreen)
+        assertEquals("doze", gesture.endScreen)
+        assertEquals("off_to_on", gesture.initDisplay)
+        assertEquals("partial", gesture.delivery)
+        assertEquals("keyguard", gesture.focusKind)
+        assertEquals(UNLOCK_CAUSE_SCREEN_SLEPT, classify(gesture.focusKind, gesture.endScreen, gesture.occluded))
+
+        // wasOn=true 但面板未亮：initDisplay 归为 not_on，PIN 送达与 startScreen=off 均能解析
+        val panelOff = parseWakeTraceSummary(
+            "+2047ms screen on in 2ms, wasOn=true, display=OFF->OFF (+2044ms)\n" +
+                "+7056ms injecting PIN after 5003ms settle (wake 2046ms, cold=false), startScreen=off\n" +
+                "+8057ms PIN injected, endScreen=off, delivery=partial"
+        )
+        assertEquals("not_on", panelOff.initDisplay)
+        assertEquals("off", panelOff.startScreen)
+        assertEquals("off", panelOff.endScreen)
+        assertEquals("partial", panelOff.delivery)
+
+        // DOZE->ON 与 ON->ON 区分；SystemUI 下的防误触仍优先判 proximity_guide
+        assertEquals("doze_to_on", parseWakeTraceSummary("display=DOZE_SUSPEND->ON (+120ms)").initDisplay)
+        assertEquals("on_to_on", parseWakeTraceSummary("display=ON->ON (+0ms)").initDisplay)
+        assertEquals(
+            "proximity_guide",
+            parseWakeTraceSummary("snapshot: screenOn=true, display=ON, focus=com.android.systemui/ProximityGuide").focusKind,
         )
     }
 }

@@ -6,6 +6,7 @@ import com.aliothmoon.maameow.domain.models.WorkerExit
 import com.aliothmoon.maameow.domain.models.WorkerStartException
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.RunTriggerSource
+import com.aliothmoon.maameow.domain.service.UnlockAttempt
 import io.sentry.SentryEvent
 import io.sentry.protocol.Mechanism
 import io.sentry.protocol.SentryException
@@ -283,6 +284,70 @@ class TelemetryTagsTest {
         assertEquals(RunTriggerSource.ALARM, RunTriggerSource.of("bogus"))
         assertFalse(RunTriggerSource.ALARM.byDaemon)
         assertTrue(RunTriggerSource.DAEMON.byDaemon)
+    }
+
+    @Test
+    fun `解锁 tag 分桶且缺的字段不带`() {
+        assertEquals("lt_1000", TelemetryRunTags.unlockInjectBucket(999L))
+        assertEquals("1500", TelemetryRunTags.unlockInjectBucket(1_668L))
+        assertEquals("2500", TelemetryRunTags.unlockInjectBucket(2_749L))
+        assertEquals("3500_plus", TelemetryRunTags.unlockInjectBucket(3_500L))
+        assertEquals("500", TelemetryRunTags.unlockAcceptBucket(606L))
+        assertEquals("2000_plus", TelemetryRunTags.unlockAcceptBucket(5_000L))
+        assertEquals("1", TelemetryRunTags.unlockVerifyBucket(1))
+        assertEquals("2_plus", TelemetryRunTags.unlockVerifyBucket(5))
+        assertEquals(0, TelemetryRunTags.parseUnlockVerify("0"))
+        assertEquals(2, TelemetryRunTags.parseUnlockVerify("2_plus"))
+        assertNull(TelemetryRunTags.parseUnlockVerify(null))
+
+        val ok = TelemetryRunTags.unlockTags(
+            UnlockAttempt(
+                type = "gesture",
+                ready = true,
+                result = "ok",
+                coldWake = true,
+                verify = 3,
+                biometrics = false,
+                injectAtMs = 2_640L,
+                acceptMs = 606L,
+            ),
+        )
+        assertEquals(
+            mapOf(
+                "unlock.type" to "gesture",
+                "unlock.ready" to "true",
+                "unlock.result" to "ok",
+                "unlock.cold_wake" to "true",
+                "unlock.verify" to "2_plus",
+                "unlock.biometrics" to "false",
+                "unlock.inject_at" to "2500",
+                "unlock.accept" to "500",
+            ),
+            ok,
+        )
+
+        val rejected = TelemetryRunTags.unlockTags(
+            UnlockAttempt(
+                type = "gesture",
+                ready = true,
+                result = "credential_rejected",
+                startScreen = "on",
+                endScreen = "doze",
+                initDisplay = "not_on",
+                delivery = "partial",
+                occluded = true,
+                bouncer = false,
+                verify = 0,
+            ),
+        )
+        assertEquals("on", rejected["unlock.start_screen"])
+        assertEquals("doze", rejected["unlock.end_screen"])
+        assertEquals("not_on", rejected["unlock.init_display"])
+        assertEquals("partial", rejected["unlock.delivery"])
+        assertEquals("true", rejected["unlock.occluded"])
+        assertEquals("false", rejected["unlock.bouncer"])
+        assertEquals("0", rejected["unlock.verify"])
+        assertNull(rejected["unlock.accept"])
     }
 
     @Test

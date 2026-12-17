@@ -17,7 +17,7 @@ import timber.log.Timber
 sealed interface WakeStep {
     val failed: UnlockAttempt?
 
-    data class Ready(override val failed: UnlockAttempt?) : WakeStep
+    data class Ready(override val failed: UnlockAttempt?, val unlocked: UnlockAttempt? = null) : WakeStep
 
     data class Locked(override val failed: UnlockAttempt, val message: UiText) : WakeStep
 
@@ -59,13 +59,33 @@ class ScheduleWaker(
             ),
         )
         val wake = engine.wakeAndLaunch(credential, intent)
+        // 成功也取，运行统计要分母
+        val trace = fetchTrace()
+        val summary = parseWakeTraceSummary(trace)
+        val attempt = UnlockAttempt(
+            type = type,
+            ready = credential.isReady,
+            result = wake.result.name.lowercase(),
+            coldWake = summary.coldWake ?: !before.screenOn,
+            focusKind = summary.focusKind,
+            postScreen = summary.postScreen,
+            dismissCb = summary.dismissCb,
+            startScreen = summary.startScreen,
+            endScreen = summary.endScreen,
+            initDisplay = summary.initDisplay,
+            delivery = summary.delivery,
+            occluded = summary.occluded,
+            bouncer = summary.bouncer,
+            verify = summary.verify,
+            biometrics = summary.biometrics,
+            injectAtMs = summary.injectAtMs,
+            acceptMs = summary.acceptMs,
+        )
 
         var failed: UnlockAttempt? = null
         if (wake.result.isSuccess) {
             log.append(uiTextOf(R.string.schedule_log_wake_ok))
         } else {
-            val trace = fetchTrace()
-            val summary = parseWakeTraceSummary(trace)
             log.append(
                 uiTextOf(
                     R.string.schedule_log_wake_failed,
@@ -73,15 +93,7 @@ class ScheduleWaker(
                 ),
             )
             appendDiagnostics(log, type, credential, before, trace)
-            failed = UnlockAttempt(
-                type = type,
-                ready = credential.isReady,
-                result = wake.result.name.lowercase(),
-                coldWake = summary.coldWake ?: !before.screenOn,
-                focusKind = summary.focusKind,
-                postScreen = summary.postScreen,
-                dismissCb = summary.dismissCb,
-            )
+            failed = attempt
             if (keyguardLocked()) {
                 // 提权服务断连导致未实际执行解锁，归因为服务通信失败而非设备锁屏跳过
                 if (wake.result == WakeUnlockEngine.WakeResult.IPC_FAILED) {
@@ -98,21 +110,21 @@ class ScheduleWaker(
 
         if (intent != null && !wake.uiLaunched) {
             if (failed == null) {
-                appendTrace(log)
+                appendTrace(log, trace)
                 return WakeStep.UiLaunchFailed(null)
             }
             // 提权侧判不出锁屏或 IPC 断了时没拉，主进程确认锁屏不在后补拉
             return launchOnly(intent, failed, log)
         }
-        if (failed == null && wake.elapsedMs >= SLOW_TRACE_MS) appendTrace(log)
-        return WakeStep.Ready(failed)
+        if (failed == null && wake.elapsedMs >= SLOW_TRACE_MS) appendTrace(log, trace)
+        return WakeStep.Ready(failed, unlocked = attempt.takeIf { failed == null && summary.injectAtMs != null })
     }
 
     private suspend fun launchOnly(intent: Intent, failed: UnlockAttempt?, log: ScheduleTriggerLogger.Session): WakeStep {
         log.append(uiTextOf(R.string.schedule_log_launch_ui))
         val outcome = engine.wakeAndLaunch(null, intent)
         if (outcome.uiLaunched) return WakeStep.Ready(failed)
-        appendTrace(log)
+        appendTrace(log, fetchTrace())
         if (outcome.result == WakeUnlockEngine.WakeResult.IPC_FAILED) {
             return WakeStep.IpcFailed(failed)
         }
@@ -148,8 +160,8 @@ class ScheduleWaker(
         return trace
     }
 
-    private suspend fun appendTrace(log: ScheduleTriggerLogger.Session) {
-        fetchTrace()?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
+    private fun appendTrace(log: ScheduleTriggerLogger.Session, trace: String?) {
+        trace?.let { log.append(uiTextOf(R.string.schedule_log_wake_trace, it)) }
     }
 
     /** 只是取证，出错也不能改掉这一轮的结局 */

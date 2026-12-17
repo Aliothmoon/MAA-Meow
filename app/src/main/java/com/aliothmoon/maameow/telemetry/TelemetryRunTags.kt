@@ -12,6 +12,7 @@ import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.service.GameExitCause
 import com.aliothmoon.maameow.domain.service.RunTriggerSource
 import com.aliothmoon.maameow.domain.service.ScreenPowerController
+import com.aliothmoon.maameow.domain.service.UnlockAttempt
 import com.aliothmoon.maameow.manager.RemoteAccessCoordinator
 import com.aliothmoon.maameow.manager.ShizukuManager
 import rikka.shizuku.Shizuku
@@ -74,6 +75,44 @@ internal object TelemetryRunTags {
         delayMs < 30 * 60_000L -> "5m_30m"
         else -> "30m_plus"
     }
+
+    /** 失败事件与运行统计共用 */
+    internal fun unlockTags(attempt: UnlockAttempt): Map<String, String> = buildMap {
+        put("unlock.type", attempt.type)
+        put("unlock.ready", attempt.ready.toString())
+        put("unlock.result", attempt.result)
+        attempt.coldWake?.let { put("unlock.cold_wake", it.toString()) }
+        attempt.focusKind?.let { put("unlock.focus_kind", it) }
+        attempt.postScreen?.let { put("unlock.post_screen", it) }
+        attempt.dismissCb?.let { put("unlock.dismiss_cb", it) }
+        attempt.startScreen?.let { put("unlock.start_screen", it) }
+        attempt.endScreen?.let { put("unlock.end_screen", it) }
+        attempt.initDisplay?.let { put("unlock.init_display", it) }
+        attempt.delivery?.let { put("unlock.delivery", it) }
+        attempt.occluded?.let { put("unlock.occluded", it.toString()) }
+        attempt.bouncer?.let { put("unlock.bouncer", it.toString()) }
+        attempt.verify?.let { put("unlock.verify", unlockVerifyBucket(it)) }
+        attempt.biometrics?.let { put("unlock.biometrics", it.toString()) }
+        attempt.injectAtMs?.let { put("unlock.inject_at", unlockInjectBucket(it)) }
+        attempt.acceptMs?.let { put("unlock.accept", unlockAcceptBucket(it)) }
+    }
+
+    internal fun unlockVerifyBucket(count: Int): String = if (count >= 2) VERIFY_2_PLUS else count.toString()
+
+    /** [unlockVerifyBucket] 的逆，2_plus 取 2 */
+    internal fun parseUnlockVerify(tag: String?): Int? = if (tag == VERIFY_2_PLUS) 2 else tag?.toIntOrNull()
+
+    private const val VERIFY_2_PLUS = "2_plus"
+
+    /** 250ms 一档，回放过早是手势失败的头号嫌疑 */
+    internal fun unlockInjectBucket(ms: Long): String = when {
+        ms < 1_000L -> "lt_1000"
+        ms >= 3_500L -> "3500_plus"
+        else -> (ms / 250 * 250).toString()
+    }
+
+    internal fun unlockAcceptBucket(ms: Long): String =
+        if (ms >= 2_000L) "2000_plus" else (ms / 250 * 250).toString()
 
     private fun gameVersion(context: Context, clientType: String): String {
         val packageName = Packages[clientType] ?: return UNKNOWN

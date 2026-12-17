@@ -2,7 +2,9 @@ package com.aliothmoon.maameow.remote.internal
 
 import android.view.Display
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WakeKeyguardSupportTest {
@@ -154,6 +156,65 @@ class WakeKeyguardSupportTest {
     }
 
     @Test
+    fun parseWindowFocusSummary_takesMainDisplayWhenOtherDisplaysComeFirst() {
+        // vivo：副屏排在前面，hash 段带包名
+        val vivo = """
+            WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)
+              Display: mDisplayId=90000 rootTasks=0
+              mCurrentFocus=null
+              mFocusedApp=null
+              Display: mDisplayId=0 rootTasks=5
+              mCurrentFocus=Window{com.android.systemui:74e2b2a u0 NotificationShade}
+              mFocusedApp=null
+        """.trimIndent()
+        assertEquals("focus=NotificationShade", parseWindowFocusSummary("", vivo))
+
+        // 后台虚拟屏上的游戏排在主屏前面
+        val withVirtualDisplay = """
+              Display: mDisplayId=12 rootTasks=1
+              mCurrentFocus=Window{1a2b3c u0 com.hypergryph.arknights/com.u8.sdk.U8UnityContext}
+              Display: mDisplayId=0 rootTasks=3
+              mCurrentFocus=Window{907e0c4 u0 NotificationShade}
+        """.trimIndent()
+        assertEquals("focus=NotificationShade", parseWindowFocusSummary("", withVirtualDisplay))
+
+        // 主屏段里没有焦点行时退回全文
+        val focusOutsideSections = """
+            mCurrentFocus=Window{907e0c4 u0 NotificationShade}
+              Display: mDisplayId=0 rootTasks=3
+              mFocusedApp=null
+              Display: mDisplayId=5 rootTasks=1
+        """.trimIndent()
+        assertEquals("focus=NotificationShade", parseWindowFocusSummary("", focusOutsideSections))
+    }
+
+    @Test
+    fun parseCredentialChecks_countsVerifyLinesAndTakesLastBiometricsFlag() {
+        val lines = listOf(
+            "--------- beginning of system",
+            "12-17 14:07:59.574  2070  2070 I LockSettingsService: Device doesn't implement AuthSecret HAL",
+            "12-17 14:11:19.301  2070  2092 D LockSettingsService: spBasedDoVerifyCredential: user=0 hasEnrolledBiometrics=false",
+            "12-17 14:11:21.004  2070  2092 D LockSettingsService: spBasedDoVerifyCredential: user=0 hasEnrolledBiometrics=true",
+        )
+        assertEquals(CredentialChecks(count = 2, biometrics = true), parseCredentialChecks(lines))
+        assertEquals(CredentialChecks(count = 0, biometrics = null), parseCredentialChecks(lines.take(2)))
+    }
+
+    @Test
+    fun bouncerStateParser_prefersViewManagerFieldAndFallsBackToUpdateMonitor() {
+        val parser = BouncerStateParser()
+        assertFalse(parser.feed("        mBouncerIsOrWillBeShowing=true"))
+        assertEquals(true, parser.result())
+        assertTrue(parser.feed("      isBouncerShowing(): false"))
+        assertEquals(false, parser.result())
+
+        val primary = BouncerStateParser()
+        primary.feed("    mPrimaryBouncerFullyShown=false")
+        assertEquals(false, primary.result())
+        assertNull(BouncerStateParser().result())
+    }
+
+    @Test
     fun displayStateName_mapsKnownAndUnknownStates() {
         assertEquals("UNKNOWN", displayStateName(Display.STATE_UNKNOWN))
         assertEquals("OFF", displayStateName(Display.STATE_OFF))
@@ -161,5 +222,66 @@ class WakeKeyguardSupportTest {
         assertEquals("DOZE", displayStateName(Display.STATE_DOZE))
         assertEquals("DOZE_SUSPEND", displayStateName(Display.STATE_DOZE_SUSPEND))
         assertEquals("STATE_99", displayStateName(99))
+    }
+
+    @Test
+    fun screenStateLabel_prefersDisplayPanelStateOverInteractiveFlag() {
+        // 硬件熄屏或面板不同步时 isDisplayInteractive 可能为 true，仍须按面板状态判 off / doze
+        assertEquals("off", screenStateLabel(Display.STATE_OFF, screenOn = true))
+        assertEquals("doze", screenStateLabel(Display.STATE_DOZE, screenOn = true))
+        assertEquals("doze", screenStateLabel(Display.STATE_DOZE_SUSPEND, screenOn = false))
+        assertEquals("on", screenStateLabel(Display.STATE_ON, screenOn = false))
+        assertEquals("on", screenStateLabel(Display.STATE_ON_SUSPEND, screenOn = false))
+        assertEquals("on", screenStateLabel(Display.STATE_VR, screenOn = null))
+        assertEquals("on", screenStateLabel(Display.STATE_UNKNOWN, screenOn = true))
+        assertEquals("off", screenStateLabel(Display.STATE_UNKNOWN, screenOn = false))
+        assertEquals("unknown", screenStateLabel(Display.STATE_UNKNOWN, screenOn = null))
+    }
+
+    @Test
+    fun parseWindowFocusSummary_fallsBackToMainDisplayPolicyForMissingKeys() {
+        val policy = "  mKeyguardOccluded=false\n  screenState=SCREEN_STATE_ON"
+        val displays = """
+              Display: mDisplayId=12 rootTasks=1
+              mAwake=false mScreenOnFully=false
+              Display: mDisplayId=0 rootTasks=3
+              mCurrentFocus=Window{907e0c4 u0 NotificationShade}
+              DisplayPolicy: mAwake=true mScreenOnFully=true mKeyguardOccluded=true
+        """.trimIndent()
+        assertEquals(
+            "focus=NotificationShade, mKeyguardOccluded=false, screenState=SCREEN_STATE_ON, mAwake=true, mScreenOnFully=true",
+            parseWindowFocusSummary(policy, displays),
+        )
+    }
+
+    @Test
+    fun runParallelForensics_runsConcurrentlyAndIsolatesFailures() {
+        val startMs = System.currentTimeMillis()
+        val result = runParallelForensics(
+            timeoutMs = 1_500L,
+            clockMs = System::currentTimeMillis,
+            captureChecks = {
+                Thread.sleep(100L)
+                CredentialChecks(count = 1, biometrics = true)
+            },
+            captureBouncer = {
+                Thread.sleep(100L)
+                true
+            },
+            captureFocus = {
+                Thread.sleep(100L)
+                error("boom")
+            },
+            captureInput = {
+                Thread.sleep(100L)
+                "dispatchEnabled=true"
+            },
+        )
+        val elapsedMs = System.currentTimeMillis() - startMs
+        assertEquals(CredentialChecks(count = 1, biometrics = true), result.credentialChecks)
+        assertEquals(true, result.bouncer)
+        assertNull(result.windowFocus)
+        assertEquals("dispatchEnabled=true", result.inputSummary)
+        assertTrue("expected parallel execution (<350ms), took ${elapsedMs}ms", elapsedMs < 350L)
     }
 }

@@ -7,7 +7,9 @@ import android.os.SystemClock
 import android.view.Display
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 internal enum class DismissEvent(val label: String) {
@@ -162,8 +164,23 @@ internal fun displayStateName(state: Int): String = when (state) {
     else -> "STATE_$state"
 }
 
+/** 面板状态优先：isDisplayInteractive=true 时面板仍可能 OFF */
+internal fun screenStateLabel(displayState: Int, screenOn: Boolean?): String = when (displayState) {
+    Display.STATE_ON, Display.STATE_ON_SUSPEND, Display.STATE_VR -> "on"
+    Display.STATE_DOZE, Display.STATE_DOZE_SUSPEND -> "doze"
+    Display.STATE_OFF -> "off"
+    else -> when (screenOn) {
+        true -> "on"
+        false -> "off"
+        null -> "unknown"
+    }
+}
+
+private val DISPLAY_HEADER_REGEX = Regex("""Display: mDisplayId=(\d+)""")
 private val CURRENT_FOCUS_REGEX = Regex("""mCurrentFocus=(null|Window\{[^}]*\})""")
-private val WINDOW_TOKEN_REGEX = Regex("""Window\{[0-9a-fA-F]+\s+u\d+\s+([^\s}]+)""")
+
+/** vivo 的 hash 段写成 `包名:hash` */
+private val WINDOW_TOKEN_REGEX = Regex("""Window\{\S+\s+u\d+\s+([^\s}]+)""")
 private val SAFE_TOKEN_REGEX = Regex("""[^A-Za-z0-9._/$:-]""")
 private val POLICY_KEYS = listOf(
     "screenState",
@@ -181,8 +198,10 @@ private val POLICY_VALUE_REGEX = Regex("""\b(${POLICY_KEYS.joinToString("|")})=(
  */
 internal fun parseWindowFocusSummary(dumpsysPolicy: String, dumpsysDisplays: String): String? {
     val parts = mutableListOf<String>()
+    val mainDisplay = mainDisplaySection(dumpsysDisplays)
 
-    val focusMatch = CURRENT_FOCUS_REGEX.find(dumpsysDisplays)?.groupValues?.getOrNull(1)
+    val focusMatch = (CURRENT_FOCUS_REGEX.find(mainDisplay)
+        ?: CURRENT_FOCUS_REGEX.find(dumpsysDisplays))?.groupValues?.getOrNull(1)
     if (focusMatch != null) {
         val focus = if (focusMatch == "null") {
             "null"
@@ -193,16 +212,182 @@ internal fun parseWindowFocusSummary(dumpsysPolicy: String, dumpsysDisplays: Str
         parts += "focus=$focus"
     }
 
+    // Android 14+ mAwake 等字段迁入主屏 DisplayPolicy
     val seen = LinkedHashMap<String, String>()
-    for (m in POLICY_VALUE_REGEX.findAll(dumpsysPolicy)) {
-        val key = m.groupValues[1]
-        if (key !in seen) seen[key] = m.groupValues[2]
+    for (source in listOf(dumpsysPolicy, mainDisplay)) {
+        for (m in POLICY_VALUE_REGEX.findAll(source)) {
+            val key = m.groupValues[1]
+            if (key !in seen) seen[key] = m.groupValues[2]
+        }
     }
     for ((k, v) in seen) {
         parts += "$k=$v"
     }
 
     return parts.takeIf { it.isNotEmpty() }?.joinToString(", ")
+}
+
+/** 虚拟屏、厂商副屏可能排在主屏前面 */
+private fun mainDisplaySection(displays: String): String {
+    val headers = DISPLAY_HEADER_REGEX.findAll(displays).toList()
+    val main = headers.indexOfFirst { it.groupValues[1] == "0" }
+    if (main < 0) return displays
+    val end = headers.getOrNull(main + 1)?.range?.first ?: displays.length
+    return displays.substring(headers[main].range.first, end)
+}
+
+/** [biometrics] 取自最后一次校验 */
+internal data class CredentialChecks(val count: Int, val biometrics: Boolean?)
+
+private const val VERIFY_MARKER = "spBasedDoVerifyCredential"
+private val BIOMETRICS_REGEX = Regex("""hasEnrolledBiometrics=(true|false)""")
+
+internal fun parseCredentialChecks(lines: List<String>): CredentialChecks {
+    val checks = lines.filter { VERIFY_MARKER in it }
+    val biometrics = checks.lastOrNull()
+        ?.let { BIOMETRICS_REGEX.find(it)?.groupValues?.get(1) }
+        ?.toBooleanStrict()
+    return CredentialChecks(checks.size, biometrics)
+}
+
+/**
+ * AOSP LockSettingsService 每校验一次凭证打一行日志
+ * 厂商可能裁掉，0 次是否可信要对照同机型成功样本
+ */
+internal fun captureCredentialChecks(sinceWallMs: Long, timeoutMs: Long = 1_000L): CredentialChecks? {
+    val since = String.format(Locale.ROOT, "%d.%03d", sinceWallMs / 1000, sinceWallMs % 1000)
+    val lines = mutableListOf<String>()
+    val ok = streamLinesBounded(
+        arrayOf("logcat", "-d", "-b", "main", "-b", "system", "-t", since, "-s", "LockSettingsService"),
+        SystemClock.elapsedRealtime() + timeoutMs,
+    ) { line ->
+        synchronized(lines) { lines += line }
+        false
+    }
+    if (!ok) return null
+    return parseCredentialChecks(synchronized(lines) { lines.toList() })
+}
+
+/** 依次为 StatusBarKeyguardViewManager 与 KeyguardUpdateMonitor 的写法，靠前的优先 */
+private val BOUNCER_KEYS = listOf(
+    Regex("""isBouncerShowing\(\):\s*(true|false)"""),
+    Regex("""\bm(?:Primary)?BouncerIsOrWillBeShowing[=:]\s*(true|false)"""),
+    Regex("""\bm(?:Primary)?BouncerFullyShown[=:]\s*(true|false)"""),
+)
+
+internal class BouncerStateParser {
+    private val found = arrayOfNulls<Boolean>(BOUNCER_KEYS.size)
+
+    /** 最优先的字段拿到即返回 true */
+    @Synchronized
+    fun feed(line: String): Boolean {
+        for ((i, regex) in BOUNCER_KEYS.withIndex()) {
+            if (found[i] == null) regex.find(line)?.let { found[i] = it.groupValues[1] == "true" }
+        }
+        return found[0] != null
+    }
+
+    @Synchronized
+    fun result(): Boolean? = found.firstOrNull { it != null }
+}
+
+/** 没弹即上滑或 dismissKeyguard 没生效 */
+internal fun captureBouncerShowing(timeoutMs: Long = 1_500L): Boolean? {
+    val parser = BouncerStateParser()
+    streamLinesBounded(
+        arrayOf("dumpsys", "activity", "service", "com.android.systemui/.SystemUIService"),
+        SystemClock.elapsedRealtime() + timeoutMs,
+        parser::feed,
+    )
+    return parser.result()
+}
+
+internal data class FailureForensics(
+    val credentialChecks: CredentialChecks?,
+    val bouncer: Boolean?,
+    val windowFocus: String?,
+    val inputSummary: String?,
+)
+
+/** 并行共享截止时间，串行叠加会逼近 IPC 超时 */
+internal fun runParallelForensics(
+    timeoutMs: Long = 1_800L,
+    clockMs: () -> Long = SystemClock::elapsedRealtime,
+    captureChecks: ((Long) -> CredentialChecks?)? = null,
+    captureBouncer: (Long) -> Boolean?,
+    captureFocus: (Long) -> String?,
+    captureInput: (Long) -> String?,
+): FailureForensics {
+    val deadline = clockMs() + timeoutMs.coerceAtLeast(50L)
+    val checksRef = AtomicReference<CredentialChecks?>(null)
+    val bouncerRef = AtomicReference<Boolean?>(null)
+    val focusRef = AtomicReference<String?>(null)
+    val inputRef = AtomicReference<String?>(null)
+
+    fun remaining() = (deadline - clockMs()).coerceAtLeast(50L)
+
+    val threads = mutableListOf<Thread>()
+    fun spawn(name: String, block: () -> Unit) {
+        threads += Thread(block, name).apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    if (captureChecks != null) {
+        spawn("wake-checks") { checksRef.set(runCatching { captureChecks(minOf(1_000L, remaining())) }.getOrNull()) }
+    }
+    spawn("wake-bouncer") { bouncerRef.set(runCatching { captureBouncer(minOf(1_500L, remaining())) }.getOrNull()) }
+    spawn("wake-focus") { focusRef.set(runCatching { captureFocus(minOf(1_500L, remaining())) }.getOrNull()) }
+    inputRef.set(runCatching { captureInput(minOf(1_200L, remaining())) }.getOrNull())
+
+    for (t in threads) {
+        val left = deadline - clockMs()
+        if (left > 0L) t.join(left)
+    }
+    return FailureForensics(
+        credentialChecks = checksRef.get(),
+        bouncer = bouncerRef.get(),
+        windowFocus = focusRef.get(),
+        inputSummary = inputRef.get(),
+    )
+}
+
+/**
+ * [onLine] 返回 true 提前收工，结束时强杀子进程
+ * @return 读完且退出码为 0
+ */
+private fun streamLinesBounded(cmd: Array<String>, deadlineMs: Long, onLine: (String) -> Boolean): Boolean {
+    if (deadlineMs - SystemClock.elapsedRealtime() <= 50L) return false
+    var process: Process? = null
+    return try {
+        process = ProcessBuilder(*cmd).redirectErrorStream(true).start()
+        val stopped = AtomicBoolean(false)
+        val reader = Thread {
+            runCatching {
+                process.inputStream.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        if (onLine(line)) {
+                            stopped.set(true)
+                            break
+                        }
+                    }
+                }
+            }
+        }.apply {
+            name = "wake-dumpsys"
+            isDaemon = true
+            start()
+        }
+        reader.join((deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(50L))
+        if (reader.isAlive || stopped.get()) return false
+        process.waitFor((deadlineMs - SystemClock.elapsedRealtime()).coerceAtLeast(50L), TimeUnit.MILLISECONDS) &&
+                process.exitValue() == 0
+    } catch (_: Exception) {
+        false
+    } finally {
+        process?.destroyForcibly()
+    }
 }
 
 /** 带严格超时的窗口状态采样；仅在解锁失败后执行，超时强杀子进程 */

@@ -69,7 +69,7 @@ data class LaunchOutcome(
     val triggerSource: RunTriggerSource? = null,
 )
 
-/** 一次没成的唤醒解锁；不带凭证本身 */
+/** 一次唤醒解锁；不带凭证本身 */
 data class UnlockAttempt(
     /** 设置里选的解锁方式 */
     val type: String,
@@ -85,6 +85,26 @@ data class UnlockAttempt(
     val postScreen: String? = null,
     /** dismissKeyguard 回调终局 */
     val dismissCb: String? = null,
+    /** 首次注入前的屏幕状态 */
+    val startScreen: String? = null,
+    /** 注入刚结束时的屏幕状态 */
+    val endScreen: String? = null,
+    /** 唤醒时的面板过渡（off_to_on / doze_to_on / on_to_on / not_on） */
+    val initDisplay: String? = null,
+    /** 注入事件送达情况（all / partial / none） */
+    val delivery: String? = null,
+    /** 锁屏被闹钟、来电等界面盖住 */
+    val occluded: Boolean? = null,
+    /** 失败快照时锁屏密码界面是否弹出 */
+    val bouncer: Boolean? = null,
+    /** 注入后系统校验凭证的次数；读不到为 null */
+    val verify: Int? = null,
+    /** 是否录了指纹或人脸 */
+    val biometrics: Boolean? = null,
+    /** 解锁开始到首次注入凭证 */
+    val injectAtMs: Long? = null,
+    /** 注入结束到锁屏消失，只有成功才有 */
+    val acceptMs: Long? = null,
 )
 
 enum class RunKind(val value: String) {
@@ -100,7 +120,11 @@ enum class RunLaunchSource(val value: String) {
     EXTERNAL("external"),
 }
 
-data class RunTrigger(val source: RunTriggerSource, val delayMs: Long)
+data class RunTrigger(
+    val source: RunTriggerSource,
+    val delayMs: Long,
+    val unlock: UnlockAttempt? = null,
+)
 
 enum class RunTriggerSource(val value: String) {
     ALARM("alarm"),

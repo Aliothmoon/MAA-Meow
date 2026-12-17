@@ -271,7 +271,14 @@ internal data class LaunchFailure(
         event.transaction = LAUNCH_FAILURE_TRANSACTION
         val unlockResult = tags["unlock.result"]?.takeIf { it.isNotBlank() }
         val unlockCause = unlockResult?.let {
-            classifyUnlockCause(it, tags["unlock.focus_kind"], tags["unlock.post_screen"])
+            classifyUnlockCause(
+                it,
+                tags["unlock.focus_kind"],
+                tags["unlock.end_screen"],
+                tags["unlock.occluded"]?.toBooleanStrictOrNull(),
+                TelemetryRunTags.parseUnlockVerify(tags["unlock.verify"]),
+                tags["unlock.bouncer"]?.toBooleanStrictOrNull(),
+            )
         }
         val splitByUnlock = result == SKIPPED_LOCKED_RESULT && unlockCause != null
         event.message = Message().apply {
