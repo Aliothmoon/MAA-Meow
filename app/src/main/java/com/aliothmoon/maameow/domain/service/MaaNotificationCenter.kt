@@ -4,6 +4,7 @@ import android.content.Context
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.notification.NotificationSettingsManager
 import com.aliothmoon.maameow.domain.models.NotificationImage
+import com.aliothmoon.maameow.domain.models.NotificationKind
 import com.aliothmoon.maameow.domain.notification.LiveAction
 import com.aliothmoon.maameow.domain.notification.LiveCategory
 import com.aliothmoon.maameow.domain.notification.LiveNotifyIds
@@ -35,11 +36,13 @@ class MaaNotificationCenter(
         return if (wanted) frameSnapshotter.captureJpeg()?.let(::NotificationImage) else null
     }
 
-    fun notifyAllTasksCompleted(summary: String, screenshot: NotificationImage? = null) {
+    /** 有错也走完成开关 */
+    fun notifyAllTasksCompleted(summary: String, hasErrors: Boolean, screenshot: NotificationImage?) {
         val title = appContext.getString(R.string.notification_event_all_tasks_completed)
         publishResult(title, summary, timeoutSec = 120)
         if (settings.sendOnComplete.value) {
-            externalService.sendWithLogs(title, summary, screenshot)
+            val kind = if (hasErrors) NotificationKind.TASK_COMPLETE_WITH_ERRORS else NotificationKind.TASK_COMPLETE
+            externalService.sendWithLogs(title, summary, kind, screenshot)
         }
     }
 
@@ -64,6 +67,7 @@ class MaaNotificationCenter(
             settings.sendOnError,
             appContext.getString(R.string.notification_event_task_error),
             appContext.getString(R.string.notification_external_task_error_text, taskName),
+            NotificationKind.TASK_ERROR,
         )
     }
 
@@ -76,13 +80,13 @@ class MaaNotificationCenter(
     fun notifySubTaskFailure(message: String, sendExternal: Boolean = false) {
         eventNotifier.notifySubTaskFailure(message)
         if (sendExternal) {
-            pushExternal(settings.sendOnError, message, message)
+            pushExternal(settings.sendOnError, message, message, NotificationKind.TASK_ERROR)
         }
     }
 
     fun notifyHandoverRequired(title: String, content: String) {
         eventNotifier.notifyEvent(title, content)
-        pushExternal(settings.sendOnComplete, title, content)
+        pushExternal(settings.sendOnComplete, title, content, kind = null)
     }
 
     fun notifyRecruitSpecialTag(tag: String) {
@@ -104,7 +108,8 @@ class MaaNotificationCenter(
         )
         // 服务可能在空闲期挂掉，不能占用本轮运行的一次性结果闸门
         liveCoordinator.publishEvent(resultSession(title, text, timeoutSec = 180, isError = true))
-        pushExternal(settings.sendOnServiceDied, title, text)
+        // 可能发生在空闲期，不标任务出错
+        pushExternal(settings.sendOnServiceDied, title, text, kind = null)
     }
 
     /** 不设超时，Shizuku 回来时撤 */
@@ -161,14 +166,14 @@ class MaaNotificationCenter(
             resultSession(title, text, timeoutSec = null, isError = !skipped, sessionId = LiveNotifyIds.LAUNCH_SESSION)
         )
         if (!skipped) {
-            pushExternal(settings.sendOnError, title, text)
+            pushExternal(settings.sendOnError, title, text, NotificationKind.TASK_ERROR)
         }
     }
 
     /** 按对应开关外推 */
-    private fun pushExternal(gate: StateFlow<Boolean>, title: String, content: String) {
+    private fun pushExternal(gate: StateFlow<Boolean>, title: String, content: String, kind: NotificationKind?) {
         if (gate.value) {
-            externalService.send(title, content)
+            externalService.send(title, content, kind)
         }
     }
 

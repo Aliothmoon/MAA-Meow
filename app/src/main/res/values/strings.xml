@@ -1104,7 +1104,7 @@
     <string name="panel_fight_dr_grandet">博朗台模式</string>
     <string name="panel_fight_dr_grandet_tip">等待理智恢复后再开始行动，在理智即将溢出时开始作战（无限吃药时不生效）</string>
     <string name="panel_fight_custom_stage_code">自定义关卡代码</string>
-    <string name="panel_fight_custom_stage_code_tip">启用后可手动输入关卡代码，支持简写（如「龙门币」→「CE-6」）</string>
+    <string name="panel_fight_custom_stage_code_tip">启用后可手动输入关卡代码，支持简写（如「龙门币」→「CE-6」）\n可输入「SSReopen-XX」一次性代理 SS 复刻活动的全部普通关</string>
     <string name="panel_fight_use_alternate_stage">使用备选关卡</string>
     <string name="panel_fight_use_alternate_stage_tip">首选关卡不可用时自动使用备选关卡</string>
     <string name="panel_fight_use_expiring_medicine">无限吃 N 天内过期的理智药</string>
@@ -2014,6 +2014,16 @@
     <string name="notification_err_smtp_from_empty">SMTP 发件人地址未填写</string>
     <string name="notification_err_smtp_to_empty">SMTP 收件人地址未填写</string>
     <string name="notification_err_smtp_auth_empty">已开启 SMTP 认证但未填写账号或密码</string>
+    <string name="notification_email_page_title">MAA 通知</string>
+    <string name="notification_email_hello">博士，有新的通知哦！</string>
+    <string name="notification_email_chip_notification">通知</string>
+    <string name="notification_email_chip_task_complete">任务完成</string>
+    <string name="notification_email_chip_task_error">任务出错</string>
+    <string name="notification_email_footer_line_one">您会收到此邮件，是因为您在 MAA 中设置了 SMTP 服务器并开启了邮件通知服务。</string>
+    <string name="notification_email_footer_line_two">此邮件为系统自动发送，请勿回复。</string>
+    <string name="notification_email_link_official_site">官网</string>
+    <string name="notification_email_link_copilot_site">作业站</string>
+    <string name="notification_email_external_notification">外部通知</string>
     <string name="notification_err_telegram_token_empty">Telegram Bot Token 未填写</string>
     <string name="notification_err_telegram_chat_empty">Telegram Chat ID 未填写</string>
     <string name="notification_err_http_status">服务端返回状态码 %1$d</string>

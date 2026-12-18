@@ -1088,7 +1088,7 @@
     <string name="panel_fight_dr_grandet">그랑데 영감 모드</string>
     <string name="panel_fight_dr_grandet_tip">이성이 회복될 때까지 기다렸다가 이성이 넘치기 직전에 작전을 시작합니다 (무제한 이성 회복제 사용 시 적용되지 않음)</string>
     <string name="panel_fight_custom_stage_code">스테이지 코드 수동 입력</string>
-    <string name="panel_fight_custom_stage_code_tip">활성화하면 스테이지 코드를 직접 입력할 수 있으며, 약칭도 지원합니다 (예: 「용문폐」→「CE-6」)</string>
+    <string name="panel_fight_custom_stage_code_tip">활성화하면 스테이지 코드를 직접 입력할 수 있으며, 약칭도 지원합니다 (예: 「용문폐」→「CE-6」)\n「SSReopen-XX」를 입력하면 재개방된 SS 이벤트의 모든 일반 스테이지를 한 번에 완료합니다</string>
     <string name="panel_fight_use_alternate_stage">대체 스테이지 사용</string>
     <string name="panel_fight_use_alternate_stage_tip">기본 스테이지를 사용할 수 없으면 자동으로 대체 스테이지를 사용합니다</string>
     <string name="panel_fight_use_expiring_medicine">N 일 미만 이성 회복제 사용</string>
@@ -1994,6 +1994,16 @@
     <string name="notification_err_smtp_from_empty">SMTP 보내는 사람 주소가 입력되지 않았습니다</string>
     <string name="notification_err_smtp_to_empty">SMTP 받는 사람 주소가 입력되지 않았습니다</string>
     <string name="notification_err_smtp_auth_empty">SMTP 인증이 켜져 있지만 계정 또는 비밀번호가 입력되지 않았습니다</string>
+    <string name="notification_email_page_title">MAA 알림</string>
+    <string name="notification_email_hello">박사님, 새로운 발표가 있습니다!</string>
+    <string name="notification_email_chip_notification">알림</string>
+    <string name="notification_email_chip_task_complete">작업 완료</string>
+    <string name="notification_email_chip_task_error">작업 오류</string>
+    <string name="notification_email_footer_line_one">MAA에서 SMTP 서버를 설정하고 메일 알림 서비스가 켜져 있기 때문에 이 메시지가 표시됩니다.</string>
+    <string name="notification_email_footer_line_two">이 이메일은 자동으로 전송되므로 회신하지 마세요.</string>
+    <string name="notification_email_link_official_site">공식 홈페이지</string>
+    <string name="notification_email_link_copilot_site">Copilot 홈페이지</string>
+    <string name="notification_email_external_notification">외부 알림</string>
     <string name="notification_err_telegram_token_empty">Telegram 봇 토큰이 입력되지 않았습니다</string>
     <string name="notification_err_telegram_chat_empty">Telegram 채팅 ID가 입력되지 않았습니다</string>
     <string name="notification_err_http_status">서버 응답 상태 코드 %1$d</string>

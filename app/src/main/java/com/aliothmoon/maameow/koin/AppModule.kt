@@ -364,7 +364,7 @@ val appModule = module {
     single { DingTalkProvider(get(), get()) } bind NotificationProvider::class
     single { KookProvider(get(), get()) } bind NotificationProvider::class
     single { DiscordWebhookProvider(get(), get()) } bind NotificationProvider::class
-    single { SmtpProvider(get()) } bind NotificationProvider::class
+    single { SmtpProvider(androidContext(), get()) } bind NotificationProvider::class
     single { BarkProvider(get(), get()) } bind NotificationProvider::class
     single { QmsgProvider(get(), get()) } bind NotificationProvider::class
     single { QmsgV3Provider(get(), get()) } bind NotificationProvider::class

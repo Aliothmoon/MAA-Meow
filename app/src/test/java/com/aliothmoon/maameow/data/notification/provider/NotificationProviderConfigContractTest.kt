@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.notification.provider
 
+import android.content.Context
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.api.HttpClientHelper
 import com.aliothmoon.maameow.data.notification.NotificationSettings
@@ -13,6 +14,7 @@ import org.junit.Test
 class NotificationProviderConfigContractTest {
 
     private val httpClient = mockk<HttpClientHelper>()
+    private val context = mockk<Context>(relaxed = true)
 
     private val UiText.resIdValue: Int
         get() = (this as UiText.Resource).resId
@@ -158,7 +160,7 @@ class NotificationProviderConfigContractTest {
     // --- Smtp ---
     @Test fun smtpEmptyServer() = runBlocking {
         assertFailed(
-            SmtpProvider(settingsManagerOf()).send("t", "c"),
+            SmtpProvider(context, settingsManagerOf()).send("t", "c"),
             R.string.notification_err_smtp_server_empty,
         )
     }
@@ -166,6 +168,7 @@ class NotificationProviderConfigContractTest {
     @Test fun smtpInvalidPort() = runBlocking {
         assertFailed(
             SmtpProvider(
+                context,
                 settingsManagerOf(NotificationSettings(smtpServer = "smtp.x", smtpPort = "abc"))
             ).send("t", "c"),
             R.string.notification_err_smtp_port_invalid,
@@ -175,6 +178,7 @@ class NotificationProviderConfigContractTest {
     @Test fun smtpRequireAuthMissingCredentials() = runBlocking {
         assertFailed(
             SmtpProvider(
+                context,
                 settingsManagerOf(
                     NotificationSettings(
                         smtpServer = "smtp.x", smtpPort = "465",

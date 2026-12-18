@@ -34,6 +34,14 @@ class StageAliasMapperTest {
         assertEquals("XX-9", StageAliasMapper.mapToStageCode("xx-9"))
     }
 
+    /** Core 区分大小写匹配 SSReopen- 前缀 */
+    @Test
+    fun ssReopen_keepsCorePrefixCase() {
+        assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("SSReopen-IC"))
+        assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("ssreopen-ic", listOf("CE-6", "IC-8")))
+        assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("ＳＳＲｅｏｐｅｎ－ＩＣ"))
+    }
+
     @Test
     fun blank_isReturnedAsIs() {
         assertEquals("", StageAliasMapper.mapToStageCode(""))

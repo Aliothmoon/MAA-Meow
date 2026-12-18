@@ -21,18 +21,15 @@ internal fun discordMultipart(content: String, image: NotificationImage): Multip
 
 /**
  * 文字和图片同一次请求发出的渠道用：附件被拒就退回纯文字
- * 网络异常默认不重发，对端可能其实已经收到
+ * 网络异常不重发，对端可能其实已经收到
  */
 internal suspend fun NotificationProvider.sendWithTextFallback(
     title: String,
     content: String,
-    retryOnTransient: Boolean = false,
     sendWithImage: suspend () -> NotificationSendResult,
 ): NotificationSendResult {
     val result = sendWithImage()
-    val retry = result is NotificationSendResult.Failed ||
-            (retryOnTransient && result is NotificationSendResult.Transient)
-    if (!retry) return result
+    if (result !is NotificationSendResult.Failed) return result
     Timber.w("%s image send failed, retry without image", id)
     return send(title, content)
 }

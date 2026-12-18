@@ -1049,7 +1049,7 @@
     <string name="panel_fight_dr_grandet">Dr. Grandet Mode</string>
     <string name="panel_fight_dr_grandet_tip">Wait for sanity recovery before acting, then start when sanity is close to overflowing. Ineffective if sanity potion use is unlimited.</string>
     <string name="panel_fight_custom_stage_code">Manual entry of stage names</string>
-    <string name="panel_fight_custom_stage_code_tip">Support manual stage code entry and common aliases (for example, Lungmen Dollars → CE-6).</string>
+    <string name="panel_fight_custom_stage_code_tip">Support manual stage code entry and common aliases (for example, Lungmen Dollars → CE-6).\nEnter 「SSReopen-XX」 to clear all normal stages of an SS rerun event with Auto Deploy in one go.</string>
     <string name="panel_fight_use_alternate_stage">Use alternative stage</string>
     <string name="panel_fight_use_alternate_stage_tip">Automatically use an alternative stage when the primary stage is unavailable.</string>
     <string name="panel_fight_use_expiring_medicine">Unlimited use of expiring (&lt;N days) sanity potion</string>
@@ -1957,6 +1957,16 @@
     <string name="notification_err_smtp_from_empty">SMTP sender address is not set</string>
     <string name="notification_err_smtp_to_empty">SMTP recipient address is not set</string>
     <string name="notification_err_smtp_auth_empty">SMTP authentication enabled but account or password is not set</string>
+    <string name="notification_email_page_title">MAA Notification</string>
+    <string name="notification_email_hello">Doctor, there\'s a new notification!</string>
+    <string name="notification_email_chip_notification">NOTIFICATION</string>
+    <string name="notification_email_chip_task_complete">COMPLETED</string>
+    <string name="notification_email_chip_task_error">ERROR</string>
+    <string name="notification_email_footer_line_one">You receive this message because you have set up an SMTP server in MAA and have the email notification service turned on.</string>
+    <string name="notification_email_footer_line_two">This email is sent automatically, please do not reply.</string>
+    <string name="notification_email_link_official_site">Official website</string>
+    <string name="notification_email_link_copilot_site">MAA Copilot (Chinese)</string>
+    <string name="notification_email_external_notification">EXTERNAL NOTIFICATION</string>
     <string name="notification_err_telegram_token_empty">Telegram Bot Token is not set</string>
     <string name="notification_err_telegram_chat_empty">Telegram Chat ID is not set</string>
     <string name="notification_err_http_status">Server responded with HTTP %1$d</string>

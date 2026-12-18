@@ -1,10 +1,12 @@
 package com.aliothmoon.maameow.domain.service
 
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.notification.NotificationSettingsManager
 import com.aliothmoon.maameow.data.notification.provider.NotificationProvider
 import com.aliothmoon.maameow.data.notification.provider.NotificationSendResult
 import com.aliothmoon.maameow.domain.models.NotificationImage
+import com.aliothmoon.maameow.domain.models.NotificationKind
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.uiTextJoin
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
@@ -49,9 +51,9 @@ class ExternalNotificationService(
         } ?: Timber.w("pending notification sends still running after %dms", timeoutMs)
     }
 
-    fun send(title: String, content: String) {
+    fun send(title: String, content: String, kind: NotificationKind?) {
         sendScope.launch {
-            dispatchToProviders(title, content, isTest = false)
+            dispatchToProviders(title, content, kind = kind, isTest = false)
         }
     }
 
@@ -63,28 +65,24 @@ class ExternalNotificationService(
     private fun hasImageChannel(ids: List<String>): Boolean =
         ids.any { providers[it]?.supportsImage == true }
 
-    fun sendWithLogs(title: String, content: String, image: NotificationImage? = null) {
+    fun sendWithLogs(title: String, content: String, kind: NotificationKind?, image: NotificationImage? = null) {
         sendScope.launch {
-            val body = if (settingsManager.includeLogDetails.value) {
-                val logs = sessionLogger.logs.value
-                    .joinToString("\n") { "[${it.formattedTime}] ${it.content}" }
-                if (logs.isNotEmpty()) "$logs\n$content" else content
-            } else {
-                content
-            }
-            dispatchToProviders(title, body, isTest = false, image = image)
+            val logs = if (settingsManager.includeLogDetails.value) sessionLogger.logs.value else emptyList()
+            dispatchToProviders(title, content, logs, kind, isTest = false, image = image)
         }
     }
 
     fun sendTest(title: String, content: String) {
         sendScope.launch {
-            dispatchToProviders(title, content, isTest = true)
+            dispatchToProviders(title, content, kind = null, isTest = true)
         }
     }
 
     private suspend fun dispatchToProviders(
         title: String,
         content: String,
+        logs: List<LogItem> = emptyList(),
+        kind: NotificationKind?,
         isTest: Boolean,
         image: NotificationImage? = null,
     ) {
@@ -105,13 +103,7 @@ class ExternalNotificationService(
                 Timber.w("未知通知渠道: $id")
                 null
             } else {
-                runCatching {
-                    if (image != null) {
-                        provider.send(prefixedTitle, content, image)
-                    } else {
-                        provider.send(prefixedTitle, content)
-                    }
-                }
+                runCatching { provider.send(prefixedTitle, content, logs, kind, image) }
                     .getOrElse {
                         Timber.e(it, "通知渠道 $id 发送异常")
                         NotificationSendResult.Transient(uiTextOf(R.string.notification_err_network))

@@ -309,7 +309,7 @@ class TaskChainHandler(
         }
         if (!asStopped) {
             // 出错任务名已在标题里，通知正文不再重复清单
-            notificationCenter.notifyAllTasksCompleted(message, screenshot)
+            notificationCenter.notifyAllTasksCompleted(message, hasTaskErrors, screenshot)
         }
 
         callbackScope.launch {

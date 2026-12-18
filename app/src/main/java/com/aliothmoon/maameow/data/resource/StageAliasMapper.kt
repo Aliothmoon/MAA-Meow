@@ -44,6 +44,9 @@ object StageAliasMapper {
         "碳素" to "SK-5"
     )
 
+    /** Core 只认两位前缀 */
+    private val ssReopenRegex = Regex("SSREOPEN-([A-Z0-9]{2})")
+
     /**
      * 将输入的关卡代码进行转换
      *
@@ -67,6 +70,9 @@ object StageAliasMapper {
         stageAliases[normalized]?.let { return it }
         // 也检查大写版本
         stageAliases[upperInput]?.let { return it }
+
+        // Core 区分大小写匹配 SSReopen- 前缀
+        ssReopenRegex.matchEntire(upperInput)?.let { return "SSReopen-${it.groupValues[1]}" }
 
         // 2. 检查是否在可用关卡列表中
         availableStages?.let { stages ->

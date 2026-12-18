@@ -101,7 +101,7 @@ class TaskChainHandlerTest {
         val title = "任务已结束，以下任务出现错误:\n理智作战, 基建换班"
         verify(exactly = 1) { sessionLogger.append(any<LogItem>()) }
         verifyLogged(title, LogLevel.ERROR, LogKind.SUMMARY)
-        verify { notificationCenter.notifyAllTasksCompleted(title, null) }
+        verify { notificationCenter.notifyAllTasksCompleted(title, true, null) }
     }
 
     @Test
@@ -118,7 +118,7 @@ class TaskChainHandlerTest {
         verify(exactly = 2) { sessionLogger.append(any<LogItem>()) }
         verifyLogged(title, LogLevel.ERROR, LogKind.SUMMARY)
         verifyLogged("当前理智: 135/135", LogLevel.MESSAGE, LogKind.SUMMARY)
-        verify { notificationCenter.notifyAllTasksCompleted("$title\n当前理智: 135/135", null) }
+        verify { notificationCenter.notifyAllTasksCompleted("$title\n当前理智: 135/135", true, null) }
     }
 
     @Test
@@ -130,7 +130,7 @@ class TaskChainHandlerTest {
 
         verifyLogged("任务已全部完成！", LogLevel.INFO, LogKind.SUMMARY)
         verifyLogged("本轮任务出现以下错误：\n理智作战\n基建换班", LogLevel.ERROR, LogKind.SUMMARY)
-        verify(exactly = 0) { notificationCenter.notifyAllTasksCompleted(any(), any()) }
+        verify(exactly = 0) { notificationCenter.notifyAllTasksCompleted(any(), any(), any()) }
     }
 
     @Test
@@ -143,7 +143,7 @@ class TaskChainHandlerTest {
 
         verify(exactly = 1) { sessionLogger.append(any<LogItem>()) }
         verifyLogged("任务已全部完成！", LogLevel.SUCCESS, LogKind.SUMMARY)
-        verify { notificationCenter.notifyAllTasksCompleted("任务已全部完成！", null) }
+        verify { notificationCenter.notifyAllTasksCompleted("任务已全部完成！", false, null) }
     }
 
     // ==================== 仓库复查 ====================

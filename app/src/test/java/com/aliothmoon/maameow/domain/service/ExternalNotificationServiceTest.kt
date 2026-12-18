@@ -51,7 +51,7 @@ class ExternalNotificationServiceTest {
     @Test
     fun awaitPendingSends_waitsForInFlightSend() = runBlocking<Unit> {
         val svc = service()
-        svc.sendWithLogs("t", "c")
+        svc.sendWithLogs("t", "c", kind = null)
         launch {
             delay(200)
             gate.complete(Unit)
@@ -64,10 +64,10 @@ class ExternalNotificationServiceTest {
     @Test
     fun awaitPendingSends_alsoWaitsForSendsQueuedMeanwhile() = runBlocking<Unit> {
         val svc = service()
-        svc.send("t", "c")
+        svc.send("t", "c", kind = null)
         launch {
             delay(100)
-            svc.send("t", SLOW)
+            svc.send("t", SLOW, kind = null)
             delay(100)
             gate.complete(Unit)
         }
@@ -78,7 +78,7 @@ class ExternalNotificationServiceTest {
     @Test
     fun awaitPendingSends_givesUpAfterTimeout() = runBlocking<Unit> {
         val svc = service()
-        svc.send("t", "c")
+        svc.send("t", "c", kind = null)
         svc.awaitPendingSends(200)
         assertEquals(0, sent.get())
         gate.complete(Unit)

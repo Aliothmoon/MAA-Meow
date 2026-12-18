@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.domain.service
 import android.content.Context
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.notification.NotificationSettingsManager
+import com.aliothmoon.maameow.domain.models.NotificationKind
 import com.aliothmoon.maameow.domain.notification.LiveAction
 import com.aliothmoon.maameow.domain.notification.LiveNotifyIds
 import com.aliothmoon.maameow.domain.notification.LiveSession
@@ -65,13 +66,13 @@ class MaaNotificationCenterLaunchTest {
         assertTrue(session.isError)
         // 凌晨失败到早上还得在
         assertNull(session.timeoutSec)
-        verify(exactly = 1) { external.send("failed", "Daily: Shizuku down") }
+        verify(exactly = 1) { external.send("failed", "Daily: Shizuku down", NotificationKind.TASK_ERROR) }
     }
 
     @Test
     fun skip_notifiesWithoutPush() {
         assertEquals("skipped", published(ExecutionResult.SKIPPED_LOCKED, "locked").title)
-        verify(exactly = 0) { external.send(any(), any()) }
+        verify(exactly = 0) { external.send(any(), any(), any()) }
     }
 
     @Test
@@ -79,7 +80,7 @@ class MaaNotificationCenterLaunchTest {
         val session = published(ExecutionResult.SKIPPED_BLACKLIST, "game")
         assertEquals("skipped", session.title)
         assertFalse(session.isError)
-        verify(exactly = 0) { external.send(any(), any()) }
+        verify(exactly = 0) { external.send(any(), any(), any()) }
     }
 
     @Test
@@ -89,7 +90,7 @@ class MaaNotificationCenterLaunchTest {
         center.notifyLaunchNotStarted("Daily", ExecutionResult.FAILED_UI_LAUNCH, uiTextDynamic("x"))
 
         verify(exactly = 1) { live.publishStandalone(any()) }
-        verify(exactly = 0) { external.send(any(), any()) }
+        verify(exactly = 0) { external.send(any(), any(), any()) }
     }
 
     @Test
@@ -127,7 +128,7 @@ class MaaNotificationCenterLaunchTest {
         assertEquals("after boot", session.captured.text)
         assertNull(session.captured.timeoutSec)
         assertEquals(listOf(LiveAction.OpenShizuku), session.captured.actions)
-        verify(exactly = 0) { external.send(any(), any()) }
+        verify(exactly = 0) { external.send(any(), any(), any()) }
         verify { live.withdrawStandalone(LiveNotifyIds.SHIZUKU_DOWN_SESSION) }
     }
 }
