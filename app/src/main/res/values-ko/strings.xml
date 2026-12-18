@@ -1945,6 +1945,7 @@
     <string name="notification_event_channel_popup_name">작업 이벤트 (팝업)</string>
     <string name="notification_event_channel_popup_desc">작업 완료, 오류, 공개모집 고등급 태그 등의 이벤트 알림 (배너 팝업)</string>
     <string name="notification_event_all_tasks_completed">모든 작업 완료</string>
+    <string name="notification_event_all_tasks_completed_with_errors">작업 완료, 일부 작업 오류</string>
     <string name="notification_event_task_error">작업 오류</string>
     <string name="notification_external_task_error_text">작업 체인 %1$s 실행 실패</string>
     <string name="notification_event_task_stopped">작업 중지됨</string>

@@ -327,7 +327,7 @@ class SubTaskHandler(
             "FightMissionFailedAndStop" -> {
                 val message = str("FightMissionFailedAndStop")
                 append(message, LogLevel.ERROR)
-                notificationCenter.notifySubTaskFailure(message)
+                notificationCenter.notifySubTaskFailure(message, sendExternal = true)
             }
 
             // Annihilation@UnableToAgent2 无后继，命中即剿灭失败；资源关同名任务是降级流程，不提示

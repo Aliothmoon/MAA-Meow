@@ -38,7 +38,10 @@ class MaaNotificationCenter(
 
     /** 有错也走完成开关 */
     fun notifyAllTasksCompleted(summary: String, hasErrors: Boolean, screenshot: NotificationImage?) {
-        val title = appContext.getString(R.string.notification_event_all_tasks_completed)
+        val title = appContext.getString(
+            if (hasErrors) R.string.notification_event_all_tasks_completed_with_errors
+            else R.string.notification_event_all_tasks_completed
+        )
         publishResult(title, summary, timeoutSec = 120)
         if (settings.sendOnComplete.value) {
             val kind = if (hasErrors) NotificationKind.TASK_COMPLETE_WITH_ERRORS else NotificationKind.TASK_COMPLETE
@@ -68,6 +71,7 @@ class MaaNotificationCenter(
             appContext.getString(R.string.notification_event_task_error),
             appContext.getString(R.string.notification_external_task_error_text, taskName),
             NotificationKind.TASK_ERROR,
+            withLogs = true,
         )
     }
 
@@ -80,13 +84,14 @@ class MaaNotificationCenter(
     fun notifySubTaskFailure(message: String, sendExternal: Boolean = false) {
         eventNotifier.notifySubTaskFailure(message)
         if (sendExternal) {
-            pushExternal(settings.sendOnError, message, message, NotificationKind.TASK_ERROR)
+            pushExternal(settings.sendOnError, message, message, NotificationKind.TASK_ERROR, withLogs = true)
         }
     }
 
+    /** 同 WPF 按任务完成外推 */
     fun notifyHandoverRequired(title: String, content: String) {
         eventNotifier.notifyEvent(title, content)
-        pushExternal(settings.sendOnComplete, title, content, kind = null)
+        pushExternal(settings.sendOnComplete, title, content, NotificationKind.TASK_COMPLETE, withLogs = true)
     }
 
     fun notifyRecruitSpecialTag(tag: String) {
@@ -171,10 +176,16 @@ class MaaNotificationCenter(
     }
 
     /** 按对应开关外推 */
-    private fun pushExternal(gate: StateFlow<Boolean>, title: String, content: String, kind: NotificationKind?) {
-        if (gate.value) {
-            externalService.send(title, content, kind)
-        }
+    private fun pushExternal(
+        gate: StateFlow<Boolean>,
+        title: String,
+        content: String,
+        kind: NotificationKind?,
+        withLogs: Boolean = false,
+    ) {
+        if (!gate.value) return
+        if (withLogs) externalService.sendWithLogs(title, content, kind)
+        else externalService.send(title, content, kind)
     }
 
     private fun publishResult(

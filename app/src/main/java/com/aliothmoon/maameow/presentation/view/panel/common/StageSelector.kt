@@ -349,7 +349,7 @@ internal fun StageInputField(
                 if (commitOnChange) onValueChange(newValue)
                 // 检查是否是已知别名，显示转换提示
                 val mapped = StageAliasMapper.mapToStageCode(newValue, stageCodes)
-                if (mapped != newValue.uppercase() && newValue.isNotBlank()) {
+                if (!mapped.equals(newValue, ignoreCase = true) && newValue.isNotBlank()) {
                     showConvertedHint = true
                     convertedCode = mapped
                 } else {

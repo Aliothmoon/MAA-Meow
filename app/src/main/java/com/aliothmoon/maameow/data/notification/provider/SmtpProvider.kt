@@ -60,9 +60,9 @@ class SmtpProvider(
         image: NotificationImage?,
     ): NotificationSendResult {
         if (image == null) return sendInternal(title, body, logs, kind, image = null)
-        // 发信异常一律归为 Transient，附件超限被拒也在其中
+        // 发信异常含附件超限都归 Transient，Failed 只来自配置校验，重试无用
         val result = sendInternal(title, body, logs, kind, image)
-        if (result is NotificationSendResult.Success) return result
+        if (result !is NotificationSendResult.Transient) return result
         Timber.w("%s image send failed, retry without image", id)
         return sendInternal(title, body, logs, kind, image = null)
     }

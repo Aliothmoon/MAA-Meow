@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.domain.service
 
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.LogItem
+import com.aliothmoon.maameow.data.model.LogKind
 import com.aliothmoon.maameow.data.notification.NotificationSettingsManager
 import com.aliothmoon.maameow.data.notification.provider.NotificationProvider
 import com.aliothmoon.maameow.data.notification.provider.NotificationSendResult
@@ -67,7 +68,12 @@ class ExternalNotificationService(
 
     fun sendWithLogs(title: String, content: String, kind: NotificationKind?, image: NotificationImage? = null) {
         sendScope.launch {
-            val logs = if (settingsManager.includeLogDetails.value) sessionLogger.logs.value else emptyList()
+            // 完结摘要已作正文，同 WPF 跳过当前这条
+            val logs = if (settingsManager.includeLogDetails.value) {
+                sessionLogger.logs.value.filter { it.kind != LogKind.SUMMARY }
+            } else {
+                emptyList()
+            }
             dispatchToProviders(title, content, logs, kind, isTest = false, image = image)
         }
     }

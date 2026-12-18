@@ -1965,6 +1965,7 @@
     <string name="notification_event_channel_popup_name">任务事件（弹出）</string>
     <string name="notification_event_channel_popup_desc">任务完成、出错、公招高星等事件通知（弹出横幅）</string>
     <string name="notification_event_all_tasks_completed">全部任务完成</string>
+    <string name="notification_event_all_tasks_completed_with_errors">任务完成，部分任务出错</string>
     <string name="notification_event_task_error">任务出错</string>
     <string name="notification_external_task_error_text">任务链 %1$s 执行失败</string>
     <string name="notification_event_task_stopped">任务已停止</string>
