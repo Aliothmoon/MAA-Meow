@@ -107,20 +107,19 @@ class ActivityManager(
             val groupActivityInfo = entry.activity?.let { info ->
                 StageActivityInfo.fromActivityInfo(key, info)
             }
-            val result = entry.stages?.mapNotNull { stageRaw ->
+            val result = entry.stages?.map { stageRaw ->
                 // Per-stage MinimumRequired，fallback 到分组级别 (WPF: stageObj["MinimumRequired"] ?? groupMinReqStr)
                 val minReq = stageRaw.minimumRequired ?: groupMinReq
-                if (!MaaCoreVersion.meetsMinimumRequired(minReq)) {
-                    Timber.d("跳过关卡 ${stageRaw.value}: 需要版本 $minReq")
-                    return@mapNotNull null
-                }
+                // 版本不够也保留，同 WPF
+                val unmet = minReq.takeUnless { MaaCoreVersion.meetsMinimumRequired(it) }
+                if (unmet != null) Timber.d("关卡 ${stageRaw.value} 需要版本 $unmet")
 
                 // Per-stage Activity override (WPF: stageObj["Activity"] ?? activityToken)
                 val stageActivityInfo = stageRaw.activity?.let { info ->
                     StageActivityInfo.fromActivityInfo(key, info)
                 } ?: groupActivityInfo
 
-                ActivityStage.fromRaw(stageRaw, stageActivityInfo, key, groupActivityInfo)
+                ActivityStage.fromRaw(stageRaw, stageActivityInfo, key, groupActivityInfo, unmet)
             }
             result ?: emptyList()
         } ?: emptyList()
@@ -282,7 +281,8 @@ class ActivityManager(
                 code = stage.value,
                 displayName = stage.display,
                 activity = stage.activity,
-                drop = stage.drop
+                drop = stage.drop,
+                unmetCoreVersion = stage.unmetCoreVersion,
             )
         }
 
@@ -434,7 +434,12 @@ class ActivityManager(
             }
 
             // 3. 活动关卡掉落物品，识别过的物品带库存
-            if (!stageInfo.drop.isNullOrEmpty()) {
+            if (stageInfo.unmetCoreVersion != null) {
+                lines.add(
+                    "${stageInfo.code}: " +
+                            context.getString(R.string.panel_fight_stage_tip_low_version, stageInfo.unmetCoreVersion)
+                )
+            } else if (!stageInfo.drop.isNullOrEmpty()) {
                 val text = itemHelper.getItemInfo(stageInfo.drop)?.name ?: stageInfo.drop
                 val count = inventory[stageInfo.drop]
                 lines.add(

@@ -74,6 +74,12 @@ class TaskChainState(
         private val ACTIVE_PROFILE_KEY = stringPreferencesKey("active_profile_id")
 
         private const val MAX_PROFILE_NAME_LENGTH = 20
+
+        /** 先取勾选的开始唤醒，都没勾选取第一个：服务器不随任务勾选变，同 WPF */
+        internal fun configuredClientType(nodes: List<TaskChainNode>): String? =
+            (nodes.firstOrNull { it.enabled && it.config is WakeUpConfig }
+                ?: nodes.firstOrNull { it.config is WakeUpConfig })
+                ?.let { (it.config as WakeUpConfig).clientType }
     }
 
     private val _chain = MutableStateFlow(buildDefaultChain())
@@ -132,7 +138,7 @@ class TaskChainState(
     private val persistOps = Channel<PersistOp>(Channel.UNLIMITED)
 
     val clientType: String
-        get() = resolveClientType(findFirstEnabledConfig<WakeUpConfig>()?.clientType, _lastUsedClientType.value)
+        get() = resolveClientType(configuredClientType(_chain.value), _lastUsedClientType.value)
 
     /** 当前 Profile 单独设置的运行时长上限（分钟），null 跟随全局 */
     val activeRunDurationLimitMinutes: Int?
@@ -144,7 +150,7 @@ class TaskChainState(
 
     val clientTypeFlow: Flow<String>
         get() = combine(
-            firstEnabledConfigFlow<WakeUpConfig>().map { it?.clientType },
+            chain.map { configuredClientType(it) },
             _lastUsedClientType,
         ) { wakeUp, lastUsed -> resolveClientType(wakeUp, lastUsed) }
             .distinctUntilChanged()
@@ -469,16 +475,6 @@ class TaskChainState(
 
     fun saveLastUsedClientType(clientType: String) {
         _lastUsedClientType.value = clientType
-    }
-
-    inline fun <reified T : TaskParamProvider> findFirstEnabledConfig(): T? {
-        return chain.value.filter { it.enabled }.firstNotNullOfOrNull { it.config as? T }
-    }
-
-    inline fun <reified T : TaskParamProvider> firstEnabledConfigFlow(): Flow<T?> {
-        return chain.map { nodes ->
-            nodes.filter { it.enabled }.firstNotNullOfOrNull { it.config as? T }
-        }
     }
 
     // ========== Profile 管理 ==========

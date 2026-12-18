@@ -180,7 +180,7 @@ class UnifiedStateDispatcherPreloadTest {
         permissionManager = mockk(relaxed = true),
         chainState = mockk<TaskChainState> {
             every { clientType } returns "Official"
-            every { chain } returns MutableStateFlow(emptyList())
+            every { clientTypeFlow } returns MutableStateFlow("Official")
         },
         coreSession = mockk<CoreSession> {
             every { unexpectedDeath } returns MutableSharedFlow()

@@ -120,19 +120,20 @@ fun FightConfigPanel(
     val dropItemsList by itemHelper.dropItems.collectAsStateWithLifecycle()
     val activityStages by activityManager.activityStages.collectAsStateWithLifecycle()
     val depotSnapshot by depotRepository.snapshot.collectAsStateWithLifecycle()
-    val stageTips = remember(activityStages, depotSnapshot) {
+    val itemTable by itemHelper.items.collectAsStateWithLifecycle()
+    // 换服时这几项分别发布，都要作重算依赖
+    val stageTips = remember(activityStages, resourceCollectionInfo, itemTable, clientType, depotSnapshot) {
         activityManager.getStageTips(
             inventory = depotSnapshot.items,
             hasSyncedInventory = depotSnapshot.hasSynced
         )
     }
-    val resourceCollectionTipShown = remember(activityStages, resourceCollectionInfo) {
+    val resourceCollectionTipShown = remember(activityStages, resourceCollectionInfo, clientType) {
         activityManager.isResourceCollectionTipShown()
     }
-    val todayName = remember(activityStages) { activityManager.getYjDayOfWeekName() }
+    val todayName = remember(activityStages, clientType) { activityManager.getYjDayOfWeekName() }
 
-    // 分组列表 -- 依赖 hideUnavailableStage 和活动关卡数据
-    val stageGroups = remember(activityStages, config.hideUnavailableStage) {
+    val stageGroups = remember(activityStages, resourceCollectionInfo, clientType, config.hideUnavailableStage) {
         activityManager.getMergedStageGroups(config.hideUnavailableStage)
     }
 

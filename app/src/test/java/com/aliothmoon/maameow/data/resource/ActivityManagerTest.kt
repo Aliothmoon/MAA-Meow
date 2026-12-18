@@ -8,9 +8,12 @@ import com.aliothmoon.maameow.data.model.activity.StageActivityInfo
 import com.aliothmoon.maameow.utils.i18n.UiText
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
@@ -55,6 +58,24 @@ class ActivityManagerTest {
 
         assertFalse(open("YW-6"))
         assertTrue(loader.activityStages.value.isEmpty())
+    }
+
+    /** Core 版本不够也保留关卡，同 WPF */
+    @Test
+    fun lowCoreVersionStage_isKeptWithoutDrop() {
+        mockkObject(MaaCoreVersion)
+        try {
+            every { MaaCoreVersion.meetsMinimumRequired(any(), any()) } answers { firstArg<String?>() != "v99.0.0" }
+            loader.load("Official", ACTIVITY_JSON.replace("\"YW\": {", "\"YW\": { \"MinimumRequired\": \"v99.0.0\","))
+
+            val stage = loader.activityStages.value.single()
+            assertEquals("YW-6", stage.value)
+            assertEquals("v99.0.0", stage.unmetCoreVersion)
+            assertNull(stage.drop)
+            assertTrue(open("YW-6"))
+        } finally {
+            unmockkObject(MaaCoreVersion)
+        }
     }
 
     @Test
@@ -234,6 +255,21 @@ class ActivityManagerTest {
             mapOf("TA-2" to MergedStageInfo(code = "TA-2", displayName = "TA-2", activity = sideStory, drop = "99999"))
         ).getStageTips(DayOfWeek.MONDAY, inventory = mapOf("99999" to 0))
         assertEquals(listOf("｢测试活动｣ 剩余天数: 3", "TA-2: 99999 (库存 0)"), tips)
+    }
+
+    @Test
+    fun lowVersionStage_showsVersionTipInsteadOfDrop() {
+        every { tipsContext.getString(R.string.panel_fight_stage_tip_low_version, any()) } answers {
+            "版本过低，最低需求: ${secondArg<Array<Any?>>()[0]}"
+        }
+        val tips = tipsManager(
+            mapOf(
+                "TD-6" to MergedStageInfo(
+                    code = "TD-6", displayName = "TD-6", activity = sideStory, unmetCoreVersion = "v6.23.5",
+                )
+            )
+        ).getStageTips(DayOfWeek.MONDAY)
+        assertEquals(listOf("｢测试活动｣ 剩余天数: 3", "TD-6: 版本过低，最低需求: v6.23.5"), tips)
     }
 
     @Test

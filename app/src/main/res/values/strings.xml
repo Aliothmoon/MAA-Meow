@@ -1115,6 +1115,7 @@
     <string name="panel_fight_use_expire_medicine_for_activity_tip">当活动即将在 2 天内结束时，自动使用本周内到期的理智药；与「无限吃 N 天内过期的理智药」独立生效，同时开启时两者范围内的都会吃</string>
     <string name="panel_fight_activity_days_left_open">剩余天数: </string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">小工具→牛杂→%1$s</string>
+    <string name="panel_fight_stage_tip_low_version">版本过低，最低需求: %1$s</string>
     <string name="panel_fight_stage_tip_inventory">库存</string>
     <string name="panel_fight_activity_less_than_one_day">不到 1 天</string>
     <string name="panel_fight_no_activity">暂无活动</string>

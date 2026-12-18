@@ -1061,6 +1061,7 @@
     <string name="panel_fight_activity_days_left_open">Days left open: </string>
     <string name="panel_fight_activity_less_than_one_day">Less than 1 day</string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">Tools→Useful Tasks→%1$s</string>
+    <string name="panel_fight_stage_tip_low_version">Old Version, Update required. Minimum Requirements: %1$s</string>
     <string name="panel_fight_stage_tip_inventory">Inv:</string>
     <string name="panel_fight_no_activity">No activity</string>
     <string name="panel_fight_hide_unavailable_stage">Hide today not-open stages</string>

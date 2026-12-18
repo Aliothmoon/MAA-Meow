@@ -1099,6 +1099,7 @@
     <string name="panel_fight_use_expire_medicine_for_activity_tip">이벤트가 2일 이내에 종료되면 이번 주에 만료되는 이성 회복제를 자동으로 사용합니다. 「N 일 미만 이성 회복제 사용」과 별개로 적용되며, 함께 활성화하면 두 범위의 회복제를 모두 사용합니다</string>
     <string name="panel_fight_activity_days_left_open">남은 오픈일 수: </string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">툴박스→편의 기능→%1$s</string>
+    <string name="panel_fight_stage_tip_low_version">낮은 버전, 최소 요구사항: %1$s</string>
     <string name="panel_fight_stage_tip_inventory">재고</string>
     <string name="panel_fight_activity_less_than_one_day">1일 미만</string>
     <string name="panel_fight_no_activity">활동 없음</string>

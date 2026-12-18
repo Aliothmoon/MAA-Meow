@@ -5,7 +5,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.aliothmoon.maameow.RemoteService
 import com.aliothmoon.maameow.data.migration.UpgradeMigrations
-import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.WorkerStartException
@@ -149,16 +148,12 @@ class UnifiedStateDispatcher(
             }
         }
 
-        // 切换客户端时重新加载资源（只重启 worker）
+        // 切换客户端时重新加载资源（只重启 worker），与界面同口径
         scope.launch {
-            chainState.firstEnabledConfigFlow<WakeUpConfig>()
-                .map { it?.clientType }
-                .distinctUntilChanged()
+            chainState.clientTypeFlow
                 .drop(1)
                 .collect { newClientType ->
-                    if (newClientType == null || resourceLoader.state.value !is MaaResourceLoader.State.Ready) {
-                        return@collect
-                    }
+                    if (resourceLoader.state.value !is MaaResourceLoader.State.Ready) return@collect
                     Timber.i("Client type changed to $newClientType, preparing resources")
                     withContext(Dispatchers.IO) {
                         compositionService.prepareResources(newClientType)

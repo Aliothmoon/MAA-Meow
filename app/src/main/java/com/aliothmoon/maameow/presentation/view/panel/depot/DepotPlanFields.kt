@@ -39,7 +39,8 @@ internal const val MAX_DEPOT_TARGET_INVENTORY = 1145141919
 @Composable
 internal fun rememberDepotStageGroups(activityManager: ActivityManager): List<StageGroup> {
     val activityStages by activityManager.activityStages.collectAsStateWithLifecycle()
-    return remember(activityStages) {
+    val resourceCollection by activityManager.resourceCollection.collectAsStateWithLifecycle()
+    return remember(activityStages, resourceCollection) {
         activityManager.getMergedStageGroups()
             .map { group ->
                 group.copy(stages = group.stages.filterNot {
