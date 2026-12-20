@@ -5,6 +5,7 @@
 #include <android/log.h>
 #include <cstdio>
 #include <cstring>
+#include <dlfcn.h>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -33,6 +34,15 @@ const char *CompiledAbi() {
 #endif
 }
 
+using SetMinFn = int32_t (*)(int32_t);
+using GetMinFn = int32_t (*)();
+using IsLoggableFn = int (*)(int, const char *, int);
+
+template<typename T>
+T Sym(const char *name) {
+    return reinterpret_cast<T>(dlsym(RTLD_DEFAULT, name));
+}
+
 std::string ReadAll(const std::string &path) {
     std::ifstream in(path);
     std::ostringstream ss;
@@ -45,6 +55,11 @@ std::string ReadAll(const std::string &path) {
 TEST(HookRespectsNativeBridgeAndDirectWriteWorks) {
     char dir[] = "/data/local/tmp/meowlog_test_XXXXXX";
     CHECK(mkdtemp(dir) != nullptr);
+
+    const auto set_min = Sym<SetMinFn>("__android_log_set_minimum_priority");
+    const auto get_min = Sym<GetMinFn>("__android_log_get_minimum_priority");
+    const auto is_loggable = Sym<IsLoggableFn>("__android_log_is_loggable");
+    const bool blocked = is_loggable && !is_loggable(ANDROID_LOG_INFO, "MeowLog", ANDROID_LOG_VERBOSE);
 
     const bool ok = meowlog::InitPath(dir, "test", "log", 64 * 1024, 2,
                                       ANDROID_LOG_INFO, 0, true);
@@ -67,8 +82,22 @@ TEST(HookRespectsNativeBridgeAndDirectWriteWorks) {
                         tag, std::strlen(tag), direct_msg, std::strlen(direct_msg));
 
     if (must_hook) {
-        // OriginOS 默认 log.tag=E，用 ERROR 避开前置过滤
-        __android_log_print(ANDROID_LOG_ERROR, tag, "hooked_liblog_payload");
+        CHECK(set_min && get_min);
+        CHECK(get_min() == (blocked ? ANDROID_LOG_INFO : ANDROID_LOG_DEFAULT));
+        // OriginOS 默认 log.tag=E，INFO 也得进文件
+        __android_log_print(ANDROID_LOG_INFO, tag, "hooked_liblog_payload");
+        meowlog::SetMinPriority(ANDROID_LOG_WARN);
+        __android_log_print(ANDROID_LOG_INFO, tag, "below_min_payload");
+        __android_log_print(ANDROID_LOG_WARN, tag, "raised_min_payload");
+        meowlog::SetMinPriority(ANDROID_LOG_DEBUG);
+        __android_log_print(ANDROID_LOG_DEBUG, tag, "lowered_min_payload");
+        // 模拟 log.tag=E，普通机型也走一遍下调分支
+        set_min(ANDROID_LOG_ERROR);
+        meowlog::SetMinPriority(ANDROID_LOG_VERBOSE);
+        __android_log_print(ANDROID_LOG_VERBOSE, tag, "forced_lowered_payload");
+        CHECK(get_min() == ANDROID_LOG_VERBOSE);
+        meowlog::SetMinPriority(ANDROID_LOG_WARN);
+        CHECK(get_min() == ANDROID_LOG_WARN);
     }
 
     const std::string log_path = std::string(dir) + "/test.log";
@@ -76,6 +105,10 @@ TEST(HookRespectsNativeBridgeAndDirectWriteWorks) {
     CHECK(content.find("direct_entry_payload") != std::string::npos);
     if (must_hook) {
         CHECK(content.find("hooked_liblog_payload") != std::string::npos);
+        CHECK(content.find("below_min_payload") == std::string::npos);
+        CHECK(content.find("raised_min_payload") != std::string::npos);
+        CHECK(content.find("lowered_min_payload") != std::string::npos);
+        CHECK(content.find("forced_lowered_payload") != std::string::npos);
     }
 
     unlink(log_path.c_str());

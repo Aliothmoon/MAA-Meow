@@ -435,6 +435,13 @@ const char *native_bridge_reason(const void *set_logger_sym) {
     return nullptr;
 }
 
+using SetMinPriorityFn = int32_t (*)(int32_t);
+using IsLoggableFn = int (*)(int, const char *, int);
+
+SetMinPriorityFn g_set_min_priority = nullptr;
+IsLoggableFn g_is_loggable = nullptr;
+bool g_liblog_min_set = false;
+
 bool install_liblog_hook_locked() {
     if (g_hooked.load(std::memory_order_acquire)) return true;
 
@@ -454,9 +461,20 @@ bool install_liblog_hook_locked() {
         return false;
     }
     g_logd_logger.store(logd_logger, std::memory_order_release);
+    g_set_min_priority = reinterpret_cast<SetMinPriorityFn>(
+        dlsym(RTLD_DEFAULT, "__android_log_set_minimum_priority"));
+    g_is_loggable = reinterpret_cast<IsLoggableFn>(dlsym(RTLD_DEFAULT, "__android_log_is_loggable"));
     set_logger(&meow_liblog_callback);
     g_hooked.store(true, std::memory_order_release);
     return true;
+}
+
+// 厂商 log.tag（OriginOS 为 E）在 liblog 入口就丢日志，到不了 hook；被挡时才下调进程门槛，其余机型不动
+void sync_liblog_min_priority_locked(int32_t prio) {
+    if (!g_set_min_priority || !g_is_loggable) return;
+    if (!g_liblog_min_set && g_is_loggable(prio, "MeowLog", ANDROID_LOG_VERBOSE)) return;
+    g_set_min_priority(prio);
+    g_liblog_min_set = true;
 }
 
 void acquire_rotation_barrier() {
@@ -536,6 +554,7 @@ bool InitPath(const char *dir, const char *base, const char *ext,
     if (install_hook) {
         install_liblog_hook_locked();
     }
+    sync_liblog_min_priority_locked(min_priority);
     return true;
 }
 
@@ -565,6 +584,7 @@ bool InitFromStderr(int32_t min_priority, int32_t tz_offset_sec, bool install_ho
     if (install_hook) {
         install_liblog_hook_locked();
     }
+    sync_liblog_min_priority_locked(min_priority);
     return true;
 }
 
@@ -623,11 +643,14 @@ bool AttachFdRing(const int *fds, int count, int64_t max_segment_bytes,
     if (install_hook) {
         install_liblog_hook_locked();
     }
+    sync_liblog_min_priority_locked(min_priority);
     return true;
 }
 
 void SetMinPriority(int32_t priority) {
+    MutexGuard lock(g_config_mu);
     g_min_prio.store(priority, std::memory_order_relaxed);
+    sync_liblog_min_priority_locked(priority);
 }
 
 void SetTzOffsetSeconds(int32_t offset_sec) {
