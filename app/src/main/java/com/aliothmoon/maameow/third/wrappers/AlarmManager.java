@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.third.wrappers;
 
 import android.app.IAlarmListener;
 import android.app.PendingIntent;
+import android.os.IBinder;
 import android.os.IInterface;
 import android.os.WorkSource;
 
@@ -20,6 +21,10 @@ public final class AlarmManager {
 
     static AlarmManager create() {
         return new AlarmManager(ServiceManager.getService("alarm", "android.app.IAlarmManager"));
+    }
+
+    public IBinder asBinder() {
+        return manager.asBinder();
     }
 
     /** 优先精确匹配 AOSP 标准签名，找不到再按参数前缀兜底扫描 */

@@ -7,12 +7,14 @@ import android.content.IContentProvider;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.DeadObjectException;
 import android.os.FileObserver;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.Process;
+import android.os.RemoteException;
 import android.os.SystemClock;
 import android.util.Log;
 
@@ -76,6 +78,10 @@ public final class ScheduleWakeDaemon {
     private static final long COMMAND_TIMEOUT_MS = 10_000L;
     private static final long RELOAD_DEBOUNCE_MS = 300L;
     private static final long LOG_MAX_BYTES = 256 * 1024L;
+    private static final long EARLY_WAIT_MAX_MS = 10 * 60_000L;
+    private static final long RECOVER_POLL_MS = 2_000L;
+    private static final int RECOVER_MAX_ATTEMPTS = 90;
+    private static final String[] RECOVER_SERVICES = {"alarm", "power", "activity", "window"};
 
     private static final String PACKAGE_NAME = BuildConfig.APPLICATION_ID;
     private static final String AUTHORITY = PACKAGE_NAME + RootServiceBootstrapRegistry.AUTHORITY_SUFFIX;
@@ -94,10 +100,21 @@ public final class ScheduleWakeDaemon {
     });
     @SuppressLint("SimpleDateFormat")
     private final SimpleDateFormat logTime = new SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US);
-    private final Runnable planChanged = () -> wake(null);
+    private final Runnable planChanged = () -> wake(null, false);
+    private final Runnable recoverTask = this::recover;
+    private final IBinder.DeathRecipient systemServerDied = this::postSystemServerDied;
 
     private String lastPlanText;
     private final Set<String> handled = new HashSet<>();
+    private IBinder watchedAlarmService;
+    private int recoverAttempts;
+    // 早到等待只留一份，新唤醒进来先撤旧的、放掉旧锁
+    private IBinder earlyLock;
+    private final Runnable earlyWake = () -> {
+        IBinder lock = earlyLock;
+        earlyLock = null;
+        wake(lock, true);
+    };
 
     private FileChannel lockChannel;
     @SuppressWarnings("FieldCanBeLocal")
@@ -114,7 +131,7 @@ public final class ScheduleWakeDaemon {
                 callback.alarmComplete(asBinder());
             } catch (Throwable ignored) {
             }
-            worker.post(() -> wake(wakeLock));
+            worker.post(() -> wake(wakeLock, true));
         }
     };
 
@@ -194,9 +211,14 @@ public final class ScheduleWakeDaemon {
 
     // ───────────────── 状态机 ─────────────────
 
-    /** 每次循环都从磁盘重读计划，防止单次触发耗时期间计划已被修改或删除 */
-    private void wake(IBinder heldLock) {
+    /**
+     * 每次循环都从磁盘重读计划，防止单次触发耗时期间计划已被修改或删除
+     * mayWait：闹钟早到时可持锁在进程内等到唤醒点
+     */
+    private void wake(IBinder heldLock, boolean mayWait) {
+        cancelEarlyWait();
         IBinder wakeLock = heldLock != null ? heldLock : acquireWakeLock();
+        boolean handedOff = false;
         try {
             while (true) {
                 String text = readPlanText();
@@ -208,16 +230,26 @@ public final class ScheduleWakeDaemon {
                 }
                 adopt(text, loaded);
                 long now = System.currentTimeMillis();
+                for (ScheduleWakePlan.Entry x : loaded.expired(now, handled)) {
+                    handled.add(x.key());
+                    log(x.key() + " skipped late=" + (now - x.scheduledTimeMs()) + "ms");
+                }
                 ScheduleWakePlan.Entry e = loaded.firstPending(now, handled);
                 if (e == null) {
                     exit("plan exhausted");
                     return;
                 }
-                // 只注册最近一个唤醒点，同一 listener 重复 set 会自动替换旧闹钟
                 if (e.wakeAtMs() > now) {
-                    ServiceManager.getAlarmManager().set(SHELL_PACKAGE, android.app.AlarmManager.RTC_WAKEUP,
-                            e.wakeAtMs(), listener, ALARM_TAG);
-                    log("armed at " + formatTime(e.wakeAtMs()));
+                    arm(e.wakeAtMs());
+                    long early = e.wakeAtMs() - now;
+                    // ColorOS 会把闹钟提前几分钟送达，重挂的又被推迟十几分钟；闹钟只作兜底
+                    if (mayWait && wakeLock != null && early <= EARLY_WAIT_MAX_MS) {
+                        earlyLock = wakeLock;
+                        extendWakeLock(wakeLock, early);
+                        worker.postDelayed(earlyWake, early);
+                        handedOff = true;
+                        log("alarm early by " + early + "ms, waiting");
+                    }
                     return;
                 }
                 handled.add(e.key());
@@ -227,10 +259,84 @@ public final class ScheduleWakeDaemon {
                 }
             }
         } catch (Throwable tr) {
-            exit("wake failed: " + rootCause(tr));
+            if (isDeadObject(tr)) {
+                log("wake failed: " + rootCause(tr) + ", waiting for system services");
+                scheduleRecover();
+            } else {
+                exit("wake failed: " + rootCause(tr));
+            }
         } finally {
-            releaseWakeLock(wakeLock);
+            if (!handedOff) releaseWakeLock(wakeLock);
         }
+    }
+
+    /** 只注册最近一个唤醒点，同一 listener 重复 set 会自动替换旧闹钟 */
+    private void arm(long wakeAtMs) throws ReflectiveOperationException {
+        com.aliothmoon.maameow.third.wrappers.AlarmManager alarms = ServiceManager.getAlarmManager();
+        alarms.set(SHELL_PACKAGE, android.app.AlarmManager.RTC_WAKEUP, wakeAtMs, listener, ALARM_TAG);
+        recoverAttempts = 0;
+        watchSystemServer(alarms.asBinder());
+        log("armed at " + formatTime(wakeAtMs));
+    }
+
+    // ───────────────── system_server 重启 ─────────────────
+
+    /** system_server 重启会带走挂好的闹钟，守护进程却还活着，没人叫醒它 */
+    private void watchSystemServer(IBinder alarmService) {
+        if (alarmService == watchedAlarmService) return;
+        try {
+            alarmService.linkToDeath(systemServerDied, 0);
+            watchedAlarmService = alarmService;
+        } catch (RemoteException e) {
+            // set 之后、挂监听之前就死了
+            onSystemServerDied();
+        }
+    }
+
+    private void cancelEarlyWait() {
+        worker.removeCallbacks(earlyWake);
+        IBinder lock = earlyLock;
+        earlyLock = null;
+        releaseWakeLock(lock);
+    }
+
+    private void postSystemServerDied() {
+        worker.post(this::onSystemServerDied);
+    }
+
+    private void onSystemServerDied() {
+        watchedAlarmService = null;
+        cancelEarlyWait();
+        log("system_server died, waiting for system services");
+        scheduleRecover();
+    }
+
+    private void scheduleRecover() {
+        worker.removeCallbacks(recoverTask);
+        worker.postDelayed(recoverTask, RECOVER_POLL_MS);
+    }
+
+    private void recover() {
+        if (++recoverAttempts > RECOVER_MAX_ATTEMPTS) {
+            exit("system services not back");
+            return;
+        }
+        // 敲门还要用 activity 与 window，没齐就先挂上的条目会被记成已处理后丢掉
+        for (String service : RECOVER_SERVICES) {
+            if (!ServiceManager.hasService(service)) {
+                scheduleRecover();
+                return;
+            }
+        }
+        ServiceManager.reset();
+        wake(null, false);
+    }
+
+    private static boolean isDeadObject(Throwable tr) {
+        for (Throwable t = tr; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof DeadObjectException) return true;
+        }
+        return false;
     }
 
     private static String rejectReason(ScheduleWakePlan loaded) {
@@ -393,6 +499,11 @@ public final class ScheduleWakeDaemon {
         }
         main.postDelayed(() -> releaseWakeLock(token), token, WAKE_LOCK_CAP_MS);
         return token;
+    }
+
+    private void extendWakeLock(IBinder token, long ms) {
+        main.removeCallbacksAndMessages(token);
+        main.postDelayed(() -> releaseWakeLock(token), token, ms + WAKE_LOCK_CAP_MS);
     }
 
     private void releaseWakeLock(IBinder token) {

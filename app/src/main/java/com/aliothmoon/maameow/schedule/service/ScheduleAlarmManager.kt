@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.edit
 import com.aliothmoon.maameow.BuildConfig
+import com.aliothmoon.maameow.root.ScheduleWakePlan
 import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
 import com.aliothmoon.maameow.schedule.model.ScheduleType
 import com.aliothmoon.maameow.schedule.receiver.BootReceiver
@@ -72,8 +73,12 @@ class ScheduleAlarmManager internal constructor(
         /** 盖过重试（3 × 60 秒）和冷启动的投递延迟 */
         const val MISSED_GRACE_MS = 10 * 60_000L
 
-        fun isMissed(armedMs: Long, firedMs: Long, nowMs: Long): Boolean =
-            armedMs > 0L && armedMs + MISSED_GRACE_MS < nowMs && firedMs < armedMs
+        /** 守护进程开着时它还会补触发到更晚，先判漏会在它拉起任务前报一次漏触发 */
+        fun missedGraceMs(daemonEnabled: Boolean): Long =
+            if (daemonEnabled) ScheduleWakePlan.MAX_CATCHUP_MS else MISSED_GRACE_MS
+
+        fun isMissed(armedMs: Long, firedMs: Long, nowMs: Long, graceMs: Long): Boolean =
+            armedMs > 0L && armedMs + graceMs < nowMs && firedMs < armedMs
 
         /** 记下本次触发的时段，重排时据此防止时钟回拨导致重复执行；认领时也走这里，不依赖 Koin */
         fun markFired(context: Context, strategyId: String, scheduledTimeMs: Long) {
@@ -87,9 +92,10 @@ class ScheduleAlarmManager internal constructor(
             firedMs: Long,
             nowMs: Long,
             hasPendingIntent: Boolean,
+            graceMs: Long,
         ): ReconcileAction = when {
             armedMs <= 0L -> ReconcileAction.REPAIR
-            isMissed(armedMs, firedMs, nowMs) -> ReconcileAction.REPAIR
+            isMissed(armedMs, firedMs, nowMs, graceMs) -> ReconcileAction.REPAIR
             armedMs <= nowMs && firedMs >= armedMs -> ReconcileAction.REPAIR
             armedMs > nowMs && !hasPendingIntent -> ReconcileAction.REPAIR
             else -> ReconcileAction.KEEP
@@ -128,6 +134,8 @@ class ScheduleAlarmManager internal constructor(
     }
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+
+    private fun missedGraceMs(): Long = missedGraceMs(ScheduleDaemonEntry.isEnabled(context))
 
     private val showIntent: PendingIntent by lazy { mainActivityPendingIntent(context) }
 
@@ -262,7 +270,7 @@ class ScheduleAlarmManager internal constructor(
         val armed = armedPrefs.getLong(strategyId, 0L)
         val fired = firedPrefs.getLong(strategyId, 0L)
         val now = System.currentTimeMillis()
-        if (isMissed(armed, fired, now)) {
+        if (isMissed(armed, fired, now, missedGraceMs())) {
             val bootAt = now - SystemClock.elapsedRealtime()
             Timber.w("策略 [%s] 漏触发: %d, 期间重启=%s", strategyId, armed, bootAt > armed)
             missedPrefs.edit { putBoolean("$strategyId$MISSED_SEP$armed", bootAt > armed) }
@@ -386,13 +394,14 @@ class ScheduleAlarmManager internal constructor(
 
     /**
      * 无害增量自愈巡检：只修未挂载、过期未触发、已触发未续排或 PendingIntent 丢失的启用策略
-     * 正常待触发与 10 分钟宽限期内的延迟闹钟保持不动，避免误杀在途触发
+     * 正常待触发与宽限期内的延迟闹钟保持不动，避免误杀在途触发
      */
     @Synchronized
     fun reconcile(strategies: List<ScheduleStrategy>): Int {
         val now = System.currentTimeMillis()
         val fired = firedPrefs.all
         val armed = armedPrefs.all
+        val grace = missedGraceMs()
         var repaired = 0
 
         strategies.forEach { strategy ->
@@ -405,7 +414,7 @@ class ScheduleAlarmManager internal constructor(
             val armedMs = armed[strategy.id] as? Long ?: 0L
             val firedMs = fired[strategy.id] as? Long ?: 0L
             val hasPending = armedMs > now && hasPendingTrigger(strategy.id)
-            if (reconcileAction(armedMs, firedMs, now, hasPending) == ReconcileAction.REPAIR) {
+            if (reconcileAction(armedMs, firedMs, now, hasPending, grace) == ReconcileAction.REPAIR) {
                 Timber.i(
                     "定时巡检补排策略 [%s] (armed=%d, fired=%d, now=%d, hasPending=%s)",
                     strategy.id,

@@ -1,7 +1,5 @@
 package com.aliothmoon.maameow.root;
 
-import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -19,7 +17,8 @@ public record ScheduleWakePlan(long versionCode, int userId, String apkPath, Lis
     public static final String LOCK_FILE = "daemon.lock";
     /** 计划时间过后等待原生闹钟的宽限时长 */
     public static final long GRACE_MS = 60_000L;
-    public static final long MAX_CATCHUP_MS = ScheduleAlarmManager.MISSED_GRACE_MS;
+    /** 过点多久内仍补触发：ColorOS / OriginOS 深度 Doze 下 shell 闹钟实测晚到 9–16 分钟 */
+    public static final long MAX_CATCHUP_MS = 20 * 60_000L;
     static final String ROTATED_LOG_SUFFIX = ".old";
 
     public ScheduleWakePlan(long versionCode, int userId, String apkPath, List<Entry> entries) {
@@ -106,6 +105,15 @@ public record ScheduleWakePlan(long versionCode, int userId, String apkPath, Lis
             if (!handled.contains(e.key()) && nowMs - e.scheduledTimeMs <= MAX_CATCHUP_MS) return e;
         }
         return null;
+    }
+
+    /** 未处理但已超出补触发窗口的条目 */
+    public List<Entry> expired(long nowMs, Set<String> handled) {
+        ArrayList<Entry> out = new ArrayList<>();
+        for (Entry e : entries) {
+            if (!handled.contains(e.key()) && nowMs - e.scheduledTimeMs > MAX_CATCHUP_MS) out.add(e);
+        }
+        return out;
     }
 
     public record Entry(String strategyId, long scheduledTimeMs, boolean silentWhenInUse) {

@@ -41,7 +41,21 @@ public final class ServiceManager {
         /* not instantiable */
     }
 
-    static boolean hasService(String service) {
+    /** system_server 重启后缓存的代理全部失效，下次按需重取 */
+    public static synchronized void reset() {
+        windowManager = null;
+        displayManager = null;
+        inputManager = null;
+        powerManager = null;
+        alarmManager = null;
+        statusBarManager = null;
+        activityManager = null;
+        cameraManager = null;
+        companionDeviceManager = null;
+        virtualDeviceManager = null;
+    }
+
+    public static boolean hasService(String service) {
         try {
             return GET_SERVICE_METHOD.invoke(null, service) != null;
         } catch (Exception e) {
@@ -49,9 +63,16 @@ public final class ServiceManager {
         }
     }
 
+    /** 服务还没注册（system_server 刚重启）时抛异常，免得把空代理缓存下来 */
     static IInterface getService(String service, String type) {
+        IBinder binder;
         try {
-            IBinder binder = (IBinder) GET_SERVICE_METHOD.invoke(null, service);
+            binder = (IBinder) GET_SERVICE_METHOD.invoke(null, service);
+        } catch (Exception e) {
+            throw new AssertionError(e);
+        }
+        if (binder == null) throw new IllegalStateException(service + " service unavailable");
+        try {
             Method asInterfaceMethod = Class.forName(type + "$Stub").getMethod("asInterface", IBinder.class);
             return (IInterface) asInterfaceMethod.invoke(null, binder);
         } catch (Exception e) {
@@ -59,7 +80,8 @@ public final class ServiceManager {
         }
     }
 
-    public static WindowManager getWindowManager() {
+    // 守护进程会在 worker 线程 reset，getter 都要同步，否则别的线程可能读到刚被清空的 null
+    public static synchronized WindowManager getWindowManager() {
         if (windowManager == null) {
             windowManager = WindowManager.create();
         }
@@ -74,28 +96,28 @@ public final class ServiceManager {
         return displayManager;
     }
 
-    public static InputManager getInputManager() {
+    public static synchronized InputManager getInputManager() {
         if (inputManager == null) {
             inputManager = InputManager.create();
         }
         return inputManager;
     }
 
-    public static PowerManager getPowerManager() {
+    public static synchronized PowerManager getPowerManager() {
         if (powerManager == null) {
             powerManager = PowerManager.create();
         }
         return powerManager;
     }
 
-    public static AlarmManager getAlarmManager() {
+    public static synchronized AlarmManager getAlarmManager() {
         if (alarmManager == null) {
             alarmManager = AlarmManager.create();
         }
         return alarmManager;
     }
 
-    public static StatusBarManager getStatusBarManager() {
+    public static synchronized StatusBarManager getStatusBarManager() {
         if (statusBarManager == null) {
             statusBarManager = StatusBarManager.create();
         }
@@ -103,7 +125,7 @@ public final class ServiceManager {
     }
 
 
-    public static ActivityManager getActivityManager() {
+    public static synchronized ActivityManager getActivityManager() {
         if (activityManager == null) {
             activityManager = ActivityManager.create();
         }
@@ -143,7 +165,7 @@ public final class ServiceManager {
         throw e;
     }
 
-    public static CameraManager getCameraManager() {
+    public static synchronized CameraManager getCameraManager() {
         if (cameraManager == null) {
             try {
                 Constructor<CameraManager> ctor = CameraManager.class.getDeclaredConstructor(Context.class);

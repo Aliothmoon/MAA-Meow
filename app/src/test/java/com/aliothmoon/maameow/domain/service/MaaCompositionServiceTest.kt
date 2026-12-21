@@ -744,6 +744,55 @@ class MaaCompositionServiceTest {
     }
 
     @Test
+    fun asyncConnect_coreStuckAfterStop_invalidatesLoaderAndSkipsConnect() = runTest {
+        val resourceLoader = mockk<MaaResourceLoader>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns true
+            every { Stop() } returns true
+        }
+        val service = createService(resourceLoader = resourceLoader)
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertTrue(err is MaaCompositionService.StartResult.ConnectionError)
+        verify(exactly = 1) { resourceLoader.invalidate() }
+        verify(exactly = 0) { maa.AsyncConnect(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun asyncConnect_idleCore_keepsLoadedWorker() = runTest {
+        val resourceLoader = mockk<MaaResourceLoader>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+            every { AsyncConnect(any(), any(), any(), any()) } returns 0
+        }
+        val service = createService(resourceLoader = resourceLoader)
+
+        service.asyncConnect(maa, "{}")
+
+        verify(exactly = 0) { resourceLoader.invalidate() }
+    }
+
+    @Test
+    fun stop_stopRejectedWhileRunning_invalidatesLoader() = runBlocking {
+        val resourceLoader = mockk<MaaResourceLoader>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns true
+            every { Stop() } returns false
+        }
+        val coreSession = mockk<CoreSession>(relaxed = true) {
+            every { getOrNull() } returns maa
+        }
+        val service = createService(resourceLoader = resourceLoader, coreSession = coreSession)
+
+        val result = service.stop()
+
+        assertEquals(MaaCompositionService.StopResult.Failed, result)
+        verify(exactly = 1) { resourceLoader.invalidate() }
+        assertEquals(MaaExecutionState.IDLE, service.state.value)
+    }
+
+    @Test
     fun asyncConnect_recoversLostPushCallbackViaSyncEvents() = runTest {
         var syncCalls = 0
         val coreSession = mockk<CoreSession>(relaxed = true)

@@ -322,8 +322,11 @@ def drop_needed(so: Path) -> list:
         if tag == 0:
             break
         entries.append((tag, val))
-    strtab_va = next(val for tag, val in entries if tag == 5)
-    strtab = next(off + strtab_va - va for va, off, size in loads if va <= strtab_va < va + size)
+    strtab_va = next((val for tag, val in entries if tag == 5), None)
+    strtab = None if strtab_va is None else next(
+        (off + strtab_va - va for va, off, size in loads if va <= strtab_va < va + size), None)
+    if strtab is None:
+        return []
 
     def name(offset):
         start = strtab + offset

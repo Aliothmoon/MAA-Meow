@@ -70,6 +70,18 @@ class ScheduleWakePlanTest {
     }
 
     @Test
+    fun expiredListsOnlyUnhandledEntriesPastCatchUpWindow() {
+        val t = 1_000_000L
+        val b = t + 120_000L
+        val p = plan(listOf(Entry("a", t, false), Entry("b", b, false)))
+        val now = t + ScheduleWakePlan.MAX_CATCHUP_MS + 1
+
+        assertEquals(listOf("a@$t"), p.expired(now, HashSet()).map { it.key() })
+        assertTrue(p.expired(now, hashSetOf("a@$t")).isEmpty())
+        assertTrue(p.expired(t + ScheduleWakePlan.MAX_CATCHUP_MS, HashSet()).isEmpty())
+    }
+
+    @Test
     fun namesAreSeparatedPerUser() {
         assertEquals("sched/u0", ScheduleWakePlan.dirName(0))
         assertEquals("sched_daemon_u10.log", ScheduleWakePlan.logFileName(10))

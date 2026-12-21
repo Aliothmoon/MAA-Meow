@@ -679,7 +679,10 @@ class MaaCompositionService(
     internal suspend fun asyncConnect(maa: MaaCoreService, config: String): StartResult? {
         val prevGate = callbackGate.getAndSet(CallbackGate.DRAINING)
         val ok = try {
-            awaitCoreIdle(maa) && connectAndAwait(maa, config)
+            val idle = awaitCoreIdle(maa)
+            // 停不下来的 worker 不会自愈，标脏让下次加载重启它
+            if (!idle) resourceLoader.invalidate()
+            idle && connectAndAwait(maa, config)
         } finally {
             callbackGate.set(prevGate)
         }
@@ -1362,6 +1365,7 @@ class MaaCompositionService(
                 }
 
                 if (!maa.Stop()) {
+                    resourceLoader.invalidate()
                     return@withContext finishStop(StopResult.Failed)
                 }
 
@@ -1373,6 +1377,8 @@ class MaaCompositionService(
                 }
 
                 if (maa.Running()) {
+                    // 任务线程卡死时 Stop 无效，不重启 worker 之后每次启动都会卡在 awaitCoreIdle
+                    resourceLoader.invalidate()
                     finishStop(StopResult.Failed)
                 } else {
                     finishStop(StopResult.Success)

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.SystemClock
 import com.aliothmoon.maameow.MainActivity
+import com.aliothmoon.maameow.root.ScheduleWakePlan
 import com.aliothmoon.maameow.schedule.model.ScheduleStrategy
 import com.aliothmoon.maameow.schedule.model.ScheduleType
 import com.aliothmoon.maameow.schedule.service.ScheduleAlarmManager
@@ -204,12 +205,22 @@ class ScheduleAlarmManagerTest {
     @Test
     fun missedOnlyAfterGraceAndWhenNotFired() {
         val armed = 1_000_000_000L
-        val late = armed + ScheduleAlarmManager.MISSED_GRACE_MS
-        assertFalse(ScheduleAlarmManager.isMissed(0L, 0L, late + 1))
-        assertFalse(ScheduleAlarmManager.isMissed(armed, 0L, late))
-        assertTrue(ScheduleAlarmManager.isMissed(armed, 0L, late + 1))
-        assertTrue(ScheduleAlarmManager.isMissed(armed, armed - 1, late + 1))
-        assertFalse(ScheduleAlarmManager.isMissed(armed, armed, late + 1))
+        val grace = ScheduleAlarmManager.MISSED_GRACE_MS
+        val late = armed + grace
+        assertFalse(ScheduleAlarmManager.isMissed(0L, 0L, late + 1, grace))
+        assertFalse(ScheduleAlarmManager.isMissed(armed, 0L, late, grace))
+        assertTrue(ScheduleAlarmManager.isMissed(armed, 0L, late + 1, grace))
+        assertTrue(ScheduleAlarmManager.isMissed(armed, armed - 1, late + 1, grace))
+        assertFalse(ScheduleAlarmManager.isMissed(armed, armed, late + 1, grace))
+    }
+
+    @Test
+    fun daemonExtendsMissedGraceToItsCatchUpWindow() {
+        assertEquals(ScheduleAlarmManager.MISSED_GRACE_MS, ScheduleAlarmManager.missedGraceMs(daemonEnabled = false))
+        assertEquals(ScheduleWakePlan.MAX_CATCHUP_MS, ScheduleAlarmManager.missedGraceMs(daemonEnabled = true))
+        val armed = 1_000_000_000L
+        val stillCatchable = armed + ScheduleAlarmManager.MISSED_GRACE_MS + 1
+        assertFalse(ScheduleAlarmManager.isMissed(armed, 0L, stillCatchable, ScheduleAlarmManager.missedGraceMs(true)))
     }
 
     @Test
@@ -316,36 +327,36 @@ class ScheduleAlarmManagerTest {
         // 从未挂载 -> 补挂
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.REPAIR,
-            ScheduleAlarmManager.reconcileAction(0L, 0L, now, hasPendingIntent = false),
+            ScheduleAlarmManager.reconcileAction(0L, 0L, now, hasPendingIntent = false, graceMs = grace),
         )
         // 超过宽限期未触发 -> 补挂
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.REPAIR,
-            ScheduleAlarmManager.reconcileAction(now - grace - 1, 0L, now, hasPendingIntent = true),
+            ScheduleAlarmManager.reconcileAction(now - grace - 1, 0L, now, hasPendingIntent = true, graceMs = grace),
         )
         // 刚过点但在宽限期内（等待 ROM 延迟投递） -> 保持不动，严禁误杀
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.KEEP,
-            ScheduleAlarmManager.reconcileAction(now - 90_000L, 0L, now, hasPendingIntent = true),
+            ScheduleAlarmManager.reconcileAction(now - 90_000L, 0L, now, hasPendingIntent = true, graceMs = grace),
         )
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.KEEP,
-            ScheduleAlarmManager.reconcileAction(now - grace, 0L, now, hasPendingIntent = false),
+            ScheduleAlarmManager.reconcileAction(now - grace, 0L, now, hasPendingIntent = false, graceMs = grace),
         )
         // 已 markFired 但未完成下次续排 -> 补挂
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.REPAIR,
-            ScheduleAlarmManager.reconcileAction(now - 30_000L, now - 30_000L, now, hasPendingIntent = false),
+            ScheduleAlarmManager.reconcileAction(now - 30_000L, now - 30_000L, now, hasPendingIntent = false, graceMs = grace),
         )
         // 未来正常待触发且 PendingIntent 仍在 -> 不动
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.KEEP,
-            ScheduleAlarmManager.reconcileAction(now + 60_000L, 0L, now, hasPendingIntent = true),
+            ScheduleAlarmManager.reconcileAction(now + 60_000L, 0L, now, hasPendingIntent = true, graceMs = grace),
         )
         // 未来触发点但 PendingIntent 被系统清空 -> 补挂
         assertEquals(
             ScheduleAlarmManager.ReconcileAction.REPAIR,
-            ScheduleAlarmManager.reconcileAction(now + 60_000L, 0L, now, hasPendingIntent = false),
+            ScheduleAlarmManager.reconcileAction(now + 60_000L, 0L, now, hasPendingIntent = false, graceMs = grace),
         )
     }
 
