@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -680,8 +681,7 @@ class MaaCompositionService(
         val prevGate = callbackGate.getAndSet(CallbackGate.DRAINING)
         val ok = try {
             val idle = awaitCoreIdle(maa)
-            // 停不下来的 worker 不会自愈，标脏让下次加载重启它
-            if (!idle) resourceLoader.invalidate()
+            if (!idle) restartStuckCore()
             idle && connectAndAwait(maa, config)
         } finally {
             callbackGate.set(prevGate)
@@ -715,6 +715,15 @@ class MaaCompositionService(
             return ret == true
         } finally {
             connectWaiter.compareAndSet(waiter, null)
+        }
+    }
+
+    /** 只标脏不重载的话，首页会一直停在加载中 */
+    private fun restartStuckCore() {
+        resourceLoader.invalidate()
+        scope.launch {
+            _state.first { it.isIdle }
+            prepareResources(taskChainState.clientType, awaitHotUpdate = false)
         }
     }
 
@@ -1365,7 +1374,7 @@ class MaaCompositionService(
                 }
 
                 if (!maa.Stop()) {
-                    resourceLoader.invalidate()
+                    restartStuckCore()
                     return@withContext finishStop(StopResult.Failed)
                 }
 
@@ -1377,8 +1386,7 @@ class MaaCompositionService(
                 }
 
                 if (maa.Running()) {
-                    // 任务线程卡死时 Stop 无效，不重启 worker 之后每次启动都会卡在 awaitCoreIdle
-                    resourceLoader.invalidate()
+                    restartStuckCore()
                     finishStop(StopResult.Failed)
                 } else {
                     finishStop(StopResult.Success)

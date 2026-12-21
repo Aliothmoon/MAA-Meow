@@ -301,6 +301,10 @@ def override_maafw_control_unit(tag: str, target_abis: list, cache_dir: Path, pr
 
 def drop_needed(so: Path) -> list:
     """删掉 ELF64 LE 动态段里指向 DROPPED_NEEDED 的 DT_NEEDED，后面的条目前移、末尾补 DT_NULL；返回删掉的库名"""
+    PT_LOAD, PT_DYNAMIC = 1, 2
+    DT_NULL, DT_NEEDED, DT_STRTAB = 0, 1, 5
+    DYN_ENTRY_SIZE = 16
+
     data = bytearray(so.read_bytes())
     if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
         return []
@@ -309,22 +313,24 @@ def drop_needed(so: Path) -> list:
     loads, dynamic = [], None
     for i in range(phnum):
         p_type, _, p_offset, p_vaddr, _, p_filesz, _, _ = struct.unpack_from("<IIQQQQQQ", data, phoff + i * phentsize)
-        if p_type == 1:
+        if p_type == PT_LOAD:
             loads.append((p_vaddr, p_offset, p_filesz))
-        elif p_type == 2:
-            dynamic = (p_offset, p_filesz // 16)
+        elif p_type == PT_DYNAMIC:
+            dynamic = (p_offset, p_filesz // DYN_ENTRY_SIZE)
     if dynamic is None:
         return []
+
     dyn_off, slots = dynamic
     entries = []
     for i in range(slots):
-        tag, val = struct.unpack_from("<qQ", data, dyn_off + i * 16)
-        if tag == 0:
+        tag, val = struct.unpack_from("<qQ", data, dyn_off + i * DYN_ENTRY_SIZE)
+        if tag == DT_NULL:
             break
         entries.append((tag, val))
-    strtab_va = next((val for tag, val in entries if tag == 5), None)
-    strtab = None if strtab_va is None else next(
-        (off + strtab_va - va for va, off, size in loads if va <= strtab_va < va + size), None)
+    strtab_va = next((val for tag, val in entries if tag == DT_STRTAB), None)
+    if strtab_va is None:
+        return []
+    strtab = next((off + strtab_va - va for va, off, size in loads if va <= strtab_va < va + size), None)
     if strtab is None:
         return []
 
@@ -332,12 +338,18 @@ def drop_needed(so: Path) -> list:
         start = strtab + offset
         return data[start:data.index(0, start)].decode()
 
-    dropped = [name(val) for tag, val in entries if tag == 1 and name(val) in DROPPED_NEEDED]
+    dropped, kept = [], []
+    for tag, val in entries:
+        lib = name(val) if tag == DT_NEEDED else None
+        if lib in DROPPED_NEEDED:
+            dropped.append(lib)
+        else:
+            kept.append((tag, val))
     if not dropped:
         return []
-    kept = [(tag, val) for tag, val in entries if not (tag == 1 and name(val) in DROPPED_NEEDED)]
     for i in range(slots):
-        struct.pack_into("<qQ", data, dyn_off + i * 16, *(kept[i] if i < len(kept) else (0, 0)))
+        tag, val = kept[i] if i < len(kept) else (DT_NULL, 0)
+        struct.pack_into("<qQ", data, dyn_off + i * DYN_ENTRY_SIZE, tag, val)
     so.write_bytes(data)
     return dropped
 

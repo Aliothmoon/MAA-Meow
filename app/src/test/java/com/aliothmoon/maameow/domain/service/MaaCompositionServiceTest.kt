@@ -790,6 +790,7 @@ class MaaCompositionServiceTest {
         assertEquals(MaaCompositionService.StopResult.Failed, result)
         verify(exactly = 1) { resourceLoader.invalidate() }
         assertEquals(MaaExecutionState.IDLE, service.state.value)
+        coVerify(timeout = 2_000) { resourceLoader.ensureLoaded(any()) }
     }
 
     @Test

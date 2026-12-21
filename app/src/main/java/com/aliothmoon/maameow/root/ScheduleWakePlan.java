@@ -107,7 +107,6 @@ public record ScheduleWakePlan(long versionCode, int userId, String apkPath, Lis
         return null;
     }
 
-    /** 未处理但已超出补触发窗口的条目 */
     public List<Entry> expired(long nowMs, Set<String> handled) {
         ArrayList<Entry> out = new ArrayList<>();
         for (Entry e : entries) {

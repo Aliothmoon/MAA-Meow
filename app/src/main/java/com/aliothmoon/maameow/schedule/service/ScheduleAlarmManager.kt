@@ -73,7 +73,7 @@ class ScheduleAlarmManager internal constructor(
         /** 盖过重试（3 × 60 秒）和冷启动的投递延迟 */
         const val MISSED_GRACE_MS = 10 * 60_000L
 
-        /** 守护进程开着时它还会补触发到更晚，先判漏会在它拉起任务前报一次漏触发 */
+        /** 守护进程补触发得更晚，等它的窗口过完再判漏 */
         fun missedGraceMs(daemonEnabled: Boolean): Long =
             if (daemonEnabled) ScheduleWakePlan.MAX_CATCHUP_MS else MISSED_GRACE_MS
 
@@ -135,7 +135,10 @@ class ScheduleAlarmManager internal constructor(
 
     private val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
-    private fun missedGraceMs(): Long = missedGraceMs(ScheduleDaemonEntry.isEnabled(context))
+    /** 本次开机还没推过计划时守护进程不在，不能按它的窗口等 */
+    private fun missedGraceMs(): Long = missedGraceMs(
+        ScheduleDaemonEntry.isEnabled(context) && ScheduleDaemonEntry.planSyncedThisBoot(context) != false
+    )
 
     private val showIntent: PendingIntent by lazy { mainActivityPendingIntent(context) }
 

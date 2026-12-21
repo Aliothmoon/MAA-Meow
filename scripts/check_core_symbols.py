@@ -12,6 +12,7 @@ NDK 优先 ANDROID_HOME/ndk/<版本>（或 local.properties 的 sdk.dir），找
 """
 
 import argparse
+import fnmatch
 import os
 import platform
 import re
@@ -23,6 +24,8 @@ ROOT = Path(__file__).resolve().parent.parent
 JNILIBS = ROOT / "app" / "src" / "main" / "jniLibs"
 HOOKS_SRC = ROOT / "app" / "src" / "main" / "native" / "worker" / "proxy" / "vfs_hooks.cpp"
 STUBS_SRC = ROOT / "app" / "src" / "main" / "native" / "worker" / "asset_stubs.c"
+STUB_EXPORTERS = [ROOT / "app" / "src" / "main" / "native" / "CMakeLists.txt",
+                  ROOT / "app" / "src" / "nativeTest" / "CMakeLists.txt"]
 NDK_VERSION = "29.0.14206865"
 
 # 与 setup_maa_core.py 一致
@@ -91,36 +94,43 @@ def host_tag() -> str:
     return {"windows": "windows-x86_64", "darwin": "darwin-x86_64"}.get(system, "linux-x86_64")
 
 
-def undefined_symbols(readelf: Path, so: Path) -> set[str]:
-    out = subprocess.run([str(readelf), "--dyn-syms", "-W", str(so)], capture_output=True, text=True, check=True).stdout
-    syms = set()
-    for line in out.splitlines():
+def ndk_prebuilt(ndk: Path) -> Path:
+    return ndk / "toolchains" / "llvm" / "prebuilt" / host_tag()
+
+
+def ndk_lib_dir(ndk: Path, abi: str) -> Path:
+    return ndk_prebuilt(ndk) / "sysroot" / "usr" / "lib" / NDK_TRIPLES[abi]
+
+
+def run_readelf(readelf: Path, so: Path, *flags: str) -> str:
+    return subprocess.run([str(readelf), *flags, "-W", str(so)], capture_output=True, text=True, check=True).stdout
+
+
+def dyn_symbols(readelf: Path, so: Path) -> list[tuple[str, str]]:
+    syms = []
+    for line in run_readelf(readelf, so, "--dyn-syms").splitlines():
         cols = line.split()
-        if len(cols) >= 8 and cols[6] == "UND":
-            syms.add(cols[7].split("@")[0])
+        if len(cols) >= 8 and cols[0].endswith(":") and cols[0][:-1].isdigit():
+            syms.append((cols[6], cols[7].split("@")[0]))
     return syms
+
+
+def undefined_symbols(readelf: Path, so: Path) -> set[str]:
+    return {name for ndx, name in dyn_symbols(readelf, so) if ndx == "UND"}
 
 
 def defined_symbols(readelf: Path, so: Path) -> set[str]:
-    out = subprocess.run([str(readelf), "--dyn-syms", "-W", str(so)], capture_output=True, text=True, check=True).stdout
-    syms = set()
-    for line in out.splitlines():
-        cols = line.split()
-        if len(cols) >= 8 and cols[0].endswith(":") and cols[6] != "UND":
-            syms.add(cols[7].split("@")[0])
-    return syms
+    return {name for ndx, name in dyn_symbols(readelf, so) if ndx != "UND"}
 
 
 def needed_libs(readelf: Path, so: Path) -> set[str]:
     if not so.is_file():
         return set()
-    out = subprocess.run([str(readelf), "-d", "-W", str(so)], capture_output=True, text=True, check=True).stdout
-    return set(re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", out))
+    return set(re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", run_readelf(readelf, so, "-d")))
 
 
 def verneed_files(readelf: Path, so: Path) -> set[str]:
-    out = subprocess.run([str(readelf), "-V", "-W", str(so)], capture_output=True, text=True, check=True).stdout
-    return set(re.findall(r"File:\s+(\S+)", out))
+    return set(re.findall(r"File:\s+(\S+)", run_readelf(readelf, so, "-V")))
 
 
 def hooked_symbols() -> set[str]:
@@ -132,21 +142,37 @@ def stubbed_symbols() -> set[str]:
 
 
 def ndk_stub_lib(ndk: Path, abi: str, name: str) -> Path:
-    lib_dir = ndk / "toolchains" / "llvm" / "prebuilt" / host_tag() / "sysroot" / "usr" / "lib" / NDK_TRIPLES[abi]
+    lib_dir = ndk_lib_dir(ndk, abi)
     apis = sorted((int(d.name) for d in lib_dir.iterdir() if d.name.isdigit() and (d / name).is_file()), reverse=True)
     if not apis:
         sys.exit(f"{lib_dir} 下找不到 {name}")
     return lib_dir / str(apis[0]) / name
 
 
+def unexported_stubs(stubs: set[str]) -> list[str]:
+    """没被某个 CMakeLists 的 --export-dynamic-symbol 覆盖的空实现，会被 --gc-sections 裁掉"""
+    problems = []
+    for cmake in STUB_EXPORTERS:
+        patterns = re.findall(r"--export-dynamic-symbol=([^\"\s)]+)", cmake.read_text(encoding="utf-8"))
+        missing = sorted(s for s in stubs if not any(fnmatch.fnmatchcase(s, p) for p in patterns))
+        if missing:
+            problems.append(f"{cmake.relative_to(ROOT)} 没导出：{', '.join(missing)}")
+    return problems
+
+
 def check_dropped_needed(readelf: Path, ndk: Path, abi: str, stubs: set[str]) -> bool:
     dropped_exports = set().union(*(defined_symbols(readelf, ndk_stub_lib(ndk, abi, n)) for n in sorted(DROPPED_NEEDED)))
     ok = True
     for so in sorted((JNILIBS / abi).glob("*.so")):
-        still = sorted((needed_libs(readelf, so) | verneed_files(readelf, so)) & DROPPED_NEEDED)
+        still = sorted(needed_libs(readelf, so) & DROPPED_NEEDED)
         if still:
             ok = False
             print(f"[{abi}] {so.name} 仍依赖 {', '.join(still)}，重新运行 setup_maa_core.py")
+        versioned = sorted(verneed_files(readelf, so) & DROPPED_NEEDED)
+        if versioned:
+            ok = False
+            print(f"[{abi}] {so.name} 带 {', '.join(versioned)} 的版本依赖（DT_VERNEED），只删 DT_NEEDED 会 dlopen 失败，"
+                  f"setup_maa_core.py 的 drop_needed 需要一并处理")
         missing = sorted((undefined_symbols(readelf, so) & dropped_exports) - stubs)
         if missing:
             ok = False
@@ -162,23 +188,26 @@ def main() -> int:
 
     ndk = find_ndk()
     exe = ".exe" if platform.system() == "Windows" else ""
-    readelf = ndk / "toolchains" / "llvm" / "prebuilt" / host_tag() / "bin" / f"llvm-readelf{exe}"
+    readelf = ndk_prebuilt(ndk) / "bin" / f"llvm-readelf{exe}"
     hooked = hooked_symbols()
     if not hooked:
         sys.exit(f"没从 {HOOKS_SRC} 解析到 hook 列表")
     stubs = stubbed_symbols()
     if not stubs:
         sys.exit(f"没从 {STUBS_SRC} 解析到空实现列表")
+    export_problems = unexported_stubs(stubs)
+    for problem in export_problems:
+        print(problem)
 
     abis = [args.abi] if args.abi else [d.name for d in sorted(JNILIBS.iterdir()) if d.name in NDK_TRIPLES]
     if not abis:
         sys.exit(f"{JNILIBS} 下没有 ABI 目录，先运行 setup_maa_core.py")
-    failed = unhooked = False
+    failed = bool(export_problems)
+    unhooked = False
     for abi in abis:
         core_needed = set().union(*(needed_libs(readelf, JNILIBS / abi / name) for name in TARGET_LIBS))
         libs = [JNILIBS / abi / name for name in TARGET_LIBS]
-        libs.append(ndk / "toolchains" / "llvm" / "prebuilt" / host_tag() / "sysroot" / "usr" / "lib"
-                    / NDK_TRIPLES[abi] / "libc++_shared.so")
+        libs.append(ndk_lib_dir(ndk, abi) / "libc++_shared.so")
         for so in libs:
             if not so.is_file():
                 if so.name in OPTIONAL_LIBS and so.name not in core_needed:

@@ -47,7 +47,6 @@ public final class ServiceManager {
         }
     }
 
-    /** system_server 重启后缓存的代理全部失效，下次按需重取 */
     public static synchronized void reset() {
         windowManager = null;
         displayManager = null;
@@ -61,32 +60,29 @@ public final class ServiceManager {
         virtualDeviceManager = null;
     }
 
+    /** servicemanager 摘掉死服务稍有延迟，只判非空会把刚死的当成在 */
     public static boolean hasService(String service) {
         try {
-            return GET_SERVICE_METHOD.invoke(null, service) != null;
+            IBinder binder = (IBinder) GET_SERVICE_METHOD.invoke(null, service);
+            return binder != null && binder.isBinderAlive();
         } catch (Exception e) {
             return false;
         }
     }
 
-    /** 服务还没注册（system_server 刚重启）时抛异常，免得把空代理缓存下来 */
+    /** 服务没注册时抛异常，免得缓存空代理 */
     static IInterface getService(String service, String type) {
-        IBinder binder;
         try {
-            binder = (IBinder) GET_SERVICE_METHOD.invoke(null, service);
-        } catch (Exception e) {
-            throw new AssertionError(e);
-        }
-        if (binder == null) throw new ServiceUnavailableException(service);
-        try {
+            IBinder binder = (IBinder) GET_SERVICE_METHOD.invoke(null, service);
+            if (binder == null) throw new ServiceUnavailableException(service);
             Method asInterfaceMethod = Class.forName(type + "$Stub").getMethod("asInterface", IBinder.class);
             return (IInterface) asInterfaceMethod.invoke(null, binder);
-        } catch (Exception e) {
+        } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);
         }
     }
 
-    // 守护进程会在 worker 线程 reset，getter 都要同步，否则别的线程可能读到刚被清空的 null
+    // 守护进程会在别的线程 reset，getter 都要同步
     public static synchronized WindowManager getWindowManager() {
         if (windowManager == null) {
             windowManager = WindowManager.create();
