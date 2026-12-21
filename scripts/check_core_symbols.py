@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""MaaCore 文件符号门禁：MaaCore 依赖链导入的 libc 文件函数必须被 worker 的 hook 覆盖
+"""MaaCore 符号门禁
 
-worker 把 /maa_vfs 下的只读文件交给 MaaCore 时给的是 /dev/null 占位 fd，没 hook 的读类 fd 调用会读到 0 字节而不报错；
-没 hook 的路径类调用碰到 /maa_vfs 会直接 ENOENT。新版 MaaCore / MaaFramework 多导入一个这类符号就要补 hook。
+1. MaaCore 依赖链导入的 libc 文件函数必须被 worker 的 hook 覆盖：worker 把 /maa_vfs 下的只读文件交给 MaaCore 时给的是
+   /dev/null 占位 fd，没 hook 的读类 fd 调用会读到 0 字节而不报错；没 hook 的路径类调用碰到 /maa_vfs 会直接 ENOENT。
+   新版 MaaCore / MaaFramework 多导入一个这类符号就要补 hook。
+2. jniLibs 里的库不能依赖 libandroid / libjnigraphics（setup_maa_core.py 部署时删掉），从它们导入的符号
+   必须在 worker/asset_stubs.c 里有空实现，否则 dlopen 报 cannot locate symbol。
 
 用法：python scripts/check_core_symbols.py [--abi arm64-v8a]（默认检查 jniLibs 下所有 ABI）
 NDK 优先 ANDROID_HOME/ndk/<版本>（或 local.properties 的 sdk.dir），找不到再用 ANDROID_NDK_HOME
@@ -19,7 +22,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 JNILIBS = ROOT / "app" / "src" / "main" / "jniLibs"
 HOOKS_SRC = ROOT / "app" / "src" / "main" / "native" / "worker" / "proxy" / "vfs_hooks.cpp"
+STUBS_SRC = ROOT / "app" / "src" / "main" / "native" / "worker" / "asset_stubs.c"
 NDK_VERSION = "29.0.14206865"
+
+# 与 setup_maa_core.py 一致
+DROPPED_NEEDED = {"libandroid.so", "libjnigraphics.so"}
 
 # 与 vfs_hooks.cpp 的 IsTargetCaller 一致
 TARGET_LIBS = ["libMaaCore.so", "libMaaUtils.so", "libonnxruntime.so", "libopencv_world4.so"]
@@ -94,6 +101,16 @@ def undefined_symbols(readelf: Path, so: Path) -> set[str]:
     return syms
 
 
+def defined_symbols(readelf: Path, so: Path) -> set[str]:
+    out = subprocess.run([str(readelf), "--dyn-syms", "-W", str(so)], capture_output=True, text=True, check=True).stdout
+    syms = set()
+    for line in out.splitlines():
+        cols = line.split()
+        if len(cols) >= 8 and cols[0].endswith(":") and cols[6] != "UND":
+            syms.add(cols[7].split("@")[0])
+    return syms
+
+
 def needed_libs(readelf: Path, so: Path) -> set[str]:
     if not so.is_file():
         return set()
@@ -101,8 +118,41 @@ def needed_libs(readelf: Path, so: Path) -> set[str]:
     return set(re.findall(r"\(NEEDED\)\s+Shared library:\s+\[([^\]]+)\]", out))
 
 
+def verneed_files(readelf: Path, so: Path) -> set[str]:
+    out = subprocess.run([str(readelf), "-V", "-W", str(so)], capture_output=True, text=True, check=True).stdout
+    return set(re.findall(r"File:\s+(\S+)", out))
+
+
 def hooked_symbols() -> set[str]:
     return set(re.findall(r'H\("([^"]+)"', HOOKS_SRC.read_text(encoding="utf-8")))
+
+
+def stubbed_symbols() -> set[str]:
+    return set(re.findall(r"^STUB\s+[^(]*?\b(\w+)\s*\(", STUBS_SRC.read_text(encoding="utf-8"), re.M))
+
+
+def ndk_stub_lib(ndk: Path, abi: str, name: str) -> Path:
+    lib_dir = ndk / "toolchains" / "llvm" / "prebuilt" / host_tag() / "sysroot" / "usr" / "lib" / NDK_TRIPLES[abi]
+    apis = sorted((int(d.name) for d in lib_dir.iterdir() if d.name.isdigit() and (d / name).is_file()), reverse=True)
+    if not apis:
+        sys.exit(f"{lib_dir} 下找不到 {name}")
+    return lib_dir / str(apis[0]) / name
+
+
+def check_dropped_needed(readelf: Path, ndk: Path, abi: str, stubs: set[str]) -> bool:
+    dropped_exports = set().union(*(defined_symbols(readelf, ndk_stub_lib(ndk, abi, n)) for n in sorted(DROPPED_NEEDED)))
+    ok = True
+    for so in sorted((JNILIBS / abi).glob("*.so")):
+        still = sorted((needed_libs(readelf, so) | verneed_files(readelf, so)) & DROPPED_NEEDED)
+        if still:
+            ok = False
+            print(f"[{abi}] {so.name} 仍依赖 {', '.join(still)}，重新运行 setup_maa_core.py")
+        missing = sorted((undefined_symbols(readelf, so) & dropped_exports) - stubs)
+        if missing:
+            ok = False
+            print(f"[{abi}] {so.name} 导入了没有空实现的 {'/'.join(sorted(DROPPED_NEEDED))} 符号：{', '.join(missing)}，"
+                  f"在 {STUBS_SRC.relative_to(ROOT)} 补")
+    return ok
 
 
 def main() -> int:
@@ -116,11 +166,14 @@ def main() -> int:
     hooked = hooked_symbols()
     if not hooked:
         sys.exit(f"没从 {HOOKS_SRC} 解析到 hook 列表")
+    stubs = stubbed_symbols()
+    if not stubs:
+        sys.exit(f"没从 {STUBS_SRC} 解析到空实现列表")
 
     abis = [args.abi] if args.abi else [d.name for d in sorted(JNILIBS.iterdir()) if d.name in NDK_TRIPLES]
     if not abis:
         sys.exit(f"{JNILIBS} 下没有 ABI 目录，先运行 setup_maa_core.py")
-    failed = False
+    failed = unhooked = False
     for abi in abis:
         core_needed = set().union(*(needed_libs(readelf, JNILIBS / abi / name) for name in TARGET_LIBS))
         libs = [JNILIBS / abi / name for name in TARGET_LIBS]
@@ -138,14 +191,17 @@ def main() -> int:
             relevant = und & (PATH_SYMS | FD_READ_SYMS)
             missing = sorted(s for s in relevant if s not in hooked and s not in ALLOWED)
             if missing:
-                failed = True
+                failed = unhooked = True
                 kinds = ["路径" if s in PATH_SYMS else "fd" for s in missing]
                 print(f"[{abi}] {so.name} 导入了未 hook 的文件函数："
                       + ", ".join(f"{s}({k})" for s, k in zip(missing, kinds)))
             else:
                 print(f"[{abi}] {so.name}: {len(relevant)} 个文件函数均已覆盖")
-    if failed:
+        if not check_dropped_needed(readelf, ndk, abi, stubs):
+            failed = True
+    if unhooked:
         print("在 app/src/main/native/worker/proxy/vfs_hooks.cpp 补 hook，或在本脚本 ALLOWED 里写明不需要的原因")
+    if failed:
         return 1
     return 0
 

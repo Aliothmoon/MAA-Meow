@@ -32,12 +32,14 @@ target_compile_options(maapak PRIVATE -O2)
 target_link_libraries(maapak pak_core log)
 
 # ── libmaacore_worker.so：worker 可执行文件，薄 main，纯 C 不依赖 libc++_shared ──
-add_executable(maacore_worker worker/main.c)
+add_executable(maacore_worker worker/main.c worker/asset_stubs.c)
 set_target_properties(maacore_worker PROPERTIES
         OUTPUT_NAME "libmaacore_worker"
         SUFFIX ".so"
         LINKER_LANGUAGE C)
 target_link_libraries(maacore_worker log dl)
+# 见 asset_stubs.c
+target_link_options(maacore_worker PRIVATE "-Wl,--export-dynamic-symbol=AAsset*")
 
 # ── libmaaworker.so：worker 主体（ctrl 服务、MaaCore API、帧与输入导出、文件 hook、挂载表、崩溃接管）──
 # 由 worker main 以 RTLD_LOCAL 加载，ControlUnit 按 library_path 取同一实例
@@ -73,7 +75,6 @@ target_link_libraries(maaworker
         pak_core
         meowlog
         bytehook::bytehook
-        android
         z
         log)
 

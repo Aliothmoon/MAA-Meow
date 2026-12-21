@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 
 # 原生单测：独立于 App 构建，由 scripts/native_tests.py 用 NDK 工具链编译后推到真机运行
-project("maameow_native_tests" CXX)
+project("maameow_native_tests" C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,9 @@ add_executable(worker_smoke
         worker_smoke.cpp
         ${NATIVE_SRC}/worker/worker_wire.cpp
         ${NATIVE_SRC}/worker/host/worker_spawn.cpp
-        ${NATIVE_SRC}/worker/host/worker_host.cpp)
+        ${NATIVE_SRC}/worker/host/worker_host.cpp
+        ${NATIVE_SRC}/worker/asset_stubs.c)
 target_include_directories(worker_smoke PRIVATE ${NATIVE_SRC}/worker ${NATIVE_SRC}/worker/host)
 target_link_libraries(worker_smoke android dl log)
+# binding 模式自己 dlopen MaaCore，同 worker 一样导出空实现
+target_link_options(worker_smoke PRIVATE "-Wl,--export-dynamic-symbol=AAsset*")
