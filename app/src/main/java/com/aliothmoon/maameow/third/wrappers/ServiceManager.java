@@ -41,6 +41,12 @@ public final class ServiceManager {
         /* not instantiable */
     }
 
+    public static final class ServiceUnavailableException extends IllegalStateException {
+        ServiceUnavailableException(String service) {
+            super(service + " service unavailable");
+        }
+    }
+
     /** system_server 重启后缓存的代理全部失效，下次按需重取 */
     public static synchronized void reset() {
         windowManager = null;
@@ -71,7 +77,7 @@ public final class ServiceManager {
         } catch (Exception e) {
             throw new AssertionError(e);
         }
-        if (binder == null) throw new IllegalStateException(service + " service unavailable");
+        if (binder == null) throw new ServiceUnavailableException(service);
         try {
             Method asInterfaceMethod = Class.forName(type + "$Stub").getMethod("asInterface", IBinder.class);
             return (IInterface) asInterfaceMethod.invoke(null, binder);

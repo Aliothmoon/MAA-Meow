@@ -7,7 +7,6 @@ import android.content.IContentProvider;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.DeadObjectException;
 import android.os.FileObserver;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -259,7 +258,7 @@ public final class ScheduleWakeDaemon {
                 }
             }
         } catch (Throwable tr) {
-            if (isDeadObject(tr)) {
+            if (isSystemServerGone(tr)) {
                 log("wake failed: " + rootCause(tr) + ", waiting for system services");
                 scheduleRecover();
             } else {
@@ -271,7 +270,7 @@ public final class ScheduleWakeDaemon {
     }
 
     /** 只注册最近一个唤醒点，同一 listener 重复 set 会自动替换旧闹钟 */
-    private void arm(long wakeAtMs) throws ReflectiveOperationException {
+    private void arm(long wakeAtMs) throws ReflectiveOperationException, RemoteException {
         com.aliothmoon.maameow.third.wrappers.AlarmManager alarms = ServiceManager.getAlarmManager();
         alarms.set(SHELL_PACKAGE, android.app.AlarmManager.RTC_WAKEUP, wakeAtMs, listener, ALARM_TAG);
         recoverAttempts = 0;
@@ -281,16 +280,11 @@ public final class ScheduleWakeDaemon {
 
     // ───────────────── system_server 重启 ─────────────────
 
-    /** system_server 重启会带走挂好的闹钟，守护进程却还活着，没人叫醒它 */
-    private void watchSystemServer(IBinder alarmService) {
+    /** system_server 重启会带走挂好的闹钟，守护进程却还活着，没人叫醒它；set 后、挂监听前就死了会抛给 wake() 恢复 */
+    private void watchSystemServer(IBinder alarmService) throws RemoteException {
         if (alarmService == watchedAlarmService) return;
-        try {
-            alarmService.linkToDeath(systemServerDied, 0);
-            watchedAlarmService = alarmService;
-        } catch (RemoteException e) {
-            // set 之后、挂监听之前就死了
-            onSystemServerDied();
-        }
+        alarmService.linkToDeath(systemServerDied, 0);
+        watchedAlarmService = alarmService;
     }
 
     private void cancelEarlyWait() {
@@ -332,9 +326,10 @@ public final class ScheduleWakeDaemon {
         wake(null, false);
     }
 
-    private static boolean isDeadObject(Throwable tr) {
+    /** 系统服务不在或正在重启：远端异常，或服务还没注册 */
+    private static boolean isSystemServerGone(Throwable tr) {
         for (Throwable t = tr; t != null; t = t.getCause() == t ? null : t.getCause()) {
-            if (t instanceof DeadObjectException) return true;
+            if (t instanceof RemoteException || t instanceof ServiceManager.ServiceUnavailableException) return true;
         }
         return false;
     }
