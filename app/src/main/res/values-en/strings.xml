@@ -544,7 +544,7 @@
     <string name="update_channel_beta">Beta</string>
     <string name="update_card_about_title">About %1$s</string>
     <string name="update_card_visit_site">Visit Website</string>
-    <string name="update_card_github_desc">Download resources from the official GitHub repository. Suitable for users with a stable network connection; always serves the latest version.</string>
+    <string name="update_card_github_desc">Download resources and the installer from GitHub; always serves the latest version. If your network is unstable, set a proxy accelerator domain to speed up downloads. Note that traffic will be relayed through a third party, which poses privacy and security risks; verify it yourself and prefer a trusted HTTPS proxy.</string>
     <string name="update_card_mirror_brand">MirrorChyan</string>
     <string name="update_card_mirror_desc">is an independent third-party acceleration service. It is a paid service, not charged by MAA.\n\nIts operating cost is covered by subscription revenue; part of the revenue supports project development. Subscribing to a CDK unlocks high-speed downloads and helps sustain development.\n\nA CDK is required when Mirrorchyan is selected as the source.</string>
     <string name="update_card_about_source_cd">About %1$s</string>

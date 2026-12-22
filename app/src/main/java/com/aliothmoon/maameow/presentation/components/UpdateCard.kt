@@ -64,6 +64,7 @@ import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
 import com.aliothmoon.maameow.data.model.update.UpdateInfo
 import com.aliothmoon.maameow.data.model.update.UpdateProcessState
 import com.aliothmoon.maameow.data.model.update.UpdateSource
+import com.aliothmoon.maameow.presentation.components.CollapsibleSection
 import com.aliothmoon.maameow.presentation.components.iconClickable
 import com.aliothmoon.maameow.presentation.viewmodel.UpdateViewModel
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
@@ -873,30 +874,34 @@ private fun ErrorDialog(
 
 /**
  * GitHub 反代加速域名输入框
+ *
+ * 复用 [CollapsibleSection] 的折叠/展开交互，与 CDK 输入框的 UX 一致；
+ * 但代理域名不是机密，明文展示，不提供密码遮蔽能力。
  */
 @Composable
 private fun GithubProxyInputField(
     proxy: String,
     onProxyChange: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
+    CollapsibleSection(
+        title = stringResource(R.string.update_github_proxy_label),
+        sectionKey = "github_proxy",
+        initiallyExpanded = proxy.isEmpty(),
     ) {
         OutlinedTextField(
             value = proxy,
             onValueChange = onProxyChange,
-            label = { Text(stringResource(R.string.update_github_proxy_label)) },
             placeholder = { Text(stringResource(R.string.update_github_proxy_placeholder)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp),
         )
         Text(
             text = stringResource(R.string.update_github_proxy_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(bottom = 4.dp),
         )
     }
 }
