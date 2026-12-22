@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -883,19 +884,30 @@ private fun GithubProxyInputField(
     proxy: String,
     onProxyChange: (String) -> Unit,
 ) {
+    // 本地缓冲：输入期间由 local 驱动输入框，避免 DataStore 异步回流把 value 覆盖成旧值导致光标跳到开头
+    var local by remember { mutableStateOf(proxy) }
+    var focused by remember { mutableStateOf(false) }
+    // 失焦后再与外部值对齐；输入中回流的是上一拍旧值，接了会冲掉刚打的字
+    LaunchedEffect(proxy, focused) {
+        if (!focused && proxy != local) local = proxy
+    }
     CollapsibleSection(
         title = stringResource(R.string.update_github_proxy_label),
         sectionKey = "github_proxy",
         initiallyExpanded = proxy.isEmpty(),
     ) {
         OutlinedTextField(
-            value = proxy,
-            onValueChange = onProxyChange,
+            value = local,
+            onValueChange = {
+                local = it
+                onProxyChange(it)
+            },
             placeholder = { Text(stringResource(R.string.update_github_proxy_placeholder)) },
             singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 4.dp),
+                .padding(bottom = 4.dp)
+                .onFocusChanged { focused = it.isFocused },
         )
         Text(
             text = stringResource(R.string.update_github_proxy_hint),
