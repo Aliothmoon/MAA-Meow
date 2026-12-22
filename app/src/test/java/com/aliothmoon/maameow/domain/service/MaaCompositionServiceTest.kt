@@ -35,6 +35,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -845,6 +846,63 @@ class MaaCompositionServiceTest {
 
         assertEquals(null, err)
         assertEquals(2, syncCalls)
+    }
+
+    @Test
+    fun asyncConnect_slowConnectStillSucceeds() = runTest {
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+            every { AsyncConnect(any(), any(), any(), any()) } returns 5
+        }
+        val service = createService()
+        launch {
+            delay(4_000)
+            service.callback.onCallback(
+                AsstMsg.AsyncCallInfo.value,
+                """{"async_call_id":5,"what":"Connect","details":{"ret":true}}""",
+            )
+        }
+
+        assertEquals(null, service.asyncConnect(maa, "{}"))
+        assertEquals(4_000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun asyncConnect_noResult_failsWithinTenSeconds() = runTest {
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+            every { AsyncConnect(any(), any(), any(), any()) } returns 5
+        }
+        val service = createService(telemetry = telemetry)
+
+        val err = service.asyncConnect(maa, "{}")
+
+        assertTrue(err is MaaCompositionService.StartResult.ConnectionError)
+        assertTrue(testScheduler.currentTime in 9_000L..10_000L)
+        coVerify(exactly = 1) { telemetry.onStartFailed("MAA_CONNECT_ERROR", any()) }
+    }
+
+    @Test
+    fun asyncConnect_stoppedWhileConnecting_endsEarlyWithoutReportingFailure() = runTest {
+        val telemetry = mockk<RunTelemetry>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns false
+            every { AsyncConnect(any(), any(), any(), any()) } returns 5
+        }
+        val service = createService(telemetry = telemetry)
+        setState(service, MaaExecutionState.STARTING)
+        launch {
+            delay(1_000)
+            setState(service, MaaExecutionState.IDLE)
+        }
+
+        val result = service.asyncConnect(maa, "{}")
+
+        assertTrue(result is MaaCompositionService.StartResult.Success)
+        assertEquals(MaaExecutionState.IDLE, service.state.value)
+        assertTrue(testScheduler.currentTime < 2_000L)
+        coVerify(exactly = 0) { telemetry.onStartFailed(any(), any()) }
     }
 
     @Test

@@ -678,15 +678,21 @@ class MaaCompositionService(
     }
 
     internal suspend fun asyncConnect(maa: MaaCoreService, config: String): StartResult? {
+        val entryState = _state.value
         val prevGate = callbackGate.getAndSet(CallbackGate.DRAINING)
         val ok = try {
             val idle = awaitCoreIdle(maa)
             if (!idle) restartStuckCore()
-            idle && connectAndAwait(maa, config)
+            idle && connectAndAwait(maa, config, entryState)
         } finally {
             callbackGate.set(prevGate)
         }
         if (!ok) {
+            val now = _state.value
+            if (now != entryState) {
+                Timber.w("Run left %s before connected: %s", entryState, now)
+                return endedDuringStart(now, maa)
+            }
             return failStart(
                 context.getString(R.string.runlog_maa_connect_failed), "MAA_CONNECT_ERROR",
                 StartResult.ConnectionError(StartResult.ConnectionError.ConnectPhase.MAA_CONNECT)
@@ -695,7 +701,13 @@ class MaaCompositionService(
         return null
     }
 
-    private suspend fun connectAndAwait(maa: MaaCoreService, config: String): Boolean {
+    /** 启动途中被停止或进程死了，已由对应流程收尾，不再当启动失败上报 */
+    private fun endedDuringStart(now: MaaExecutionState, maa: MaaCoreService): StartResult =
+        if (now == MaaExecutionState.ERROR) StartResult.StartError else StartResult.Success(maa.GetVersion())
+
+    private suspend fun connectAndAwait(
+        maa: MaaCoreService, config: String, entryState: MaaExecutionState,
+    ): Boolean {
         // 排空上一轮滞留与 awaitCoreIdle 里 Stop 产生的回调
         coreSession.syncEvents()
         val waiter = ConnectWaiter()
@@ -708,11 +720,12 @@ class MaaCompositionService(
                 return false
             }
             waiter.expect(callId)
-            val ret = withTimeoutOrNull(CONNECT_PUSH_TIMEOUT_MS) { waiter.deferred.await() } ?: run {
+            repeat(CONNECT_POLL_ROUNDS) {
+                withTimeoutOrNull(CONNECT_POLL_MS) { waiter.deferred.await() }?.let { return it }
+                if (_state.value != entryState) return false
                 coreSession.syncEvents()
-                withTimeoutOrNull(CONNECT_CATCHUP_TIMEOUT_MS) { waiter.deferred.await() }
             }
-            return ret == true
+            return withTimeoutOrNull(CONNECT_CATCHUP_TIMEOUT_MS) { waiter.deferred.await() } == true
         } finally {
             connectWaiter.compareAndSet(waiter, null)
         }
@@ -1064,7 +1077,7 @@ class MaaCompositionService(
         if (now != MaaExecutionState.STARTING) {
             Timber.w("Run left STARTING before Start: %s", now)
             runCatching { maa.Stop() }.onFailure { Timber.w(it, "clear appended tasks failed") }
-            return if (now == MaaExecutionState.ERROR) StartResult.StartError else StartResult.Success(maa.GetVersion())
+            return endedDuringStart(now, maa)
         }
         if (!maa.Start()) {
             return failStart(
@@ -1086,7 +1099,7 @@ class MaaCompositionService(
             Timber.w("Run left STARTING before it was marked running: %s", now)
             // 终态的清理可能早于上面布下计时与监视，再撤一次
             if (now == MaaExecutionState.IDLE || now == MaaExecutionState.ERROR) setRunState(now)
-            return if (now == MaaExecutionState.ERROR) StartResult.StartError else StartResult.Success(maa.GetVersion())
+            return endedDuringStart(now, maa)
         }
         sessionLogger.appendAndWait(successMessage, LogLevel.SUCCESS)
         return StartResult.Success(maa.GetVersion())
@@ -1488,8 +1501,9 @@ internal fun backendForClient(backend: VirtualDisplayBackend, clientType: String
     if (backend == VirtualDisplayBackend.AUTO && clientType in OVERSEAS_CLIENTS) VirtualDisplayBackend.LEGACY
     else backend
 
-// AsyncConnect 回调总共等 2s：推送等 1.5s，没到补拉一次再等 0.5s
-private const val CONNECT_PUSH_TIMEOUT_MS = 1_500L
+// AsyncConnect 回调最多等 9.5s（线上见过 3.8s 才连上）：每 1.5s 补拉一次，最后再等 0.5s
+private const val CONNECT_POLL_MS = 1_500L
+private const val CONNECT_POLL_ROUNDS = 6
 private const val CONNECT_CATCHUP_TIMEOUT_MS = 500L
 private const val CORE_IDLE_WAIT_MS = 2_000L
 private const val CORE_IDLE_POLL_MS = 25L
