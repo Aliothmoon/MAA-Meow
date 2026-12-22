@@ -36,6 +36,7 @@ import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -784,6 +785,7 @@ class MaaCompositionServiceTest {
             every { getOrNull() } returns maa
         }
         val service = createService(resourceLoader = resourceLoader, coreSession = coreSession)
+        every { RemoteServiceManager.getInstanceOrNull() } returns mockk(relaxed = true)
 
         val result = service.stop()
 
@@ -791,6 +793,26 @@ class MaaCompositionServiceTest {
         verify(exactly = 1) { resourceLoader.invalidate() }
         assertEquals(MaaExecutionState.IDLE, service.state.value)
         coVerify(timeout = 2_000) { resourceLoader.ensureLoaded(any()) }
+    }
+
+    @Test
+    fun stop_stuckCoreWithServiceDisconnected_doesNotReconnect() = runBlocking {
+        val resourceLoader = mockk<MaaResourceLoader>(relaxed = true)
+        val maa = mockk<MaaCoreService>(relaxed = true) {
+            every { Running() } returns true
+            every { Stop() } returns false
+        }
+        val coreSession = mockk<CoreSession>(relaxed = true) {
+            every { getOrNull() } returns maa
+        }
+        val service = createService(resourceLoader = resourceLoader, coreSession = coreSession)
+        every { RemoteServiceManager.getInstanceOrNull() } returns null
+
+        service.stop()
+        delay(300)
+
+        verify(exactly = 1) { resourceLoader.invalidate() }
+        coVerify(exactly = 0) { resourceLoader.ensureLoaded(any()) }
     }
 
     @Test

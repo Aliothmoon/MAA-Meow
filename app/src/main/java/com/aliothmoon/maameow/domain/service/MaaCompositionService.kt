@@ -723,6 +723,8 @@ class MaaCompositionService(
         resourceLoader.invalidate()
         scope.launch {
             _state.first { it.isIdle }
+            // 等待期间用户可能已断开服务，不能又把它拉起来；重连时会自己加载
+            if (RemoteServiceManager.getInstanceOrNull() == null) return@launch
             prepareResources(taskChainState.clientType, awaitHotUpdate = false)
         }
     }
