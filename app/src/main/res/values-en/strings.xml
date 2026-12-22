@@ -544,7 +544,7 @@
     <string name="update_channel_beta">Beta</string>
     <string name="update_card_about_title">About %1$s</string>
     <string name="update_card_visit_site">Visit Website</string>
-    <string name="update_card_github_desc">Download resources and the installer from GitHub, always serving the latest version.\n\nIf your network is unstable, set a proxy accelerator domain to speed up downloads; HTTPS only.\n\nTraffic is relayed through a third party, posing privacy and security risks; verify it yourself and prefer a trusted HTTPS proxy.</string>
+    <string name="update_card_github_desc">Download resources and the installer from GitHub, always serving the latest version.\n\nIf your network is unstable, set a proxy accelerator domain to speed up downloads; http and bare domains are upgraded to HTTPS.\n\nTraffic is relayed through a third party, posing privacy and security risks; verify it yourself and prefer a trusted HTTPS proxy.</string>
     <string name="update_card_mirror_brand">MirrorChyan</string>
     <string name="update_card_mirror_desc">is an independent third-party acceleration service. It is a paid service, not charged by MAA.\n\nIts operating cost is covered by subscription revenue; part of the revenue supports project development. Subscribing to a CDK unlocks high-speed downloads and helps sustain development.\n\nA CDK is required when Mirrorchyan is selected as the source.</string>
     <string name="update_card_about_source_cd">About %1$s</string>
@@ -3186,6 +3186,6 @@
     <string name="shutdown_failed_text">The Shizuku / Root service is unavailable, or the system rejected the shutdown request</string>
     <string name="update_github_proxy_label">GitHub proxy domain</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
-    <string name="update_github_proxy_hint">Enter a gh-proxy style accelerator domain (e.g. gh-proxy.com), HTTPS only, bare domains get https:// added\nLeave empty to disable; traffic goes through a third party, prefer a trusted proxy</string>
+    <string name="update_github_proxy_hint">Enter a gh-proxy style accelerator domain (e.g. gh-proxy.com), http and bare domains are upgraded to HTTPS\nLeave empty to disable; traffic goes through a third party, prefer a trusted proxy</string>
     <string name="update_github_proxy_invalid">Invalid domain, HTTPS only, e.g. gh-proxy.com</string>
 </resources>

@@ -813,7 +813,7 @@
     <string name="update_channel_beta">公测版</string>
     <string name="update_card_about_title">关于 %1$s</string>
     <string name="update_card_visit_site">前往官网</string>
-    <string name="update_card_github_desc">从 GitHub 下载资源与安装包，可直接获取最新版本。\n\n网络不佳时可填写反代加速域名提升下载速度，仅支持 HTTPS。\n\n流量经第三方中转，存在隐私与安全风险，请自行甄别并优先使用可信 HTTPS 代理。</string>
+    <string name="update_card_github_desc">从 GitHub 下载资源与安装包，可直接获取最新版本。\n\n网络不佳时可填写反代加速域名提升下载速度，http 与纯域名会自动补全为 HTTPS。\n\n流量经第三方中转，存在隐私与安全风险，请自行甄别并优先使用可信 HTTPS 代理。</string>
     <string name="update_card_mirror_brand">Mirror酱</string>
     <string name="update_card_mirror_desc">是独立的第三方加速下载服务，需要付费使用，并非「MAA」收费。\n\n其运营成本由订阅收入支撑，部分收益将回馈项目开发者。欢迎订阅 CDK 享受高速下载，同时支持项目持续开发。\n\n选择 Mirror酱 作为下载源时需要填写 CDK。</string>
     <string name="update_card_about_source_cd">关于%1$s</string>
@@ -3244,6 +3244,6 @@
     <string name="shutdown_failed_text">Shizuku / Root 服务不可用，或系统拒绝了关机请求</string>
     <string name="update_github_proxy_label">GitHub 反代加速域名</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
-    <string name="update_github_proxy_hint">填写 gh-proxy 类加速域名(如 gh-proxy.com), 仅支持 HTTPS, 纯域名自动补全\n留空不启用, 流量经第三方中转, 建议使用可信代理</string>
+    <string name="update_github_proxy_hint">填写 gh-proxy 类加速域名(如 gh-proxy.com), http 与纯域名自动补全为 HTTPS\n留空不启用, 流量经第三方中转, 建议使用可信代理</string>
     <string name="update_github_proxy_invalid">域名格式无效，仅支持 HTTPS，如 gh-proxy.com</string>
 </resources>

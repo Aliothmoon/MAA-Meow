@@ -20,17 +20,19 @@ object GitHubUrlProxy {
      *
      * - 去首尾空白与尾部 `/`
      * - 纯域名（不带协议）自动补 `https://` 前缀，如 `gh-proxy.com` → `https://gh-proxy.com`
-     * - 仅接受 `https://`；显式 `http://` 或其他协议视为非法
+     * - `http://` 自动升级为 `https://`，如 `http://gh-proxy.com` → `https://gh-proxy.com`
+     * - 其他协议（ftp 等）视为非法
      * - 补前缀后须为合法域名（含点、无空格与非法字符），否则返回 null
      */
     fun normalize(proxy: String): String? {
         var trimmed = proxy.trim().trimEnd('/')
         if (trimmed.isEmpty()) return null
 
-        // 未带协议时自动补 https://；已带协议则校验协议
+        // 去除已有协议，统一按 https 重建；遇到非 http/https 协议直接判非法
         trimmed = when {
             trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-            trimmed.contains("://") -> return null // 仅接受 https，拒绝 http:// 及其他协议
+            trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring(7)
+            trimmed.contains("://") -> return null // 其他协议不支持
             else -> "https://$trimmed"
         }
 

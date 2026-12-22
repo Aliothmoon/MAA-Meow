@@ -39,8 +39,9 @@ class GitHubUrlProxyTest {
     }
 
     @Test
-    fun httpSchemeRejected() {
-        assertNull(GitHubUrlProxy.normalize("http://gh-proxy.com"))
+    fun httpSchemeUpgradedToHttps() {
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("http://gh-proxy.com"))
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("HTTP://gh-proxy.com"))
     }
 
     @Test
@@ -86,7 +87,7 @@ class GitHubUrlProxyTest {
     @Test
     fun proxyifyReturnsUrlWhenProxyInvalid() {
         assertEquals(githubUrl, GitHubUrlProxy.proxyify(githubUrl, ""))
-        assertEquals(githubUrl, GitHubUrlProxy.proxyify(githubUrl, "http://gh-proxy.com"))
+        assertEquals(githubUrl, GitHubUrlProxy.proxyify(githubUrl, "ftp://gh-proxy.com"))
         assertEquals(githubUrl, GitHubUrlProxy.proxyify(githubUrl, "localhost"))
     }
 }
