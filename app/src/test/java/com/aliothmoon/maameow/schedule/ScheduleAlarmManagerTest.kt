@@ -304,6 +304,54 @@ class ScheduleAlarmManagerTest {
         assertTrue(alarms.pendingTriggers(hourly.id, now - ScheduleAlarmManager.MISSED_GRACE_MS, now).isEmpty())
     }
 
+    /** 宽限期内重排换下 08:00 这类触发点，返回换下的时刻，并把它拨到宽限之后 */
+    private fun parkThenExpire(hourly: ScheduleStrategy, armed: FakeSharedPreferences): Long {
+        val due = System.currentTimeMillis() - 30_000L
+        armed.data[hourly.id] = due
+        assertTrue(alarms.scheduleNext(hourly))
+        assertTrue(alarms.drainMissed().isEmpty())
+        val key = armed.data.entries.single { it.value == due }.key
+        val expired = due - ScheduleWakePlan.MAX_CATCHUP_MS
+        armed.data[key] = expired
+        return expired
+    }
+
+    @Test
+    fun pointReplacedWithinGraceIsReportedOnceAfterGrace() {
+        val armed = usePrefs("schedule_armed")
+        every { SystemClock.elapsedRealtime() } returns 30L * 86_400_000L
+        prepareRegistration()
+        val hourly = strategy.copy(startTimeMs = System.currentTimeMillis() - 7_200_000L)
+
+        listOf<() -> Unit>(
+            { alarms.reconcile(listOf(hourly)) },
+            { alarms.rescheduleAll(listOf(hourly)) },
+            { alarms.markFired(hourly.id, System.currentTimeMillis()) },
+        ).forEach { settle ->
+            val expired = parkThenExpire(hourly, armed)
+            settle()
+            assertEquals(
+                listOf(ScheduleAlarmManager.MissedTrigger(hourly.id, expired, rebooted = false)),
+                alarms.drainMissed(),
+            )
+            alarms.rescheduleAll(listOf(hourly))
+            assertTrue(alarms.drainMissed().isEmpty())
+        }
+    }
+
+    @Test
+    fun replacedPointThatFiredLateIsNotReported() {
+        val armed = usePrefs("schedule_armed")
+        prepareRegistration()
+        val hourly = strategy.copy(startTimeMs = System.currentTimeMillis() - 7_200_000L)
+
+        val expired = parkThenExpire(hourly, armed)
+        alarms.markFired(hourly.id, expired)
+        alarms.rescheduleAll(listOf(hourly))
+        alarms.reconcile(listOf(hourly))
+        assertTrue(alarms.drainMissed().isEmpty())
+    }
+
     @Test
     fun disablingOrFailingToRescheduleClearsArmedSlot() {
         val armed = usePrefs("schedule_armed")

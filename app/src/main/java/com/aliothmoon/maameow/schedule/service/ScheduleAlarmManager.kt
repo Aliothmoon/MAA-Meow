@@ -63,8 +63,11 @@ class ScheduleAlarmManager internal constructor(
         /** 已挂上的下次触发点，策略 id → scheduledTimeMs */
         private const val ARMED_PREFS = "schedule_armed"
 
-        /** 保存重排时刚过点但尚未触发的旧触发时刻键后缀 */
+        /** 重排时换下、已记漏触发的旧触发点，只留给守护进程补触发 */
         private const val REPLACED_SUFFIX = "#replaced"
+
+        /** 重排时换下、还在宽限期内的旧触发点，过了宽限仍没触发才记漏触发 */
+        private const val PARKED_SUFFIX = "#parked"
 
         /** 漏掉的触发点，"id@scheduledTimeMs" → 是否重启过 */
         private const val MISSED_PREFS = "schedule_missed"
@@ -83,8 +86,38 @@ class ScheduleAlarmManager internal constructor(
         /** 记下本次触发的时段，重排时据此防止时钟回拨导致重复执行；认领时也走这里，不依赖 Koin */
         fun markFired(context: Context, strategyId: String, scheduledTimeMs: Long) {
             if (scheduledTimeMs <= 0L) return
+            // 先结算，写入后就分不清旧触发点跑没跑过
+            settleParked(context, strategyId, System.currentTimeMillis(), ScheduleWakePlan.MAX_CATCHUP_MS, scheduledTimeMs)
             context.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE)
                 .edit(commit = true) { putLong(strategyId, scheduledTimeMs) }
+        }
+
+        /** 宽限已过的换下触发点出结论；[firingMs] 为正在触发的时刻 */
+        @Synchronized
+        private fun settleParked(
+            context: Context,
+            strategyId: String,
+            nowMs: Long,
+            graceMs: Long,
+            firingMs: Long = 0L,
+        ) {
+            val armedPrefs = context.getSharedPreferences(ARMED_PREFS, Context.MODE_PRIVATE)
+            val parked = armedPrefs.getLong(strategyId + PARKED_SUFFIX, 0L)
+            if (parked <= 0L || parked + graceMs >= nowMs) return
+            val fired = context.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE).getLong(strategyId, 0L)
+            val missed = parked != firingMs && isMissed(parked, fired, nowMs, graceMs)
+            armedPrefs.edit {
+                remove(strategyId + PARKED_SUFFIX)
+                if (missed) putLong(strategyId + REPLACED_SUFFIX, parked)
+            }
+            if (missed) recordMissed(context, strategyId, parked, nowMs)
+        }
+
+        private fun recordMissed(context: Context, strategyId: String, scheduledTimeMs: Long, nowMs: Long) {
+            val rebooted = nowMs - SystemClock.elapsedRealtime() > scheduledTimeMs
+            Timber.w("策略 [%s] 漏触发: %d, 期间重启=%s", strategyId, scheduledTimeMs, rebooted)
+            context.getSharedPreferences(MISSED_PREFS, Context.MODE_PRIVATE)
+                .edit { putBoolean("$strategyId$MISSED_SEP$scheduledTimeMs", rebooted) }
         }
 
         internal fun reconcileAction(
@@ -262,6 +295,7 @@ class ScheduleAlarmManager internal constructor(
         listOf(
             armedPrefs.getLong(strategyId, 0L),
             armedPrefs.getLong(strategyId + REPLACED_SUFFIX, 0L),
+            armedPrefs.getLong(strategyId + PARKED_SUFFIX, 0L),
             firedPrefs.getLong(strategyId, 0L),
         )
             .filter { it in (fromMs + 1)..toMs && ScheduleTriggerClaim.startedBy(context, strategyId, it) == null }
@@ -273,15 +307,16 @@ class ScheduleAlarmManager internal constructor(
         val armed = armedPrefs.getLong(strategyId, 0L)
         val fired = firedPrefs.getLong(strategyId, 0L)
         val now = System.currentTimeMillis()
-        if (isMissed(armed, fired, now, missedGraceMs())) {
-            val bootAt = now - SystemClock.elapsedRealtime()
-            Timber.w("策略 [%s] 漏触发: %d, 期间重启=%s", strategyId, armed, bootAt > armed)
-            missedPrefs.edit { putBoolean("$strategyId$MISSED_SEP$armed", bootAt > armed) }
-            _missedQueued.tryEmit(Unit)
-        }
+        val grace = missedGraceMs()
+        settleParked(context, strategyId, now, grace)
+        val missed = isMissed(armed, fired, now, grace)
+        if (missed) recordMissed(context, strategyId, armed, now)
+        if (hasPendingMissed()) _missedQueued.tryEmit(Unit)
         armedPrefs.edit {
             // 冷启动重排覆盖刚过点但尚未触发的旧时刻时暂存下来，供守护进程补触发
-            if (armed in 1..now && fired < armed) putLong(strategyId + REPLACED_SUFFIX, armed)
+            if (armed in 1..now && fired < armed) {
+                putLong(strategyId + if (missed) REPLACED_SUFFIX else PARKED_SUFFIX, armed)
+            }
             if (scheduledTimeMs > 0L) putLong(strategyId, scheduledTimeMs) else remove(strategyId)
         }
     }
@@ -352,6 +387,7 @@ class ScheduleAlarmManager internal constructor(
             armedPrefs.edit {
                 remove(strategyId)
                 remove(strategyId + REPLACED_SUFFIX)
+                remove(strategyId + PARKED_SUFFIX)
             }
         }
         Timber.i("已取消策略 [%s] 的闹钟，保留重试=%s", strategyId, keepRetry)
@@ -414,6 +450,7 @@ class ScheduleAlarmManager internal constructor(
                 }
                 return@forEach
             }
+            settleParked(context, strategy.id, now, grace)
             val armedMs = armed[strategy.id] as? Long ?: 0L
             val firedMs = fired[strategy.id] as? Long ?: 0L
             val hasPending = armedMs > now && hasPendingTrigger(strategy.id)
@@ -433,6 +470,7 @@ class ScheduleAlarmManager internal constructor(
             }
         }
 
+        if (hasPendingMissed()) _missedQueued.tryEmit(Unit)
         pruneStalePrefs(strategies, fired.keys, armed.keys)
         onReconcileJobSync(strategies.any { it.enabled })
         _rescheduleCount.update { it + 1 }
@@ -447,7 +485,7 @@ class ScheduleAlarmManager internal constructor(
         val ids = strategies.mapTo(HashSet()) { it.id }
         val stale = firedKeys.filterNot { it in ids }
         if (stale.isNotEmpty()) firedPrefs.edit { stale.forEach(::remove) }
-        val staleArmed = armedKeys.filterNot { it.removeSuffix(REPLACED_SUFFIX) in ids }
+        val staleArmed = armedKeys.filterNot { it.removeSuffix(REPLACED_SUFFIX).removeSuffix(PARKED_SUFFIX) in ids }
         if (staleArmed.isNotEmpty()) armedPrefs.edit { staleArmed.forEach(::remove) }
         ScheduleTriggerClaim.prune(context, ids)
     }
