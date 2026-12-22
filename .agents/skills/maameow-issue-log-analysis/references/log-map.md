@@ -40,7 +40,7 @@ zip 内路径相对外置 `Android/data/<pkg>/files/Maa/debug/`（`LogCatalog` �
   - `Startup`（Shizuku / Root）、`Shizuku`：`available, granted, API n, uid n (root|adb)`（或 `unavailable`）
   - `Screen`、`RAM`、`ExternalDir`（`raw=<getExternalFilesDir> (state=..., rootDir=...)`）、`Storage`（外置）、`Internal`（内部存储）、`Battery Opt`（`NOT ignored` = 未豁免电池优化）、`Schedule`（`alarmClock=<bool>, exactAlarm=<bool>`）、`SELinux`
 - **`app_settings.txt`**：全部 App 设置 `key = value`；`mirrorChyanCdk`、`wakeCredential`、`yituliuOpenApiToken`、`penguinId`、`customBackgroundToken` 脱敏为 `<set>` / `<empty>`；`pendingChangelogContent` / `currentChangelogContent` / `liveUpdateCustomTrackerPath` 记在尾部 `omitted`。重点关注 `debugMode`、`virtualDisplayBackend`（`LEGACY`/`VDM`）、`closeAppOnTaskEnd`、`useHardwareScreenOff`、`wakeUnlockType`、`updateChannel`。
-  - 尾部 `--- Lab Features ---` 段：实验室开关 `lab.<id> = true|false`（与 Sentry tag 同名）。只列当前机型适用的项，界面里置灰的不适用项不出现；整段缺失 = 本机无适用项，或导出版本早于实验室（`7d5da9c6`，`v0.30.0-beta.1` 及更早没有）。实验项现有 `lab.hyperos_dim_keep_alive`（小米）、`lab.magicos_skip_proximity_wnd`（荣耀 / 华为），排障见 common-patterns 第 5、8 节。
+  - 尾部 `--- Lab Features ---` 段：实验室开关 `lab.<id> = true|false`（与 Sentry tag 同名）。只列当前机型适用的项，界面里置灰的不适用项不出现；整段缺失 = 本机无适用项，或导出版本早于实验室（`7d5da9c6`，`v0.30.0-beta.1` 及更早没有）。实验项以 `LabFeature.kt` 的 `LabFeatures.all` 为准；`lab.hyperos_dim_keep_alive`（小米）、`lab.magicos_skip_proximity_wnd`（荣耀 / 华为）的排障见 common-patterns 第 5、8 节。
 
 ### `gui/meow_log_*.log`（任务会话日志，App 侧）
 
@@ -131,7 +131,7 @@ zip 内路径相对外置 `Android/data/<pkg>/files/Maa/debug/`（`LogCatalog` �
   - `当前系统环境不支持运行 MaaCore（文件 hook 初始化失败）`（`ENVIRONMENT_UNSUPPORTED`）
   - `VDM 独立虚拟屏创建失败`（`VDM_DISPLAY_ERROR`） / `虚拟屏模式已更改，但上一轮的虚拟屏还在`（`DISPLAY_BACKEND_ERROR`） / `启动虚拟显示失败`（`VIRTUAL_DISPLAY_ERROR`）
   - `当前系统缺少后台虚拟屏所需权限，已改用兼容方式创建`（Legacy 降级 `vd.tier > 0`，落回 `group 0`）
-  - `启动 MaaCore 超时或失败`（`AsyncConnect` 2s 超时） / `任务加入队列失败` / `没有任务成功加入队列`（`APPEND_ERROR`）
+  - `启动 MaaCore 超时或失败`（`AsyncConnect` 超时，时长见 common-patterns 第 7 节） / `任务加入队列失败` / `没有任务成功加入队列`（`APPEND_ERROR`）
   - `游戏进程未启动或被异常关闭` + 紧跟的 `退出原因（时间）：… [reason, …]`
   - `游戏窗口已离开虚拟显示器且自动拉回失败` / `游戏画面帧率`（`<30` 或 `<50` FPS）
   - `系统拒绝了前台服务权限(FOREGROUND_SERVICE_SPECIAL_USE)` / `已达到运行时长上限`（非故障）

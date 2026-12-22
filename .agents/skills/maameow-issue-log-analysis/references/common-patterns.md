@@ -82,7 +82,7 @@
 
 ## 7. MaaCore 连接 / 初始化 / 任务执行失败
 
-- **连接与初始化**：看 `meow_log` footer status（`CREATE_INSTANCE_ERROR`、`SET_TOUCH_MODE_ERROR`、`MAA_CONNECT_ERROR`、`APPEND_ERROR`、`START_ERROR`、`PORTRAIT`、`INVALID_ASPECT_RATIO`）。`AsyncConnect` 2 秒超时查 `asst.log` `MaaFwAndroidNativeController::connect`、`logcat/core` 的 `AttachShm:`（帧共享内存）与 `logcat/remote` 的 `LibBridge` / `CoreHost`（旧版查 `logcat/core` 的 `libbridge.so`）。
+- **连接与初始化**：看 `meow_log` footer status（`CREATE_INSTANCE_ERROR`、`SET_TOUCH_MODE_ERROR`、`MAA_CONNECT_ERROR`、`APPEND_ERROR`、`START_ERROR`、`PORTRAIT`、`INVALID_ASPECT_RATIO`）。`AsyncConnect` 超时（`v0.30.2` 及更早约 2 秒，`dbbc6120` 起约 9.5 秒）查 `asst.log` `MaaFwAndroidNativeController::connect`、`logcat/core` 的 `AttachShm:`（帧共享内存）与 `logcat/remote` 的 `LibBridge` / `CoreHost`（旧版查 `logcat/core` 的 `libbridge.so`）。
 - **识别与业务失败**：先看 `interface/*.png` 判断卡在哪个界面 → `asst.log` 看对应 `ProcessTask` / OCR / 模板匹配分数 → `meow_log` 核对 `[TaskParams]` → 对比 `device_info.txt` 的 `Game` 与 `Resource` 版本、帧率警告（`<30`/`<50` FPS）。
 
 ## 8. 定时任务漏触发 / 跳过 / 解锁失败
