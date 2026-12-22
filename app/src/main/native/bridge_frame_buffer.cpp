@@ -19,6 +19,22 @@
 
 namespace {
 
+constexpr int kMaxGeometryLogs = 8;
+
+struct FrameGeometry {
+    int32_t image_w = 0;
+    int32_t image_h = 0;
+    uint32_t ahb_w = 0;
+    uint32_t ahb_h = 0;
+    uint32_t stride = 0;
+    uint32_t format = 0;
+
+    bool operator==(const FrameGeometry &o) const {
+        return image_w == o.image_w && image_h == o.image_h && ahb_w == o.ahb_w &&
+               ahb_h == o.ahb_h && stride == o.stride && format == o.format;
+    }
+};
+
 struct ShmSession {
     int epoch = 0;
     int width = 0;
@@ -26,6 +42,8 @@ struct ShmSession {
     int stride = 0;
     size_t slot_size = 0;
     bridge_shm::ShmMappedBuffers mem{};
+    FrameGeometry logged_geometry{};
+    int geometry_logs = 0;
 };
 
 // 锁顺序恒定：g_lifecycle_mutex -> g_write_mutex -> g_ctrl_ptr_mutex
@@ -102,6 +120,18 @@ int AcquireWriteSlotPatientlyLocked() {
         std::this_thread::sleep_for(std::chrono::microseconds(500));
     }
     return -1;
+}
+
+// 首帧和尺寸变化时各记一条，WARN 保证默认日志环落盘
+void LogFrameGeometryLocked(const AHardwareBuffer_Desc &desc, int32_t imageWidth, int32_t imageHeight) {
+    const FrameGeometry geometry{imageWidth, imageHeight, desc.width, desc.height, desc.stride, desc.format};
+    if (g_shm.geometry_logs >= kMaxGeometryLogs || geometry == g_shm.logged_geometry) return;
+    g_shm.logged_geometry = geometry;
+    ++g_shm.geometry_logs;
+    LOGW("Frame geometry: epoch=%d shm=%dx%d image=%dx%d ahb=%ux%u stride=%u fmt=0x%x usage=0x%llx",
+         g_shm.epoch, g_shm.width, g_shm.height, imageWidth, imageHeight,
+         desc.width, desc.height, desc.stride, desc.format,
+         static_cast<unsigned long long>(desc.usage));
 }
 
 void DestroyShmResourcesLocked() {
@@ -382,7 +412,7 @@ void PublishArrivedFrame(int64_t frameId) {
     }
 }
 
-bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId) {
+bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId, int32_t imageWidth, int32_t imageHeight) {
     if (!buffer || frameId <= 0 || !g_frame_buffers_initialized.load(std::memory_order_acquire)) {
         return false;
     }
@@ -397,12 +427,11 @@ bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId) {
     }
     AHardwareBuffer_Desc desc{};
     AHardwareBuffer_describe(buffer, &desc);
+    LogFrameGeometryLocked(desc, imageWidth, imageHeight);
     if (desc.width < static_cast<uint32_t>(g_shm.width) ||
         desc.height < static_cast<uint32_t>(g_shm.height) ||
         desc.stride < desc.width ||
         desc.stride > static_cast<uint32_t>(SIZE_MAX / 4u)) {
-        LOGW("WriteHardwareBufferToFrame: buffer desc mismatch %ux%u stride=%u vs shm %dx%d",
-             desc.width, desc.height, desc.stride, g_shm.width, g_shm.height);
         return false;
     }
 

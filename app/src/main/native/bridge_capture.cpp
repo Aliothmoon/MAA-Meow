@@ -23,6 +23,7 @@ struct NativeCapturer {
     std::shared_ptr<std::atomic<int>> liveImages = std::make_shared<std::atomic<int>>(0);
     int width = 0;
     int height = 0;
+    media_status_t lastAcquireError = AMEDIA_OK;
 };
 
 static NativeCapturer *g_capturer = nullptr;
@@ -88,7 +89,13 @@ static bool WaitUntilZero(const std::atomic<int> &counter, int64_t timeoutMs = -
 
 static void ConsumeLatestImage(NativeCapturer *capturer, AImageReader *reader) {
     AImage *rawImage = nullptr;
-    if (AImageReader_acquireLatestImage(reader, &rawImage) != AMEDIA_OK || !rawImage) {
+    const media_status_t status = AImageReader_acquireLatestImage(reader, &rawImage);
+    if (status != AMEDIA_OK || !rawImage) {
+        // 同一错误只记一次，防逐帧刷屏
+        if (status != AMEDIA_IMGREADER_NO_BUFFER_AVAILABLE && status != capturer->lastAcquireError) {
+            capturer->lastAcquireError = status;
+            LOGW("AImageReader_acquireLatestImage failed: %d", status);
+        }
         return;
     }
     auto live = capturer->liveImages;
@@ -126,7 +133,11 @@ bool EnsureLatestFrameConverted() {
     if (AImage_getHardwareBuffer(image.get(), &hb) != AMEDIA_OK || !hb) {
         return false;
     }
-    return WriteHardwareBufferToFrame(hb, frameId);
+    int32_t imageWidth = 0;
+    int32_t imageHeight = 0;
+    AImage_getWidth(image.get(), &imageWidth);
+    AImage_getHeight(image.get(), &imageHeight);
+    return WriteHardwareBufferToFrame(hb, frameId, imageWidth, imageHeight);
 }
 
 void DiscardPendingCaptureFrame(int64_t expectedFrameCount) {

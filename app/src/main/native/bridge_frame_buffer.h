@@ -17,7 +17,7 @@ void PushCurrentShm();
 
 std::string DescribeFrameBufferRelease();
 void PublishArrivedFrame(int64_t frameId);
-bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId);
+bool WriteHardwareBufferToFrame(AHardwareBuffer *buffer, int64_t frameId, int32_t imageWidth, int32_t imageHeight);
 jobject CreateFrameBufferBitmap(JNIEnv *env);
 int64_t GetFrameCount();
 
