@@ -3184,4 +3184,7 @@
     <string name="shutdown_cancel">Cancel shutdown</string>
     <string name="shutdown_failed_title">Shutdown failed</string>
     <string name="shutdown_failed_text">The Shizuku / Root service is unavailable, or the system rejected the shutdown request</string>
+    <string name="update_github_proxy_label">GitHub proxy domain</string>
+    <string name="update_github_proxy_placeholder">https://your-proxy-domain</string>
+    <string name="update_github_proxy_hint">Enter a gh-proxy style accelerator domain (e.g. https://gh-proxy.com). Leave empty to disable. Traffic goes through a third party; HTTPS is recommended.</string>
 </resources>

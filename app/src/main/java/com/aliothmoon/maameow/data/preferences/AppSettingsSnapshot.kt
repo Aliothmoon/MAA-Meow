@@ -13,6 +13,7 @@ object AppSettingsSnapshot {
 
     internal val MASKED = setOf(
         "mirrorChyanCdk",
+        "githubProxy",
         "wakeCredential",
         "yituliuOpenApiToken",
         "penguinId",

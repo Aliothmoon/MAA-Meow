@@ -208,6 +208,15 @@ class AppSettingsManager internal constructor(
         }
     }
 
+    // GitHub 反代加速域名（gh-proxy 类）
+    val githubProxy: StateFlow<String> = setting { it.githubProxy }
+
+    suspend fun setGithubProxy(proxy: String) {
+        with(AppSettingsSchema) {
+            context.dataStore.edit { it[githubProxy] = proxy.trim() }
+        }
+    }
+
     val mirrorChyanCdkExpiresAt: StateFlow<Long> = setting {
         it.mirrorChyanCdkExpiresAt.toLongOrNull() ?: 0L
     }

@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -89,6 +90,7 @@ fun UpdateCard(
     val appCheckResult by viewModel.appCheckResult.collectAsStateWithLifecycle()
     val updateSource by viewModel.updateSource.collectAsStateWithLifecycle()
     val mirrorChyanCdk by viewModel.mirrorChyanCdk.collectAsStateWithLifecycle()
+    val githubProxy by viewModel.githubProxy.collectAsStateWithLifecycle()
     val cdkExpiresAt by viewModel.cdkExpiresAt.collectAsStateWithLifecycle()
     val cdkState by viewModel.cdkState.collectAsStateWithLifecycle()
     val cdkChecking by viewModel.cdkChecking.collectAsStateWithLifecycle()
@@ -491,6 +493,14 @@ fun UpdateCard(
                 )
             }
 
+            // GitHub 反代加速域名输入框（仅 GitHub 时显示）
+            MaaAnimatedVisibility(visible = updateSource == UpdateSource.GITHUB) {
+                GithubProxyInputField(
+                    proxy = githubProxy,
+                    onProxyChange = { viewModel.setGithubProxy(it) },
+                )
+            }
+
             // 下载中换源确认弹窗
             pendingSwitchSource?.let { source ->
                 AdaptiveTaskPromptDialog(
@@ -859,4 +869,34 @@ private fun ErrorDialog(
         icon = Icons.Rounded.Warning,
         confirmColor = MaterialTheme.colorScheme.error
     )
+}
+
+/**
+ * GitHub 反代加速域名输入框
+ */
+@Composable
+private fun GithubProxyInputField(
+    proxy: String,
+    onProxyChange: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        OutlinedTextField(
+            value = proxy,
+            onValueChange = onProxyChange,
+            label = { Text(stringResource(R.string.update_github_proxy_label)) },
+            placeholder = { Text(stringResource(R.string.update_github_proxy_placeholder)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = stringResource(R.string.update_github_proxy_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
 }

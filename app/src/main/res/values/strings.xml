@@ -3242,4 +3242,7 @@
     <string name="shutdown_cancel">取消关机</string>
     <string name="shutdown_failed_title">关机失败</string>
     <string name="shutdown_failed_text">Shizuku / Root 服务不可用，或系统拒绝了关机请求</string>
+    <string name="update_github_proxy_label">GitHub 反代加速域名</string>
+    <string name="update_github_proxy_placeholder">https://你的代理域名</string>
+    <string name="update_github_proxy_hint">填写 gh-proxy 类加速域名（如 https://gh-proxy.com），留空则不启用。流量将经第三方中转，建议使用 HTTPS。</string>
 </resources>
