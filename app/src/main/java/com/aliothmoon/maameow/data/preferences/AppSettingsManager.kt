@@ -14,6 +14,7 @@ import com.aliothmoon.maameow.constant.DefaultDisplayConfig
 import com.aliothmoon.maameow.constant.Packages
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.datasource.update.GitHubUrlProxy
 import com.aliothmoon.maameow.data.model.EventShopBlacklist
 import com.aliothmoon.maameow.data.model.EventShopPreset
 import com.aliothmoon.maameow.data.model.ReclamationConfig
@@ -212,8 +213,10 @@ class AppSettingsManager internal constructor(
     val githubProxy: StateFlow<String> = setting { it.githubProxy }
 
     suspend fun setGithubProxy(proxy: String) {
+        // 合法则落规范化后的 https 地址（便于回填展示）；非法保留原文，由 UI 提示，下载时自然不生效
+        val normalized = GitHubUrlProxy.normalize(proxy) ?: proxy.trim()
         with(AppSettingsSchema) {
-            context.dataStore.edit { it[githubProxy] = proxy.trim() }
+            context.dataStore.edit { it[githubProxy] = normalized }
         }
     }
 

@@ -3243,4 +3243,5 @@
     <string name="update_github_proxy_label">GitHub 프록시 도메인</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
     <string name="update_github_proxy_hint">gh-proxy 형식의 가속 도메인을 입력하세요(예: gh-proxy.com), HTTPS만 지원하며 순수 도메인은 https://가 자동 추가됩니다\n비워 두면 비활성화되며 트래픽은 제3자를 거치므로 신뢰할 수 있는 프록시 사용을 권장합니다</string>
+    <string name="update_github_proxy_invalid">도메인 형식이 올바르지 않습니다, HTTPS만 지원합니다, 예: gh-proxy.com</string>
 </resources>

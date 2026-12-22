@@ -27,7 +27,7 @@ data class AppSettings(
     @PrefKey(default = "")
     val mirrorChyanCdk: String = "",
 
-    /** GitHub 反代加速域名（gh-proxy 类），空表示不启用；非空须以 https:// 开头 */
+    /** GitHub 反代加速域名（gh-proxy 类），空表示不启用；纯域名自动补 https://，仅支持 HTTPS */
     @PrefKey(default = "")
     val githubProxy: String = "",
 

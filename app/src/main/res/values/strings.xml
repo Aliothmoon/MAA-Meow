@@ -3245,4 +3245,5 @@
     <string name="update_github_proxy_label">GitHub 反代加速域名</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
     <string name="update_github_proxy_hint">填写 gh-proxy 类加速域名(如 gh-proxy.com), 仅支持 HTTPS, 纯域名自动补全\n留空不启用, 流量经第三方中转, 建议使用可信代理</string>
+    <string name="update_github_proxy_invalid">域名格式无效，仅支持 HTTPS，如 gh-proxy.com</string>
 </resources>

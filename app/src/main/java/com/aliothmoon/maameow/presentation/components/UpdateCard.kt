@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
+import com.aliothmoon.maameow.data.datasource.update.GitHubUrlProxy
 import com.aliothmoon.maameow.data.model.LogColorRole
 import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
 import com.aliothmoon.maameow.data.model.update.UpdateInfo
@@ -884,6 +885,8 @@ private fun GithubProxyInputField(
     proxy: String,
     onProxyChange: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val invalidMessage = stringResource(R.string.update_github_proxy_invalid)
     // 本地缓冲：输入期间由 local 驱动输入框，避免 DataStore 异步回流把 value 覆盖成旧值导致光标跳到开头
     var local by remember { mutableStateOf(proxy) }
     var focused by remember { mutableStateOf(false) }
@@ -907,7 +910,15 @@ private fun GithubProxyInputField(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 4.dp)
-                .onFocusChanged { focused = it.isFocused },
+                .onFocusChanged {
+                    // 失焦时校验：非空且非法才提示，空值表示不启用，保留用户原文不清空
+                    if (focused && !it.isFocused && local.isNotBlank() &&
+                        GitHubUrlProxy.normalize(local) == null
+                    ) {
+                        Toast.makeText(context, invalidMessage, Toast.LENGTH_SHORT).show()
+                    }
+                    focused = it.isFocused
+                },
         )
         Text(
             text = stringResource(R.string.update_github_proxy_hint),

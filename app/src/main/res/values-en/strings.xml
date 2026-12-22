@@ -3187,4 +3187,5 @@
     <string name="update_github_proxy_label">GitHub proxy domain</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
     <string name="update_github_proxy_hint">Enter a gh-proxy style accelerator domain (e.g. gh-proxy.com), HTTPS only, bare domains get https:// added\nLeave empty to disable; traffic goes through a third party, prefer a trusted proxy</string>
+    <string name="update_github_proxy_invalid">Invalid domain, HTTPS only, e.g. gh-proxy.com</string>
 </resources>
