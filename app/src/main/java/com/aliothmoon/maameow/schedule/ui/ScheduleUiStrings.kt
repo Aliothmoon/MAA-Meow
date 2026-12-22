@@ -80,6 +80,10 @@ internal fun scheduleHealthIssueText(
     ScheduleHealthIssue.UNLOCK_CREDENTIAL ->
         stringResource(R.string.schedule_health_unlock) to
                 stringResource(R.string.schedule_health_unlock_desc)
+
+    ScheduleHealthIssue.WAKE_DAEMON ->
+        stringResource(R.string.schedule_health_wake_daemon) to
+                stringResource(R.string.schedule_health_wake_daemon_desc)
 }
 
 /** 向导文案：陈述动作（「关闭电池优化」） */
@@ -105,7 +109,8 @@ internal fun schedulePermissionActionText(issue: ScheduleHealthIssue): Pair<Stri
         // 不进向导，回落到卡片文案只为 when 穷尽
         ScheduleHealthIssue.BACKEND_DOWN,
         ScheduleHealthIssue.BACKEND,
-        ScheduleHealthIssue.UNLOCK_CREDENTIAL -> scheduleHealthIssueText(issue)
+        ScheduleHealthIssue.UNLOCK_CREDENTIAL,
+        ScheduleHealthIssue.WAKE_DAEMON -> scheduleHealthIssueText(issue)
     }
 
 

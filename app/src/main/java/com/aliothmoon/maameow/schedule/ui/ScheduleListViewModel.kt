@@ -2,14 +2,19 @@ package com.aliothmoon.maameow.schedule.ui
 
 import android.app.Application
 import android.app.KeyguardManager
+import android.content.Context
+import androidx.core.content.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.preferences.UnlockGestureStore
+import com.aliothmoon.maameow.domain.models.LabFeatures
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.UnlockCredential
+import com.aliothmoon.maameow.domain.service.OemPowerHints
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthIssue
@@ -23,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
@@ -48,6 +54,7 @@ class ScheduleListViewModel(
     private val permissionManager: PermissionManager,
     appSettingsManager: AppSettingsManager,
     unlockGestureStore: UnlockGestureStore,
+    private val labSettingsManager: LabSettingsManager,
 ) : ViewModel() {
 
     /**
@@ -66,6 +73,19 @@ class ScheduleListViewModel(
         unlockGestureStore.gesture,
     ) { type, pin, gesture ->
         UnlockCredential.isReady(type, pin, hasGesture = gesture != null)
+    }.distinctUntilChanged()
+
+    private val schedulePrefs = app.getSharedPreferences("schedule_prefs", Context.MODE_PRIVATE)
+
+    private val wakeDaemonDismissed =
+        MutableStateFlow(schedulePrefs.getBoolean(PREFS_WAKE_DAEMON_DISMISSED, false))
+
+    // 等读盘完成，免得已开启的用户闪一下提示
+    private val wakeDaemonEnabledOrDismissed = combine(
+        labSettingsManager.enabledIds.onStart { labSettingsManager.awaitLoaded() },
+        wakeDaemonDismissed,
+    ) { enabledIds, dismissed ->
+        dismissed || LabFeatures.SCHEDULE_WAKE_DAEMON in enabledIds
     }.distinctUntilChanged()
 
     private val _state = MutableStateFlow(
@@ -92,9 +112,9 @@ class ScheduleListViewModel(
                 repository.strategies,
                 permissionManager.state,
                 exactAlarmAllowed,
-                deviceSecure,
-                unlockCredentialReady,
-            ) { strategies, permissions, exactAlarm, secure, credentialReady ->
+                combine(deviceSecure, unlockCredentialReady, ::Pair),
+                wakeDaemonEnabledOrDismissed,
+            ) { strategies, permissions, exactAlarm, (secure, credentialReady), wakeDaemonSettled ->
                 ScheduleHealthLogic.failingIssues(
                     ScheduleHealthSnapshot(
                         backendGranted = permissions.remoteAccessGranted,
@@ -109,12 +129,27 @@ class ScheduleListViewModel(
                             credentialReady = credentialReady,
                             strategies = strategies,
                         ),
+                        wakeDaemonRecommended = ScheduleHealthLogic.wakeDaemonRecommended(
+                            oem = OemPowerHints.current(),
+                            enabledOrDismissed = wakeDaemonSettled,
+                            strategies = strategies,
+                        ),
                     )
                 ) to permissions.startupBackend
             }.collect { (issues, backend) ->
                 _state.update { it.copy(healthIssues = issues, startupBackend = backend) }
             }
         }
+    }
+
+    fun onEnableWakeDaemon() {
+        val feature = LabFeatures.all.first { it.id == LabFeatures.SCHEDULE_WAKE_DAEMON }
+        viewModelScope.launch { labSettingsManager.setEnabled(feature, true) }
+    }
+
+    fun onDismissWakeDaemon() {
+        schedulePrefs.edit { putBoolean(PREFS_WAKE_DAEMON_DISMISSED, true) }
+        wakeDaemonDismissed.value = true
     }
 
     fun refreshDeviceSecure() {
@@ -178,5 +213,9 @@ class ScheduleListViewModel(
             val formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm")
             it.format(formatter)
         }
+    }
+
+    private companion object {
+        const val PREFS_WAKE_DAEMON_DISMISSED = "wake_daemon_dismissed"
     }
 }

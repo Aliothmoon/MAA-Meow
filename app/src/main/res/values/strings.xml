@@ -2233,6 +2233,7 @@
     <!-- 调度环境健康卡 -->
     <string name="schedule_health_title">调度环境检查</string>
     <string name="schedule_health_fix">去修复</string>
+    <string name="schedule_health_view">查看</string>
     <string name="schedule_health_backend">%1$s未授权</string>
     <string name="schedule_health_backend_desc">定时触发的唤醒、拉起界面与执行都依赖它，请先完成授权</string>
     <string name="schedule_health_backend_not_running">%1$s未运行</string>
@@ -2246,6 +2247,10 @@
     <string name="schedule_health_overlay_desc">已启用的屏保策略需要悬浮窗权限</string>
     <string name="schedule_health_unlock">未配置自动解锁</string>
     <string name="schedule_health_unlock_desc">设备设有锁屏密码，定时触发时若已锁屏会跳过执行。请配置 PIN 或录制解锁手势</string>
+    <string name="schedule_health_wake_daemon">未开启定时唤醒守护进程</string>
+    <string name="schedule_health_wake_daemon_desc">当前系统容易冻结后台应用，定时任务可能漏触发，建议开启</string>
+    <string name="schedule_wake_daemon_dialog_message">开启后会有一个独立进程在应用被冻结或清理时补触发定时任务。\n\n重启手机或关闭调试后，需打开应用重连服务才会恢复。此功能仍在实验阶段，可随时在「设置 - 实验室」中关闭。</string>
+    <string name="schedule_wake_daemon_enable">开启</string>
     <!-- 触发日志：失败结果修复入口 -->
     <string name="schedule_backend_fix_still_not_ready">%1$s仍未授权：请确认对应服务正在运行，或在设置中更换启动模式</string>
     <string name="schedule_time_picker_title">选择时间</string>

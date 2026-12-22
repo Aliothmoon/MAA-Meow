@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.schedule.ui
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -83,6 +84,7 @@ fun ScheduleListView(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var deleteConfirmId by remember { mutableStateOf<String?>(null) }
+    var showWakeDaemonDialog by remember { mutableStateOf(false) }
     val pageActive = isActivePage()
 
     val permissionManager: PermissionManager = koinInject()
@@ -143,6 +145,8 @@ fun ScheduleListView(
 
             ScheduleHealthIssue.UNLOCK_CREDENTIAL ->
                 navController.navigate(Routes.SCHEDULE_WAKE_UNLOCK)
+
+            ScheduleHealthIssue.WAKE_DAEMON -> showWakeDaemonDialog = true
         }
     }
 
@@ -273,6 +277,33 @@ fun ScheduleListView(
             }
         }
 
+        if (pageActive && showWakeDaemonDialog) {
+            OpaqueTheme {
+                AlertDialog(
+                    onDismissRequest = { showWakeDaemonDialog = false },
+                    title = { Text(stringResource(R.string.lab_schedule_wake_daemon_title)) },
+                    text = { Text(stringResource(R.string.schedule_wake_daemon_dialog_message)) },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            viewModel.onEnableWakeDaemon()
+                            showWakeDaemonDialog = false
+                        }) { Text(stringResource(R.string.schedule_wake_daemon_enable)) }
+                    },
+                    dismissButton = {
+                        FlowRow(horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = {
+                                viewModel.onDismissWakeDaemon()
+                                showWakeDaemonDialog = false
+                            }) { Text(stringResource(R.string.common_dont_remind_again)) }
+                            TextButton(onClick = { showWakeDaemonDialog = false }) {
+                                Text(stringResource(R.string.common_later))
+                            }
+                        }
+                    }
+                )
+            }
+        }
+
         autoStartTarget?.takeIf { pageActive && hasEnabledStrategy && !onboardingBlocking }?.let { target ->
             OpaqueTheme {
                 AlertDialog(
@@ -328,7 +359,12 @@ private fun ScheduleHealthCard(
                 description = description,
                 trailing = {
                     TextButton(onClick = { onFix(issue) }) {
-                        Text(stringResource(R.string.schedule_health_fix))
+                        Text(
+                            stringResource(
+                                if (issue == ScheduleHealthIssue.WAKE_DAEMON) R.string.schedule_health_view
+                                else R.string.schedule_health_fix
+                            )
+                        )
                     }
                 },
             )

@@ -2176,6 +2176,7 @@
     <!-- Schedule health card -->
     <string name="schedule_health_title">Scheduling environment check</string>
     <string name="schedule_health_fix">Fix</string>
+    <string name="schedule_health_view">View</string>
     <string name="schedule_health_backend">%1$s not authorized</string>
     <string name="schedule_health_backend_desc">Wake-up, UI launch and task execution of scheduled triggers all depend on it — grant access first</string>
     <string name="schedule_health_backend_not_running">%1$s is not running</string>
@@ -2189,6 +2190,10 @@
     <string name="schedule_health_overlay_desc">An enabled screen-saver strategy requires the overlay permission</string>
     <string name="schedule_health_unlock">Auto-unlock not configured</string>
     <string name="schedule_health_unlock_desc">The device has a lock-screen password, so a scheduled run is skipped if the device is locked when it fires. Configure a PIN or record an unlock gesture.</string>
+    <string name="schedule_health_wake_daemon">Schedule wake daemon is off</string>
+    <string name="schedule_health_wake_daemon_desc">This system tends to freeze background apps, so scheduled tasks may be missed. Turning it on is recommended</string>
+    <string name="schedule_wake_daemon_dialog_message">A separate process re-triggers scheduled tasks when the app is frozen or killed.\n\nAfter a reboot or turning off debugging, open the app and reconnect the service to resume it. This feature is still experimental and can be turned off anytime in Settings - Labs.</string>
+    <string name="schedule_wake_daemon_enable">Turn on</string>
     <!-- Trigger log: fix entry for failed results -->
     <string name="schedule_backend_fix_still_not_ready">%1$s is still not authorized: make sure the service is running, or change the startup mode in settings</string>
     <string name="schedule_time_picker_title">Choose time</string>

@@ -158,7 +158,8 @@ fun ScheduleEditView(
                 // 进不了向导，由健康卡负责
                 ScheduleHealthIssue.BACKEND_DOWN,
                 ScheduleHealthIssue.BACKEND,
-                ScheduleHealthIssue.UNLOCK_CREDENTIAL -> Unit
+                ScheduleHealthIssue.UNLOCK_CREDENTIAL,
+                ScheduleHealthIssue.WAKE_DAEMON -> Unit
             }
             viewModel.refreshPermissionChecks()
         }

@@ -1,5 +1,7 @@
 package com.aliothmoon.maameow.schedule.model
 
+import com.aliothmoon.maameow.domain.service.OemPowerHint
+
 /**
  * 定时任务「调度环境检查」的纯推导逻辑，便于单测
  *
@@ -28,6 +30,9 @@ enum class ScheduleHealthIssue {
 
     /** 设备有安全锁屏但没配 PIN/手势：触发时若已锁屏会跳过执行 */
     UNLOCK_CREDENTIAL,
+
+    /** 漏触发集中的 ROM 上没开定时唤醒守护进程 */
+    WAKE_DAEMON,
 }
 
 /**
@@ -48,6 +53,7 @@ data class ScheduleHealthSnapshot(
     val overlayNeeded: Boolean,
     /** 见 [ScheduleHealthLogic.unlockCredentialMissing]；向导不收这项 */
     val unlockCredentialMissing: Boolean = false,
+    val wakeDaemonRecommended: Boolean = false,
 )
 
 object ScheduleHealthLogic {
@@ -58,6 +64,12 @@ object ScheduleHealthLogic {
         credentialReady: Boolean,
         strategies: List<ScheduleStrategy>,
     ): Boolean = deviceSecure && !credentialReady && strategies.any { it.enabled }
+
+    fun wakeDaemonRecommended(
+        oem: OemPowerHint?,
+        enabledOrDismissed: Boolean,
+        strategies: List<ScheduleStrategy>,
+    ): Boolean = oem in WAKE_DAEMON_OEMS && !enabledOrDismissed && strategies.any { it.enabled }
 
     /** 熄屏挂机走屏保才要悬浮窗，硬件熄屏不用 */
     fun usesOverlay(autoScreenSaver: Boolean, hardwareScreenOff: Boolean): Boolean =
@@ -78,9 +90,10 @@ object ScheduleHealthLogic {
         if (!snapshot.notification) add(ScheduleHealthIssue.NOTIFICATION)
         if (snapshot.overlayNeeded && !snapshot.overlayGranted) add(ScheduleHealthIssue.OVERLAY)
         if (snapshot.unlockCredentialMissing) add(ScheduleHealthIssue.UNLOCK_CREDENTIAL)
+        if (snapshot.wakeDaemonRecommended) add(ScheduleHealthIssue.WAKE_DAEMON)
     }
 
-    /** 后端启动与授权、解锁凭证都当场处理不完，留给健康卡 */
+    /** 后端启动与授权、解锁凭证当场处理不完，守护进程只是建议，都留给健康卡 */
     fun wizardItems(snapshot: ScheduleHealthSnapshot): List<ScheduleHealthIssue> =
         failingIssues(snapshot).filterNot { it in NOT_IN_WIZARD }
 
@@ -88,5 +101,8 @@ object ScheduleHealthLogic {
         ScheduleHealthIssue.BACKEND_DOWN,
         ScheduleHealthIssue.BACKEND,
         ScheduleHealthIssue.UNLOCK_CREDENTIAL,
+        ScheduleHealthIssue.WAKE_DAEMON,
     )
+
+    private val WAKE_DAEMON_OEMS = setOf(OemPowerHint.VIVO, OemPowerHint.OPPO, OemPowerHint.HONOR)
 }

@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.schedule
 
+import com.aliothmoon.maameow.domain.service.OemPowerHint
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthIssue
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthLogic
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthSnapshot
@@ -20,6 +21,7 @@ class ScheduleHealthLogicTest {
         overlayGranted: Boolean = true,
         overlayNeeded: Boolean = false,
         unlockCredentialMissing: Boolean = false,
+        wakeDaemonRecommended: Boolean = false,
     ) = ScheduleHealthSnapshot(
         backendGranted = backendGranted,
         backendAvailable = backendAvailable,
@@ -29,6 +31,7 @@ class ScheduleHealthLogicTest {
         overlayGranted = overlayGranted,
         overlayNeeded = overlayNeeded,
         unlockCredentialMissing = unlockCredentialMissing,
+        wakeDaemonRecommended = wakeDaemonRecommended,
     )
 
     @Test
@@ -122,6 +125,34 @@ class ScheduleHealthLogicTest {
             ScheduleHealthLogic.failingIssues(snapshot),
         )
         assertEquals(listOf(ScheduleHealthIssue.BATTERY), ScheduleHealthLogic.wizardItems(snapshot))
+    }
+
+    @Test
+    fun `wake daemon - recommended only on vivo, oppo and honor`() {
+        val recommended = (OemPowerHint.entries + null).filter {
+            ScheduleHealthLogic.wakeDaemonRecommended(it, false, enabledStrategies)
+        }
+        assertEquals(setOf(OemPowerHint.VIVO, OemPowerHint.OPPO, OemPowerHint.HONOR), recommended.toSet())
+    }
+
+    @Test
+    fun `wake daemon - not recommended when settled or no enabled strategy`() {
+        assertFalse(ScheduleHealthLogic.wakeDaemonRecommended(OemPowerHint.VIVO, true, enabledStrategies))
+        assertFalse(
+            ScheduleHealthLogic.wakeDaemonRecommended(
+                OemPowerHint.VIVO, false, listOf(strategy(enabled = false, autoScreenSaver = false)),
+            )
+        )
+    }
+
+    @Test
+    fun `wake daemon - listed last and kept out of the wizard`() {
+        val snapshot = snapshot(unlockCredentialMissing = true, wakeDaemonRecommended = true)
+        assertEquals(
+            listOf(ScheduleHealthIssue.UNLOCK_CREDENTIAL, ScheduleHealthIssue.WAKE_DAEMON),
+            ScheduleHealthLogic.failingIssues(snapshot),
+        )
+        assertTrue(ScheduleHealthLogic.wizardItems(snapshot).isEmpty())
     }
 
     // ===== wizardItems: 保存后向导复用同一判定，剔除 BACKEND 与解锁凭证 =====
