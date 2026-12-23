@@ -3244,6 +3244,6 @@
     <string name="shutdown_failed_text">Shizuku / Root 服务不可用，或系统拒绝了关机请求</string>
     <string name="update_github_proxy_label">GitHub 反代加速域名</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
-    <string name="update_github_proxy_hint">支持纯域名或带 http(s) 协议的地址，留空则不启用</string>
+    <string name="update_github_proxy_hint">支持纯域名或带 http(s) 协议的地址，留空则不启用\n流量经第三方中转，存在隐私与安全风险，请使用可信代理</string>
     <string name="update_github_proxy_invalid">域名格式无效，仅支持 HTTPS，如 gh-proxy.com</string>
 </resources>

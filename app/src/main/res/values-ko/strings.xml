@@ -3242,6 +3242,6 @@
     <string name="shutdown_failed_text">Shizuku / Root 서비스를 사용할 수 없거나 시스템이 전원 끄기 요청을 거부했습니다</string>
     <string name="update_github_proxy_label">GitHub 프록시 도메인</string>
     <string name="update_github_proxy_placeholder">gh-proxy.com</string>
-    <string name="update_github_proxy_hint">순수 도메인 또는 http(s) 주소를 입력하세요, 비워 두면 비활성화됩니다</string>
+    <string name="update_github_proxy_hint">순수 도메인 또는 http(s) 주소를 입력하세요, 비워 두면 비활성화됩니다\n트래픽은 제3자를 거치므로 개인정보 및 보안 위험이 있으니 신뢰할 수 있는 프록시를 사용하세요</string>
     <string name="update_github_proxy_invalid">도메인 형식이 올바르지 않습니다, HTTPS만 지원합니다, 예: gh-proxy.com</string>
 </resources>
