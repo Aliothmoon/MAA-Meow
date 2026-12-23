@@ -44,6 +44,21 @@ class GitHubUrlProxyTest {
         assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("HTTP://gh-proxy.com"))
     }
 
+    // URL 协议与域名均不区分大小写，规范输出统一为小写 https 与小写域名
+    @Test
+    fun schemeCaseNormalizedToLowercase() {
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("HTTPS://gh-proxy.com"))
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("Https://gh-proxy.com"))
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("Http://gh-proxy.com"))
+    }
+
+    @Test
+    fun hostCaseNormalizedToLowercase() {
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("GH-PROXY.COM"))
+        assertEquals("https://gh-proxy.com", GitHubUrlProxy.normalize("HTTPS://GH-PROXY.COM"))
+        assertEquals("https://a.gh-proxy.com", GitHubUrlProxy.normalize("A.GH-Proxy.Com"))
+    }
+
     @Test
     fun otherSchemeRejected() {
         assertNull(GitHubUrlProxy.normalize("ftp://gh-proxy.com"))
