@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.remote.internal
 
 import android.content.Intent
+import android.os.Binder
 import android.os.SystemClock
 import android.view.Display
 import android.view.KeyEvent
@@ -67,10 +68,13 @@ object WakeUnlockController {
     /** 不超过 [POST_UNLOCK_SETTLE_MS]，成功路径不额外变慢 */
     private const val SUCCESS_CREDENTIAL_CHECK_TIMEOUT_MS = 500L
 
+    /** 手势成功的 99% 以上在此之前就解开，dump 占用 SystemUI 也影响不到它们 */
+    private const val STILL_LOCKED_SAMPLE_MS = 2_000L
+
     /** 叠上长手势也不逼近 IPC_TIMEOUT_MS */
     private const val FAILURE_FORENSICS_TIMEOUT_MS = 1_800L
 
-    /** 收尾后不再改动，取时才拼文本 */
+    /** 取时才拼文本 */
     @Volatile
     private var last: WakeTrace? = null
 
@@ -142,8 +146,15 @@ object WakeUnlockController {
         return (base + if (coldWake) wakeCostMs * 2 else 0L).coerceAtMost(GESTURE_SETTLE_MAX_MS)
     }
 
+    /** 被别的来源抢先点亮时 isScreenOn 已为 true，面板却还在 OFF/DOZE 过渡，仍按冷唤醒等 */
+    internal fun isColdWake(screenWasOn: Boolean, initialDisplay: Int): Boolean = when (initialDisplay) {
+        Display.STATE_OFF, Display.STATE_DOZE, Display.STATE_DOZE_SUSPEND -> true
+        else -> !screenWasOn
+    }
+
     private sealed interface WakeCheck {
-        data class Ready(val wasOn: Boolean, val wakeCostMs: Long) : WakeCheck
+        /** @param wasOn 屏幕不是这次点亮的 */
+        data class Ready(val wasOn: Boolean, val coldWake: Boolean, val wakeCostMs: Long) : WakeCheck
         data class Done(val resultCode: Int) : WakeCheck
     }
 
@@ -177,7 +188,8 @@ object WakeUnlockController {
             ""
         }
         trace.i("screen on in ${interactiveMs}ms, wasOn=$screenWasOn$displayNote")
-        if (!screenWasOn) {
+        val coldWake = isColdWake(screenWasOn, initialDisplay)
+        if (coldWake) {
             // 续一下锁屏亮屏计时，避免短超时 ROM 在等 bouncer 期间自己熄回去
             pm.userActivity(0)
         }
@@ -191,7 +203,7 @@ object WakeUnlockController {
             trace.i("keyguard not showing, nothing to do")
             return WakeCheck.Done(WakeUnlockResult.OK)
         }
-        return WakeCheck.Ready(wasOn = screenWasOn, wakeCostMs = totalWakeMs)
+        return WakeCheck.Ready(wasOn = screenWasOn, coldWake = coldWake, wakeCostMs = totalWakeMs)
     }
 
     private fun waitForDisplayOn(dm: DisplayManager, initialState: Int): Int {
@@ -266,7 +278,7 @@ object WakeUnlockController {
             val secure = wm.isKeyguardSecure(0) ?: false
             trace.i("keyguard locked, secure=$secure")
 
-            if (!wake.wasOn) {
+            if (wake.coldWake) {
                 Thread.sleep(POST_WAKE_DISMISS_DELAY_MS)
                 keyguardGoneBeforeInject(wm, "dismiss", trace)?.let { return it }
             }
@@ -287,7 +299,7 @@ object WakeUnlockController {
                     WakeUnlockResult.OK
                 } else {
                     trace.w("insecure keyguard did not dismiss")
-                    logFailureSnapshot(pm, dm, dismissWatcher, trace)
+                    logFailureSnapshot(pm, dm, wake, dismissWatcher, trace)
                     WakeUnlockResult.CREDENTIAL_REJECTED
                 }
             }
@@ -302,8 +314,7 @@ object WakeUnlockController {
             }
 
             // bouncer 弹出期间 isKeyguardLocked 仍为 true；轮询等待，中途若被系统取消则补请求一次 dismissKeyguard
-            val coldWake = !wake.wasOn
-            val settleMs = bouncerSettleMs(wake.wakeCostMs, coldWake = coldWake)
+            val settleMs = bouncerSettleMs(wake.wakeCostMs, coldWake = wake.coldWake)
             val settleStartMs = SystemClock.elapsedRealtime()
             when (
                 awaitBouncerReady(
@@ -334,7 +345,7 @@ object WakeUnlockController {
             val actualSettleMs = SystemClock.elapsedRealtime() - settleStartMs
             val startScreen = currentScreenLabel(dm, pm)
             // 位数不进任何日志：logcat 也会在提权进程死亡时被补报
-            trace.i("injecting PIN after ${actualSettleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=$coldWake), startScreen=$startScreen")
+            trace.i("injecting PIN after ${actualSettleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=${wake.coldWake}), startScreen=$startScreen")
 
             val injectStartMs = SystemClock.elapsedRealtime()
             val injectWallMs = System.currentTimeMillis()
@@ -384,7 +395,7 @@ object WakeUnlockController {
                     "key delivery=${delivery.label}: events likely blocked by the system"
                 }
                 trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after PIN injection — $cause")
-                logFailureSnapshot(pm, dm, dismissWatcher, trace, injectWallMs = injectWallMs)
+                logFailureSnapshot(pm, dm, wake, dismissWatcher, trace, injectWallMs = injectWallMs)
                 WakeUnlockResult.CREDENTIAL_REJECTED
             }
         }
@@ -428,8 +439,7 @@ object WakeUnlockController {
             }
 
             // 录制起点就是亮屏后的锁屏首屏，这里不能再 dismissKeyguard 打乱状态
-            val coldWake = !wake.wasOn
-            val settleMs = gestureSettleMs(wake.wakeCostMs, coldWake = coldWake)
+            val settleMs = gestureSettleMs(wake.wakeCostMs, coldWake = wake.coldWake)
             Thread.sleep(settleMs)
             keyguardGoneBeforeInject(wm, "gesture", trace)?.let { return it }
             val actions = UnlockGestureReplay.timeline(gesture, screen.width, screen.height)
@@ -440,7 +450,7 @@ object WakeUnlockController {
             val startScreen = currentScreenLabel(dm, pm)
             pm.userActivity(0)
             // 不报步数：点按录的手势步数就是 PIN 位数
-            trace.i("replaying gesture after ${settleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=$coldWake), startScreen=$startScreen")
+            trace.i("replaying gesture after ${settleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=${wake.coldWake}), startScreen=$startScreen")
             val injectWallMs = System.currentTimeMillis()
             val stats = UnlockGestureReplay.execute(actions, onKeepAwake = { pm.userActivity(0) })
             val endScreen = currentScreenLabel(dm, pm)
@@ -448,7 +458,7 @@ object WakeUnlockController {
             trace.i("replay done, endScreen=$endScreen, injected $stats")
 
             val pollStartMs = SystemClock.elapsedRealtime()
-            if (pollKeyguardGone(wm, pm)) {
+            if (pollKeyguardGone(wm, pm, onStillLocked = { sampleBouncerAsync(trace) })) {
                 onUnlocked()
                 trace.i("unlocked (gesture accepted) after ${SystemClock.elapsedRealtime() - pollStartMs}ms")
                 logCredentialChecks(injectWallMs, trace, timeoutMs = SUCCESS_CREDENTIAL_CHECK_TIMEOUT_MS)
@@ -461,15 +471,24 @@ object WakeUnlockController {
                     "some injections not delivered: events likely blocked by the system"
                 }
                 trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after gesture replay — $cause")
-                logFailureSnapshot(pm, dm, dismissWatcher = null, trace = trace, injectWallMs = injectWallMs)
+                logFailureSnapshot(pm, dm, wake, dismissWatcher = null, trace = trace, injectWallMs = injectWallMs)
                 WakeUnlockResult.CREDENTIAL_REJECTED
             }
         }
     }
 
-    /** 等待期间续亮屏，免得失败快照前已超时熄屏、收起 bouncer */
-    private fun pollKeyguardGone(wm: WindowManager, pm: PowerManager): Boolean {
-        var lastKeepAwakeMs = SystemClock.elapsedRealtime()
+    /**
+     * 等待期间续亮屏，免得失败快照前已超时熄屏、收起 bouncer
+     * @param onStillLocked 过了 [STILL_LOCKED_SAMPLE_MS] 仍锁着时调一次，不能阻塞
+     */
+    private fun pollKeyguardGone(
+        wm: WindowManager,
+        pm: PowerManager,
+        onStillLocked: (() -> Unit)? = null,
+    ): Boolean {
+        val startMs = SystemClock.elapsedRealtime()
+        var lastKeepAwakeMs = startMs
+        var stillLocked = onStillLocked
         return pollUntil(KEYGUARD_GONE_TIMEOUT_MS) {
             if (wm.isKeyguardLocked == false) return@pollUntil true
             val now = SystemClock.elapsedRealtime()
@@ -477,7 +496,22 @@ object WakeUnlockController {
                 pm.userActivity(0)
                 lastKeepAwakeMs = now
             }
+            if (now - startMs >= STILL_LOCKED_SAMPLE_MS) {
+                stillLocked?.invoke()
+                stillLocked = null
+            }
             false
+        }
+    }
+
+    /** 与失败快照里的 bouncer 对照，区分没弹出和弹出后又收起 */
+    private fun sampleBouncerAsync(trace: WakeTrace) {
+        Thread({
+            val bouncer = captureKeyguardDump().bouncer ?: "unknown"
+            trace.i("bouncer ${STILL_LOCKED_SAMPLE_MS}ms after replay: $bouncer")
+        }, "wake-bouncer-mid").apply {
+            isDaemon = true
+            start()
         }
     }
 
@@ -501,6 +535,7 @@ object WakeUnlockController {
     private fun logFailureSnapshot(
         pm: PowerManager,
         dm: DisplayManager,
+        wake: WakeCheck.Ready,
         dismissWatcher: KeyguardDismissWatcher?,
         trace: WakeTrace,
         injectWallMs: Long? = null,
@@ -508,21 +543,30 @@ object WakeUnlockController {
         val screenOn = pm.isScreenOnOrNull(0)
         val displayState = displayStateName(dm.getDisplayState(0))
         val dismiss = dismissWatcher?.lastEvent?.label ?: "none"
+        val appUid = Binder.getCallingUid()
         val forensics = runParallelForensics(
             timeoutMs = FAILURE_FORENSICS_TIMEOUT_MS,
             captureChecks = injectWallMs?.let { wallMs ->
                 { budget -> captureCredentialChecks(wallMs - CREDENTIAL_CHECK_MARGIN_MS, timeoutMs = budget) }
             },
-            captureBouncer = { budget -> captureBouncerShowing(timeoutMs = budget) },
+            // 自己点亮的不用查
+            captureWakeSource = if (wake.wasOn) {
+                { budget -> captureWakeSource(trace.startMs, appUid, timeoutMs = budget) }
+            } else {
+                null
+            },
+            captureKeyguard = { budget -> captureKeyguardDump(timeoutMs = budget) },
             captureFocus = { budget -> captureWindowFocusSummary(timeoutMs = budget) },
             captureInput = { budget -> InputVerifierDump.captureSnapshot(Display.DEFAULT_DISPLAY, budget)?.toCompactLog() },
         )
         if (injectWallMs != null) {
             trace.i(formatCredentialChecks(forensics.credentialChecks))
         }
-        val bouncer = forensics.bouncer?.toString() ?: "unknown"
+        val bouncer = forensics.keyguard?.bouncer?.toString() ?: "unknown"
+        val strongAuth = forensics.keyguard?.strongAuth ?: "unknown"
         val extra = if (forensics.windowFocus != null) ", ${forensics.windowFocus}" else ""
-        trace.w("snapshot: screenOn=$screenOn, display=$displayState, dismiss=$dismiss, bouncer=$bouncer$extra")
+        trace.w("snapshot: screenOn=$screenOn, display=$displayState, dismiss=$dismiss, bouncer=$bouncer, strongAuth=$strongAuth$extra")
+        forensics.wakeSource?.let { trace.w("wake source: $it") }
         forensics.inputSummary?.let { trace.w("input: $it") }
     }
 

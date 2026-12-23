@@ -1,7 +1,10 @@
 package com.aliothmoon.maameow.remote.internal
 
+import android.view.Display
 import com.aliothmoon.maameow.utils.device.Rom
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BouncerSettleTest {
@@ -18,6 +21,22 @@ class BouncerSettleTest {
         // 息屏/Doze 下 isDisplayInteractive 往往几十 ms 就变 true，冷唤醒需留足 bouncer 弹出时间
         assertEquals(2_000L, WakeUnlockController.bouncerSettleMs(0L, coldWake = true))
         assertEquals(2_172L, WakeUnlockController.bouncerSettleMs(86L, coldWake = true))
+    }
+
+    @Test
+    fun screenLitByOthersStillCountsAsColdWhilePanelIsOff() {
+        // HyperOS 4 现场：isScreenOn 已为 true，display=OFF->ON (+110ms)，只等 800ms 就回放
+        assertTrue(WakeUnlockController.isColdWake(screenWasOn = true, initialDisplay = Display.STATE_OFF))
+        assertTrue(WakeUnlockController.isColdWake(screenWasOn = true, initialDisplay = Display.STATE_DOZE))
+        assertTrue(WakeUnlockController.isColdWake(screenWasOn = true, initialDisplay = Display.STATE_DOZE_SUSPEND))
+    }
+
+    @Test
+    fun coldWakeFollowsInteractiveFlagWhenPanelIsOnOrUnknown() {
+        for (display in listOf(Display.STATE_ON, Display.STATE_UNKNOWN)) {
+            assertFalse(WakeUnlockController.isColdWake(screenWasOn = true, initialDisplay = display))
+            assertTrue(WakeUnlockController.isColdWake(screenWasOn = false, initialDisplay = display))
+        }
     }
 
     @Test

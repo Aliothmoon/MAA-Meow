@@ -368,6 +368,24 @@ class WakeDiagnosisTest {
     }
 
     @Test
+    fun parseWakeTrace_coldWakeTagFollowsWasOnNotSettleBranch() {
+        // 被别的来源点亮：等待按冷唤醒走，tag 仍记 false，前后版本的失败率才能对比
+        val summary = parseWakeTraceSummary(
+            "+148ms screen on in 7ms, wasOn=true, display=OFF->ON (+110ms)\n" +
+                "+2780ms replaying gesture after 2634ms settle (wake 117ms, cold=true), startScreen=on\n" +
+                "+6640ms replay done, endScreen=on, injected downs all, events all\n" +
+                "+8900ms bouncer 2000ms after replay: true\n" +
+                "+11900ms snapshot: screenOn=true, display=ON, dismiss=none, bouncer=false, strongAuth=80, " +
+                "focus=NotificationShade, mKeyguardOccluded=false\n" +
+                "+11900ms wake source: by=system, reason=WAKE_REASON_APPLICATION, at=-35ms"
+        )
+        assertEquals(false, summary.coldWake)
+        assertEquals("off_to_on", summary.initDisplay)
+        assertEquals(false, summary.bouncer)
+        assertEquals("keyguard", summary.focusKind)
+    }
+
+    @Test
     fun parseWakeTrace_extractsStartScreenInitDisplayDeliveryAndSystemUiFocus() {
         val gesture = parseWakeTraceSummary(
             "+0ms unlock, gesture\n" +

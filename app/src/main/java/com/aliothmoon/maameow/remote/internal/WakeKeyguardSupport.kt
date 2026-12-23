@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.remote.internal
 import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
+import android.os.Process as OsProcess
 import android.os.SystemClock
 import android.view.Display
 import java.io.ByteArrayOutputStream
@@ -275,25 +276,35 @@ private val BOUNCER_KEYS = listOf(
     Regex("""\bm(?:Primary)?BouncerFullyShown[=:]\s*(true|false)"""),
 )
 
-internal class BouncerStateParser {
-    private val found = arrayOfNulls<Boolean>(BOUNCER_KEYS.size)
+private val STRONG_AUTH_REGEX = Regex("""\bstrongAuthFlags=([0-9a-fA-F]+)""")
 
-    /** 最优先的字段拿到即返回 true */
+/**
+ * [bouncer] 没弹即上滑或 dismissKeyguard 没生效
+ * [strongAuth] 十六进制标志，非 0 即有生物识别被停用，未必强制输密码
+ */
+internal data class KeyguardDump(val bouncer: Boolean?, val strongAuth: String?)
+
+internal class KeyguardDumpParser {
+    private val bouncer = arrayOfNulls<Boolean>(BOUNCER_KEYS.size)
+    private var strongAuth: String? = null
+
+    /** 最优先的 bouncer 字段与 strongAuth 都拿到即返回 true */
     @Synchronized
     fun feed(line: String): Boolean {
         for ((i, regex) in BOUNCER_KEYS.withIndex()) {
-            if (found[i] == null) regex.find(line)?.let { found[i] = it.groupValues[1] == "true" }
+            if (bouncer[i] == null) regex.find(line)?.let { bouncer[i] = it.groupValues[1] == "true" }
         }
-        return found[0] != null
+        if (strongAuth == null) strongAuth = STRONG_AUTH_REGEX.find(line)?.groupValues?.get(1)
+        return bouncer[0] != null && strongAuth != null
     }
 
     @Synchronized
-    fun result(): Boolean? = found.firstOrNull { it != null }
+    fun result() = KeyguardDump(bouncer.firstOrNull { it != null }, strongAuth)
 }
 
-/** 没弹即上滑或 dismissKeyguard 没生效 */
-internal fun captureBouncerShowing(timeoutMs: Long = 1_500L): Boolean? {
-    val parser = BouncerStateParser()
+/** 会占用 SystemUI 主线程，只在解锁已经不顺时调 */
+internal fun captureKeyguardDump(timeoutMs: Long = 1_500L): KeyguardDump {
+    val parser = KeyguardDumpParser()
     streamLinesBounded(
         arrayOf("dumpsys", "activity", "service", "com.android.systemui/.SystemUIService"),
         SystemClock.elapsedRealtime() + timeoutMs,
@@ -302,11 +313,70 @@ internal fun captureBouncerShowing(timeoutMs: Long = 1_500L): Boolean? {
     return parser.result()
 }
 
+/** [by] 只分类别，不带第三方应用名 */
+internal data class WakeRecord(val wallMs: Long, val by: String, val reason: String)
+
+private val WAKE_LOG_REGEX = Regex(
+    """^\s*(\d+)\.(\d{3})\s.*Waking up .*?from \S+ \((?:groupId=(\d+), )?uid=(\d+), reason=(\w+), details=(\S*)""",
+)
+private val LAST_WAKE_REGEX = Regex("""\bmLast(?:Global)?WakeTime=(\d+)""")
+private const val WAKE_LOG_WINDOW_MS = 60_000L
+
+/** 取默认屏最后一次点亮；[lines] 为 `logcat -v epoch` 输出 */
+internal fun parseLastWakeRecord(lines: List<String>, appUid: Int): WakeRecord? =
+    lines.asReversed().firstNotNullOfOrNull { line ->
+        val (sec, ms, group, uid, reason, details) =
+            WAKE_LOG_REGEX.find(line)?.destructured ?: return@firstNotNullOfOrNull null
+        if (group.isNotEmpty() && group != "0") return@firstNotNullOfOrNull null
+        WakeRecord(sec.toLong() * 1000 + ms.toLong(), wakeOwner(uid.toInt(), details, appUid), reason)
+    }
+
+private fun wakeOwner(uid: Int, details: String, appUid: Int): String = when {
+    uid == appUid -> "self"
+    details.startsWith("com.android.systemui") -> "systemui"
+    uid == OsProcess.SHELL_UID -> "shell"
+    uid < OsProcess.FIRST_APPLICATION_UID -> "system"
+    else -> "app"
+}
+
+internal fun parseLastWakeUptime(dumpsysPower: String): Long? =
+    LAST_WAKE_REGEX.find(dumpsysPower)?.groupValues?.get(1)?.toLongOrNull()
+
+/**
+ * 屏幕不是自己点亮时查是谁点的；at 相对解锁开始，负数即在那之前
+ * 系统日志可能被厂商裁掉，此时只剩 dumpsys 给的时刻
+ */
+internal fun captureWakeSource(traceStartMs: Long, appUid: Int, timeoutMs: Long = 1_500L): String {
+    val nowMs = SystemClock.elapsedRealtime()
+    val deadline = nowMs + timeoutMs
+    val startWallMs = System.currentTimeMillis() - (nowMs - traceStartMs)
+    val startUptimeMs = SystemClock.uptimeMillis() - (nowMs - traceStartMs)
+
+    val lastWakeMs = parseLastWakeUptime(runDumpsysBounded(arrayOf("dumpsys", "power"), deadline))
+    val sinceMs = startWallMs - WAKE_LOG_WINDOW_MS
+    val since = String.format(Locale.ROOT, "%d.%03d", sinceMs / 1000, sinceMs % 1000)
+    val lines = mutableListOf<String>()
+    streamLinesBounded(
+        arrayOf(
+            "logcat", "-d", "-v", "epoch", "-b", "system", "-t", since,
+            "-s", "PowerManagerService", "PowerGroup",
+        ),
+        deadline,
+    ) { line ->
+        synchronized(lines) { lines += line }
+        false
+    }
+    val record = parseLastWakeRecord(synchronized(lines) { lines.toList() }, appUid)
+    val atMs = record?.let { it.wallMs - startWallMs } ?: lastWakeMs?.let { it - startUptimeMs }
+    return "by=${record?.by ?: "unknown"}, reason=${record?.reason ?: "unknown"}, at=${atMs?.let { "${it}ms" } ?: "unknown"}"
+}
+
 internal data class FailureForensics(
     val credentialChecks: CredentialChecks?,
-    val bouncer: Boolean?,
+    val keyguard: KeyguardDump?,
     val windowFocus: String?,
     val inputSummary: String?,
+    val wakeSource: String?,
 )
 
 /** 并行共享截止时间，串行叠加会逼近 IPC 超时 */
@@ -314,13 +384,15 @@ internal fun runParallelForensics(
     timeoutMs: Long = 1_800L,
     clockMs: () -> Long = SystemClock::elapsedRealtime,
     captureChecks: ((Long) -> CredentialChecks?)? = null,
-    captureBouncer: (Long) -> Boolean?,
+    captureWakeSource: ((Long) -> String?)? = null,
+    captureKeyguard: (Long) -> KeyguardDump?,
     captureFocus: (Long) -> String?,
     captureInput: (Long) -> String?,
 ): FailureForensics {
     val deadline = clockMs() + timeoutMs.coerceAtLeast(50L)
     val checksRef = AtomicReference<CredentialChecks?>(null)
-    val bouncerRef = AtomicReference<Boolean?>(null)
+    val keyguardRef = AtomicReference<KeyguardDump?>(null)
+    val wakeSourceRef = AtomicReference<String?>(null)
     val focusRef = AtomicReference<String?>(null)
     val inputRef = AtomicReference<String?>(null)
 
@@ -337,7 +409,10 @@ internal fun runParallelForensics(
     if (captureChecks != null) {
         spawn("wake-checks") { checksRef.set(runCatching { captureChecks(minOf(1_000L, remaining())) }.getOrNull()) }
     }
-    spawn("wake-bouncer") { bouncerRef.set(runCatching { captureBouncer(minOf(1_500L, remaining())) }.getOrNull()) }
+    if (captureWakeSource != null) {
+        spawn("wake-source") { wakeSourceRef.set(runCatching { captureWakeSource(minOf(1_500L, remaining())) }.getOrNull()) }
+    }
+    spawn("wake-keyguard") { keyguardRef.set(runCatching { captureKeyguard(minOf(1_500L, remaining())) }.getOrNull()) }
     spawn("wake-focus") { focusRef.set(runCatching { captureFocus(minOf(1_500L, remaining())) }.getOrNull()) }
     inputRef.set(runCatching { captureInput(minOf(1_200L, remaining())) }.getOrNull())
 
@@ -347,9 +422,10 @@ internal fun runParallelForensics(
     }
     return FailureForensics(
         credentialChecks = checksRef.get(),
-        bouncer = bouncerRef.get(),
+        keyguard = keyguardRef.get(),
         windowFocus = focusRef.get(),
         inputSummary = inputRef.get(),
+        wakeSource = wakeSourceRef.get(),
     )
 }
 

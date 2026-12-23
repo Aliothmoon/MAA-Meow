@@ -201,17 +201,63 @@ class WakeKeyguardSupportTest {
     }
 
     @Test
-    fun bouncerStateParser_prefersViewManagerFieldAndFallsBackToUpdateMonitor() {
-        val parser = BouncerStateParser()
+    fun keyguardDumpParser_prefersViewManagerFieldAndFallsBackToUpdateMonitor() {
+        val parser = KeyguardDumpParser()
+        assertFalse(parser.feed("        strongAuthFlags=4"))
         assertFalse(parser.feed("        mBouncerIsOrWillBeShowing=true"))
-        assertEquals(true, parser.result())
+        assertEquals(KeyguardDump(bouncer = true, strongAuth = "4"), parser.result())
         assertTrue(parser.feed("      isBouncerShowing(): false"))
-        assertEquals(false, parser.result())
+        assertEquals(KeyguardDump(bouncer = false, strongAuth = "4"), parser.result())
 
-        val primary = BouncerStateParser()
+        val primary = KeyguardDumpParser()
         primary.feed("    mPrimaryBouncerFullyShown=false")
-        assertEquals(false, primary.result())
-        assertNull(BouncerStateParser().result())
+        assertEquals(false, primary.result().bouncer)
+        assertEquals(KeyguardDump(bouncer = null, strongAuth = null), KeyguardDumpParser().result())
+    }
+
+    @Test
+    fun keyguardDumpParser_keepsReadingUntilStrongAuthAndTakesFirst() {
+        val parser = KeyguardDumpParser()
+        assertFalse(parser.feed("      isBouncerShowing(): true"))
+        assertTrue(parser.feed("        strongAuthFlags=80"))
+        parser.feed("        strongAuthFlags=0")
+        assertEquals(KeyguardDump(bouncer = true, strongAuth = "80"), parser.result())
+    }
+
+    @Test
+    fun parseLastWakeRecord_takesLatestDefaultGroupWake() {
+        val lines = listOf(
+            "--------- beginning of system",
+            "         1797917232.507 11753 12087 I PowerManagerService: Waking up from Dozing (uid=1000, reason=WAKE_REASON_POWER_BUTTON, details=android.policy:POWER)...",
+            "         1797918257.683 31581 31908 I PowerGroup: Waking up power group from Asleep (groupId=0, uid=10123, reason=WAKE_REASON_APPLICATION, details=com.example.clock:alarm)...",
+            "         1797918300.000 31581 31908 I PowerGroup: Waking up power group from Asleep (groupId=3, uid=2000, reason=WAKE_REASON_APPLICATION, details=vd)...",
+            "         1797918301.000 31581 31908 I PowerManagerService: Going to sleep due to timeout (uid 1000)...",
+        )
+        assertEquals(
+            WakeRecord(wallMs = 1_797_918_257_683L, by = "app", reason = "WAKE_REASON_APPLICATION"),
+            parseLastWakeRecord(lines, appUid = 10_390),
+        )
+        assertNull(parseLastWakeRecord(lines.take(1), appUid = 10_390))
+    }
+
+    @Test
+    fun parseLastWakeRecord_classifiesOwnerWithoutPackageName() {
+        fun owner(uid: Int, details: String) = parseLastWakeRecord(
+            listOf("1797917232.507 1 2 I PowerManagerService: Waking up from Asleep (uid=$uid, reason=WAKE_REASON_APPLICATION, details=$details)..."),
+            appUid = 10_390,
+        )?.by
+        assertEquals("self", owner(10_390, "maameow"))
+        assertEquals("systemui", owner(10_201, "com.android.systemui:NOTIFICATION"))
+        assertEquals("shell", owner(2_000, "maameow:wake"))
+        assertEquals("system", owner(1_000, "android.policy:POWER"))
+        assertEquals("app", owner(10_123, "com.example.clock:alarm"))
+    }
+
+    @Test
+    fun parseLastWakeUptime_readsPowerDump() {
+        assertEquals(410_997_304L, parseLastWakeUptime("  mWakefulnessChanging=false\n  mLastWakeTime=410997304 (105937775 ms ago)"))
+        assertEquals(12_345L, parseLastWakeUptime("  mLastGlobalWakeTime=12345 (1 ms ago)"))
+        assertNull(parseLastWakeUptime("  mLastSleepTime=459039432 (57871062 ms ago)"))
     }
 
     @Test
@@ -264,9 +310,13 @@ class WakeKeyguardSupportTest {
                 Thread.sleep(100L)
                 CredentialChecks(count = 1, biometrics = true)
             },
-            captureBouncer = {
+            captureWakeSource = {
                 Thread.sleep(100L)
-                true
+                "by=system"
+            },
+            captureKeyguard = {
+                Thread.sleep(100L)
+                KeyguardDump(bouncer = true, strongAuth = "0")
             },
             captureFocus = {
                 Thread.sleep(100L)
@@ -279,7 +329,8 @@ class WakeKeyguardSupportTest {
         )
         val elapsedMs = System.currentTimeMillis() - startMs
         assertEquals(CredentialChecks(count = 1, biometrics = true), result.credentialChecks)
-        assertEquals(true, result.bouncer)
+        assertEquals(KeyguardDump(bouncer = true, strongAuth = "0"), result.keyguard)
+        assertEquals("by=system", result.wakeSource)
         assertNull(result.windowFocus)
         assertEquals("dispatchEnabled=true", result.inputSummary)
         assertTrue("expected parallel execution (<350ms), took ${elapsedMs}ms", elapsedMs < 350L)
