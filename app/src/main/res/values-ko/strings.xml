@@ -798,7 +798,7 @@
     <string name="update_channel_beta">베타 버전</string>
     <string name="update_card_about_title">%1$s 정보</string>
     <string name="update_card_visit_site">공식 웹사이트 방문</string>
-    <string name="update_card_github_desc">GitHub 공식 저장소에서 리소스를 다운로드합니다. 네트워크 환경이 좋은 사용자에게 적합하며 최신 버전을 바로 받을 수 있습니다.</string>
+    <string name="update_card_github_desc">GitHub에서 리소스와 설치 패키지를 다운로드하며 최신 버전을 바로 받을 수 있습니다.\n\n네트워크가 불안정하면 프록시 가속 도메인을 입력해 다운로드 속도를 높일 수 있으며 순수 도메인은 자동 보완되고 http는 https로 업그레이드되며 모두 소문자로 통일됩니다.\n\n트래픽은 제3자를 거치므로 개인정보 및 보안 위험이 있으니 직접 확인하고 신뢰할 수 있는 HTTPS 프록시를 우선 사용하세요.</string>
     <string name="update_card_mirror_brand">MirrorChyan</string>
     <string name="update_card_mirror_desc">— 독립적인 서드파티 가속 다운로드 서비스입니다. 유료 서비스이며, 「MAA」가 받는 요금이 아닙니다.\n\n운영 비용은 구독 수익으로 충당되며, 수익의 일부는 프로젝트 개발자에게 환원됩니다. CDK를 구독하면 고속 다운로드를 이용하면서 프로젝트의 지속적인 개발도 지원할 수 있습니다.\n\nMirrorChyan을 다운로드 소스로 선택하려면 CDK를 입력해야 합니다.</string>
     <string name="update_card_about_source_cd">%1$s 정보</string>
@@ -3240,4 +3240,8 @@
     <string name="shutdown_cancel">전원 끄기 취소</string>
     <string name="shutdown_failed_title">전원 끄기 실패</string>
     <string name="shutdown_failed_text">Shizuku / Root 서비스를 사용할 수 없거나 시스템이 전원 끄기 요청을 거부했습니다</string>
+    <string name="update_github_proxy_label">GitHub 프록시 도메인</string>
+    <string name="update_github_proxy_placeholder">gh-proxy.com</string>
+    <string name="update_github_proxy_hint">순수 도메인 또는 http(s) 주소를 입력하세요, 비워 두면 비활성화됩니다\n트래픽은 제3자를 거치므로 개인정보 및 보안 위험이 있으니 신뢰할 수 있는 프록시를 사용하세요</string>
+    <string name="update_github_proxy_invalid">도메인 형식이 올바르지 않습니다, HTTPS만 지원합니다, 예: gh-proxy.com</string>
 </resources>

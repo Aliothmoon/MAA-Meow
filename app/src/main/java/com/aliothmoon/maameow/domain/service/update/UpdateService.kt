@@ -79,7 +79,7 @@ class UpdateService(
             apiClient,
             appSettingsManager
         ),
-        UpdateSource.GITHUB to GitHubAppDownloadUrlResolver(httpClient)
+        UpdateSource.GITHUB to GitHubAppDownloadUrlResolver(httpClient, appSettingsManager)
     )
 
     private val resourceDownloadResolvers: Map<UpdateSource, ResourceDownloadUrlResolver> = mapOf(
@@ -87,7 +87,7 @@ class UpdateService(
             apiClient,
             appSettingsManager
         ),
-        UpdateSource.GITHUB to GitHubResourceDownloadUrlResolver()
+        UpdateSource.GITHUB to GitHubResourceDownloadUrlResolver(appSettingsManager)
     )
 
     // ==================== App 更新 ====================

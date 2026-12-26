@@ -59,6 +59,8 @@ class UpdateViewModel(
 
     val mirrorChyanCdk: StateFlow<String> = appSettingsManager.mirrorChyanCdk
 
+    val githubProxy: StateFlow<String> = appSettingsManager.githubProxy
+
     val cdkExpiresAt: StateFlow<Long> = appSettingsManager.mirrorChyanCdkExpiresAt
     val cdkState: StateFlow<MirrorChyanCdkStatus.State> = cdkStatus.state
     val cdkChecking: StateFlow<Boolean> = cdkStatus.checking
@@ -121,6 +123,12 @@ class UpdateViewModel(
         cdkStatus.reset()
         viewModelScope.launch {
             appSettingsManager.setMirrorChyanCdk(cdk)
+        }
+    }
+
+    fun setGithubProxy(proxy: String) {
+        viewModelScope.launch {
+            appSettingsManager.setGithubProxy(proxy)
         }
     }
 

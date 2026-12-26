@@ -31,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -58,11 +60,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.api.MirrorChyanCdkStatus
+import com.aliothmoon.maameow.data.datasource.update.GitHubUrlProxy
 import com.aliothmoon.maameow.data.model.LogColorRole
 import com.aliothmoon.maameow.data.model.update.UpdateCheckResult
 import com.aliothmoon.maameow.data.model.update.UpdateInfo
 import com.aliothmoon.maameow.data.model.update.UpdateProcessState
 import com.aliothmoon.maameow.data.model.update.UpdateSource
+import com.aliothmoon.maameow.presentation.components.CollapsibleSection
 import com.aliothmoon.maameow.presentation.components.iconClickable
 import com.aliothmoon.maameow.presentation.viewmodel.UpdateViewModel
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
@@ -89,6 +93,7 @@ fun UpdateCard(
     val appCheckResult by viewModel.appCheckResult.collectAsStateWithLifecycle()
     val updateSource by viewModel.updateSource.collectAsStateWithLifecycle()
     val mirrorChyanCdk by viewModel.mirrorChyanCdk.collectAsStateWithLifecycle()
+    val githubProxy by viewModel.githubProxy.collectAsStateWithLifecycle()
     val cdkExpiresAt by viewModel.cdkExpiresAt.collectAsStateWithLifecycle()
     val cdkState by viewModel.cdkState.collectAsStateWithLifecycle()
     val cdkChecking by viewModel.cdkChecking.collectAsStateWithLifecycle()
@@ -491,6 +496,14 @@ fun UpdateCard(
                 )
             }
 
+            // GitHub 反代加速域名输入框（仅 GitHub 时显示）
+            MaaAnimatedVisibility(visible = updateSource == UpdateSource.GITHUB) {
+                GithubProxyInputField(
+                    proxy = githubProxy,
+                    onProxyChange = { viewModel.setGithubProxy(it) },
+                )
+            }
+
             // 下载中换源确认弹窗
             pendingSwitchSource?.let { source ->
                 AdaptiveTaskPromptDialog(
@@ -859,4 +872,59 @@ private fun ErrorDialog(
         icon = Icons.Rounded.Warning,
         confirmColor = MaterialTheme.colorScheme.error
     )
+}
+
+/**
+ * GitHub 反代加速域名输入框
+ *
+ * 复用 [CollapsibleSection] 的折叠/展开交互，与 CDK 输入框的 UX 一致；
+ * 但代理域名不是机密，明文展示，不提供密码遮蔽能力。
+ */
+@Composable
+private fun GithubProxyInputField(
+    proxy: String,
+    onProxyChange: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val invalidMessage = stringResource(R.string.update_github_proxy_invalid)
+    // 本地缓冲：输入期间由 local 驱动输入框，避免 DataStore 异步回流把 value 覆盖成旧值导致光标跳到开头
+    var local by remember { mutableStateOf(proxy) }
+    var focused by remember { mutableStateOf(false) }
+    // 失焦后再与外部值对齐；输入中回流的是上一拍旧值，接了会冲掉刚打的字
+    LaunchedEffect(proxy, focused) {
+        if (!focused && proxy != local) local = proxy
+    }
+    CollapsibleSection(
+        title = stringResource(R.string.update_github_proxy_label),
+        sectionKey = "github_proxy",
+        initiallyExpanded = proxy.isEmpty(),
+    ) {
+        OutlinedTextField(
+            value = local,
+            onValueChange = {
+                local = it
+                onProxyChange(it)
+            },
+            placeholder = { Text(stringResource(R.string.update_github_proxy_placeholder)) },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .onFocusChanged {
+                    // 失焦时校验：非空且非法才提示，空值表示不启用，保留用户原文不清空
+                    if (focused && !it.isFocused && local.isNotBlank() &&
+                        GitHubUrlProxy.normalize(local) == null
+                    ) {
+                        Toast.makeText(context, invalidMessage, Toast.LENGTH_SHORT).show()
+                    }
+                    focused = it.isFocused
+                },
+        )
+        Text(
+            text = stringResource(R.string.update_github_proxy_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+    }
 }
