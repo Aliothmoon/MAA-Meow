@@ -1115,6 +1115,7 @@
     <string name="panel_fight_activity_days_left_open">剩余天数: </string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">小工具→牛杂→%1$s</string>
     <string name="panel_fight_stage_tip_low_version">版本过低，最低需求: %1$s</string>
+    <string name="panel_fight_stage_tip_orundum_efficiency">%1$s 合成玉/理智</string>
     <string name="panel_fight_stage_tip_inventory">库存</string>
     <string name="panel_fight_activity_less_than_one_day">不到 1 天</string>
     <string name="panel_fight_no_activity">暂无活动</string>

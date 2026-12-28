@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.data.model.activity
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 /**
  * 活动关卡原始数据
@@ -24,5 +25,9 @@ data class ActivityStageRaw(
 
     /** 单关卡活动信息，优先于分组级别 */
     @SerialName("Activity")
-    val activity: ActivityInfo? = null
+    val activity: ActivityInfo? = null,
+
+    /** 搓玉关每点理智的合成玉产出，数字或数字字符串 */
+    @SerialName("OrundumEfficiency")
+    val orundumEfficiency: JsonElement? = null,
 )

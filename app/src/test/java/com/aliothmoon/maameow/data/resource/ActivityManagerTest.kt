@@ -16,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.math.BigDecimal
 import java.time.DayOfWeek
 
 class ActivityManagerTest {
@@ -84,6 +85,71 @@ class ActivityManagerTest {
 
         assertTrue(open("1-7"))
         assertFalse(open("YW-6"))
+    }
+
+    // ==================== 活动关 ====================
+
+    /** 热更只列了 YW-6，手输的其它普通关与复刻代理跟着活动开放 */
+    @Test
+    fun unlistedSideStoryStages_followTheActivityWithTheSamePrefix() {
+        loader.load("Official", ACTIVITY_JSON)
+        listOf("YW-1", "yw-8", "SSReopen-YW").forEach { assertTrue(it, open(it)) }
+        listOf("UR-5", "SSReopen-UR").forEach { assertFalse(it, open(it)) }
+        assertFalse(loader.isPermanentStage("SSReopen-YW"))
+
+        loader.load("Official", ACTIVITY_JSON.replace("2099/01/01", "2001/01/01"))
+        listOf("YW-6", "YW-1", "SSReopen-YW").forEach { assertFalse(it, open(it)) }
+    }
+
+    /** 热更可能只给复刻代理入口 */
+    @Test
+    fun sideStoryStages_canFollowTheReopenEntry() {
+        loader.load(
+            "Official",
+            ACTIVITY_JSON.replace("\"Value\": \"YW-6\"", "\"Value\": \"SSReopen-YW\""),
+        )
+        assertTrue(open("YW-6"))
+    }
+
+    @Test
+    fun openActivity_winsOverAnExpiredOneWithTheSamePrefix() {
+        val open = sideStory.copy(name = "复刻", utcExpireTime = threeDaysLater)
+        val expired = sideStory.copy(name = "首次", utcExpireTime = 1L)
+        val stages = mapOf(
+            "SSReopen-TA" to MergedStageInfo(code = "SSReopen-TA", displayName = "", activity = open),
+            "TA-EX" to MergedStageInfo(code = "TA-EX", displayName = "", activity = expired),
+        )
+        listOf(stages.entries.toList(), stages.entries.reversed()).forEach { entries ->
+            val info = manager().setFlow("_stages", entries.associate { it.key to it.value }).getStageInfo("TA-3")
+            assertEquals(open, info.activity)
+        }
+    }
+
+    /** 数字与字符串都有可能下发，非正数当没有 */
+    @Test
+    fun orundumEfficiency_acceptsNumbersAndNumericStrings() {
+        fun parsed(raw: String): String? {
+            loader.load("Official", ACTIVITY_JSON.replace("\"30063\"", "\"30063\", \"OrundumEfficiency\": $raw"))
+            return loader.getStageInfo("YW-6").orundumEfficiency?.toPlainString()
+        }
+        assertEquals("1.09", parsed("1.09"))
+        assertEquals("1.10", parsed("\"1.10\""))
+        listOf("0", "-1", "\"\"", "null", "{}").forEach { assertNull(it, parsed(it)) }
+    }
+
+    @Test
+    fun orundumEfficiency_replacesDropInTips() {
+        every { tipsContext.getString(R.string.panel_fight_stage_tip_orundum_efficiency, any()) } answers {
+            "${secondArg<Array<Any?>>()[0]} 合成玉/理智"
+        }
+        val stage = MergedStageInfo(
+            code = "TA-1", displayName = "TA-1", activity = sideStory,
+            drop = "30011", orundumEfficiency = BigDecimal("1.10"),
+        )
+        assertEquals(
+            listOf("｢测试活动｣ 剩余天数: 3", "TA-1: 1.1 合成玉/理智"),
+            tipsManager(mapOf("TA-1" to stage)).getStageTips(DayOfWeek.MONDAY),
+        )
     }
 
     // ==================== 资源关 ====================

@@ -35,7 +35,8 @@ data class DepotActivityPreset(
             .mapNotNull { (key, group) ->
                 val activity = group.first().groupActivity ?: return@mapNotNull null
                 if (!activity.isOpenAt(nowMillis)) return@mapNotNull null
-                val plans = group.mapNotNull { stage ->
+                // 搓玉关按效率刷，不为掉落建计划
+                val plans = group.filter { it.orundumEfficiency == null }.mapNotNull { stage ->
                     val drop = stage.drop?.takeIf { it in knownItemIds } ?: return@mapNotNull null
                     DepotMaintainPlan(stage = stage.value, dropId = drop, dropCount = DEFAULT_COUNT)
                 }

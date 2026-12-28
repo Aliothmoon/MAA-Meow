@@ -1099,6 +1099,7 @@
     <string name="panel_fight_activity_days_left_open">남은 오픈일 수: </string>
     <string name="panel_fight_stage_tip_affiliated_mini_game">툴박스→편의 기능→%1$s</string>
     <string name="panel_fight_stage_tip_low_version">낮은 버전, 최소 요구사항: %1$s</string>
+    <string name="panel_fight_stage_tip_orundum_efficiency">%1$s 합성옥/이성</string>
     <string name="panel_fight_stage_tip_inventory">재고</string>
     <string name="panel_fight_activity_less_than_one_day">1일 미만</string>
     <string name="panel_fight_no_activity">활동 없음</string>

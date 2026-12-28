@@ -43,8 +43,11 @@ class ActivityManager(
     /** 资源收集活动信息 */
     val resourceCollection: StateFlow<StageActivityInfo?> = _resourceCollection.asStateFlow()
 
-    /** 过期活动关卡正则，如 "UR-5"、"ME-8" */
-    private val expiredActivityRegex = Regex("^[A-Za-z]{2}-\\d{1,2}$")
+    /** 活动普通关，如 "UR-5"、"ME-8" */
+    private val sideStoryRegex = Regex("([A-Za-z]{2})-\\d{1,2}")
+
+    /** 复刻一次性代理，Core 只认两位前缀 */
+    private val ssReopenRegex = Regex("SSReopen-([A-Za-z0-9]{2})", RegexOption.IGNORE_CASE)
 
     /**
      * 获取当前鹰角历的星期几（根据客户端类型自动选择时区）
@@ -280,6 +283,7 @@ class ActivityManager(
                 displayName = stage.display,
                 activity = stage.activity,
                 drop = stage.drop,
+                orundumEfficiency = stage.orundumEfficiency,
                 unmetCoreVersion = stage.unmetCoreVersion,
             )
         }
@@ -301,7 +305,7 @@ class ActivityManager(
 
         // 3. 移除过期活动关卡
         result.entries.removeAll { (code, info) ->
-            info.activity != null && info.activity.isExpired && !info.activity.isResourceCollection && expiredActivityRegex.matches(
+            info.activity != null && info.activity.isExpired && !info.activity.isResourceCollection && sideStoryRegex.matches(
                 code
             )
         }
@@ -328,25 +332,31 @@ class ActivityManager(
             )
         }
 
-        // 匹配 "XX-N" 格式的过期活动关卡
-        if (stage.isNotEmpty() && expiredActivityRegex.matches(stage)) {
-            val expiredActivity =
-                StageActivityInfo(name = stage, tip = "", utcStartTime = 0L, utcExpireTime = 0L)
-            return MergedStageInfo(
-                code = stage, displayName = stage, activity = expiredActivity
-            )
+        // 热更只列部分活动关，其余按前缀沿用同一活动的开放时间；没有对应活动视为已过期
+        val prefix = (sideStoryRegex.matchEntire(stage) ?: ssReopenRegex.matchEntire(stage))?.groupValues?.get(1)
+        if (prefix != null) {
+            val activity = findSideStoryActivity(prefix)
+                ?: StageActivityInfo(name = stage, tip = "", utcStartTime = 0L, utcExpireTime = 0L)
+            return MergedStageInfo(code = stage, displayName = stage, activity = activity)
         }
 
         // Fallback: 当作常驻关卡
         return MergedStageInfo(code = stage, displayName = stage)
     }
 
+    /** 同前缀的活动可能有多期，进行中的优先，其次取结束最晚的 */
+    private fun findSideStoryActivity(prefix: String): StageActivityInfo? = _stages.value.values
+        .filter { it.code.startsWith("$prefix-", ignoreCase = true) || it.code.equals("SSReopen-$prefix", ignoreCase = true) }
+        .mapNotNull { it.activity }
+        .filterNot { it.isResourceCollection }
+        .maxWithOrNull(compareBy({ it.isOpen }, { it.utcExpireTime }))
+
     /**
      * 判断指定关卡今日是否开放（鹰角历）。
      *
      * 迁移自 WPF StageManager.IsStageOpen：先经 [getStageInfo] 兜底再判定开放状态，
      * 因此不在候选列表中的「数字型主线关卡」（如 16-14）会被当作常规关卡 → 永远开放；
-     * 「两字母-数字」的过期活动关卡（如 UR-5）→ 判为未开放；空串（当前/上次）→ 视为开放。
+     * 「两字母-数字」与 SSReopen-XX 随同前缀的活动开放，没有对应活动 → 判为未开放；空串（当前/上次）→ 视为开放。
      *
      * 注意：不要用 [getMergedStageList] 的成员资格来判断开放，那只是 UI 候选池、不含主线关卡。
      */
@@ -441,11 +451,17 @@ class ActivityManager(
                 }
             }
 
-            // 3. 活动关卡掉落物品，识别过的物品带库存
+            // 3. 活动关卡掉落物品，识别过的物品带库存；搓玉关改显示效率
             if (stageInfo.unmetCoreVersion != null) {
                 lines.add(
                     "${stageInfo.code}: " +
                             context.getString(R.string.panel_fight_stage_tip_low_version, stageInfo.unmetCoreVersion)
+                )
+            } else if (stageInfo.orundumEfficiency != null) {
+                val efficiency = stageInfo.orundumEfficiency.stripTrailingZeros().toPlainString()
+                lines.add(
+                    "${stageInfo.code}: " +
+                            context.getString(R.string.panel_fight_stage_tip_orundum_efficiency, efficiency)
                 )
             } else if (!stageInfo.drop.isNullOrEmpty()) {
                 val text = itemHelper.getItemInfo(stageInfo.drop)?.name ?: stageInfo.drop

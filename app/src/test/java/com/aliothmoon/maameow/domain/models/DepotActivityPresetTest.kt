@@ -4,6 +4,7 @@ import com.aliothmoon.maameow.data.model.activity.ActivityStage
 import com.aliothmoon.maameow.data.model.activity.StageActivityInfo
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.math.BigDecimal
 
 /** 上游 a7ee2c2bf7：库存保持「当前活动」预设 */
 class DepotActivityPresetTest {
@@ -27,6 +28,17 @@ class DepotActivityPresetTest {
             presets.single().plans.map { Triple(it.stage, it.dropId, it.dropCount) },
         )
         assertEquals(200, DepotActivityPreset.DEFAULT_COUNT)
+    }
+
+    /** 搓玉关也带掉落，但按效率刷 */
+    @Test
+    fun orundumStages_areLeftOut() {
+        val group = activity("落叶逐火")
+        val presets = listOpen(
+            stage("ME-6", "30012", "act1", group),
+            stage("ME-8", "30063", "act1", group).copy(orundumEfficiency = BigDecimal("1.1")),
+        )
+        assertEquals(listOf("ME-6"), presets.single().plans.map { it.stage })
     }
 
     @Test
