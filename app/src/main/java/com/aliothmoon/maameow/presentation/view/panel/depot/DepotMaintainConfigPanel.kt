@@ -95,6 +95,7 @@ import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 import com.aliothmoon.maameow.presentation.components.CheckBoxWithExpandableTip
 import com.aliothmoon.maameow.presentation.components.CheckBoxWithLabel
 import com.aliothmoon.maameow.presentation.components.InlineActionRow
+import com.aliothmoon.maameow.presentation.components.LocalPageVisible
 import com.aliothmoon.maameow.presentation.components.SectionHeader
 import com.aliothmoon.maameow.presentation.components.rememberStagedBeyondViewportCount
 import com.aliothmoon.maameow.presentation.view.panel.common.ExpireMedicineForActivityOption
@@ -243,8 +244,14 @@ fun DepotMaintainConfigPanel(
     var showClearConfirm by remember(confirmPlans, activeSheet) { mutableStateOf(false) }
     if (showClearConfirm && !isFloatingWindow) {
         LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { showClearConfirm = false }
+        // 外层分页会保留离屏面板，切走时 Activity 仍处于前台。
+        val pageVisible = LocalPageVisible.current.value
         val accessibility = LocalAccessibilityManager.current
-        LaunchedEffect(Unit) {
+        LaunchedEffect(pageVisible) {
+            if (!pageVisible) {
+                showClearConfirm = false
+                return@LaunchedEffect
+            }
             val timeout = accessibility?.calculateRecommendedTimeoutMillis(
                 originalTimeoutMillis = ClearConfirmMillis,
                 containsIcons = true,

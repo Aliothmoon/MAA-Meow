@@ -40,11 +40,41 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** 悬浮窗仍是内联 PlanCard + 失焦提交的数字框，主界面改走抽屉后只剩这条路径 */
 @RunWith(AndroidJUnit4::class)
 class DepotConfigPanelRetentionTest {
     @get:Rule val composeRule = createComposeRule()
 
+    @Test
+    fun leavingRetainedPageCancelsClearConfirmation() {
+        val visible = mutableStateOf(true)
+        val plans = listOf(DepotMaintainPlan(stage = "1-7", dropId = "30011", dropCount = 1))
+        var config by mutableStateOf(DepotMaintainConfig(plans = plans))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val clear = context.getString(R.string.panel_depot_clear_plans)
+        val confirm = context.getString(R.string.panel_depot_clear_plans_confirm, plans.size)
+        composeRule.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalPageVisible provides visible) {
+                    ProvideInputFocusManager {
+                        DepotMaintainConfigPanel(config, onConfigChange = { config = it })
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(clear).performClick()
+        composeRule.onNodeWithContentDescription(confirm).assertExists()
+        // 保留同一个面板，只改变外层页面的可见性。
+        composeRule.runOnIdle { visible.value = false }
+        composeRule.runOnIdle { visible.value = true }
+
+        composeRule.onNodeWithContentDescription(clear).performClick()
+        composeRule.runOnIdle { assertEquals(plans, config.plans) }
+        composeRule.onNodeWithContentDescription(confirm).performClick()
+        composeRule.runOnIdle { assertTrue(config.plans.isEmpty()) }
+    }
+
+    /** 悬浮窗仍是内联 PlanCard + 失焦提交的数字框，主界面改走抽屉后只剩这条路径 */
     @Test
     fun floatingLongPlanListIsLazyAndScrollingCommitsNumericDraft() {
         var config by mutableStateOf(DepotMaintainConfig(
