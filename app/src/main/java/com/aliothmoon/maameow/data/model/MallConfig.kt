@@ -147,16 +147,24 @@ data class MallConfig(
 
     override fun migrate(): MallConfig = normalized(DEFAULT_CATALOG)
 
-    /** 旧档两边重复时保留优先购买的顺序；干员合同始终由固定黑名单处理。 */
+    // 同一对物品在不同服未必有子串冲突，读档时要用该配置自己的客户端。
+    internal fun migrateForClient(clientType: String): MallConfig = when (clientType) {
+        "Official", "Bilibili" -> migrate()
+        else -> normalized(MallCatalog(clientType))
+    }
+
     internal fun normalized(catalog: MallCatalog): MallConfig {
-        val first = catalog.keys(buyFirst).filterNot { it in FIXED_OPERATORS }
-        val blocked = catalog.keys(blacklist).filterNot { it in first }
+        val requested = catalog.keys(buyFirst).filterNot { it in FIXED_OPERATORS }
+        // 同名沿用旧规则。不同关键词命中同一商品时保留黑名单，避免删掉「碳」后普通购买也会买碳。
+        val blocked = catalog.keys(blacklist).filterNot { it in requested }
+        val first = requested.filterNot { key -> blocked.any { catalog.overlaps(key, it) } }
         return if (first == buyFirst && blocked == blacklist) this
         else copy(buyFirst = first, blacklist = blocked)
     }
 
     override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> {
-        val catalog = MallCatalog { ctx.itemHelper.getItemInfo(it)?.name }
+        val items = ctx.itemHelper.itemsFor(ctx.clientType)
+        val catalog = MallCatalog(ctx.clientType) { items[it]?.name }
         val current = normalized(catalog)
         val priority = current.buyFirst.map(catalog::nameOf)
         val mergedBlacklist = current.blacklist.map(catalog::nameOf) + FIXED_BLACKLIST_BY_CLIENT[ctx.clientType].orEmpty()

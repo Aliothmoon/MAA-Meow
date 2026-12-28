@@ -727,9 +727,13 @@ class TaskChainState(
 
     /** 旧配置迁移与取值校正，两个解码入口（DataStore 载入与导入备份）共用 */
     private fun List<TaskProfile>.migrated(): List<TaskProfile> = map { profile ->
+        val client = resolveClientType(configuredClientType(profile.chain), lastUsedClientType)
         profile.copy(
             chain = profile.chain.map { node ->
-                val config = node.config.migrate()
+                val config = when (val saved = node.config) {
+                    is MallConfig -> saved.migrateForClient(client)
+                    else -> saved.migrate()
+                }
                 // 旧版存的外置 Maa/resource/ 预设路径一次性改写为 VFS 路径
                 node.copy(
                     config = if (config is InfrastConfig) {

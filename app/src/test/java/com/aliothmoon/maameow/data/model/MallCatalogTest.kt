@@ -141,13 +141,59 @@ class MallCatalogTest {
     }
 
     @Test
-    fun directDispatchUsesClientNamesAndProtectsFixedOperatorsEvenWithoutOpeningPanel() {
-        val names = mapOf("7001" to "Recruitment Permit", "4001" to "LMD", "3401" to "Furniture Part")
-        val helper = mockk<ItemHelper> {
-            every { getItemInfo(any()) } answers {
-                val id = firstArg<String>()
-                names[id]?.let { ItemInfo(id, it) }
+    fun allKnownClientNamesRoundTripAcrossServersWithoutChangingCustomKeywords() {
+        val clients = listOf("Official", "Bilibili", "txwy", "YoStarEN", "YoStarJP", "YoStarKR")
+        val expectedKeys = catalog.items.map { it.key }
+        for (from in clients) {
+            val legacy = MallCatalog(from).items.map { it.name }
+            for (to in clients) {
+                val target = MallCatalog(to)
+                val migrated = empty.copy(buyFirst = legacy + " LMD " + "Gold").migrateForClient(to)
+                assertEquals("$from → $to", expectedKeys + "Gold", migrated.buyFirst)
+                assertEquals(catalog.items.map { it.id }, migrated.buyFirst.dropLast(1).map(target::idOf))
+                assertTrue(target.choices(migrated, MallList.BLACKLIST).isEmpty())
             }
+        }
+        assertEquals(listOf("龙门币"), catalog.keys(listOf("LMD", "龍門幣", "용문폐")))
+        assertEquals(listOf("家具零件"), catalog.keys(listOf("傢俱零件", "家具パーツ", "Furniture Part", "가구 부품")))
+        assertEquals("LMD", MallCatalog("YoStarEN").nameOf("龙门币"))
+    }
+
+    @Test
+    fun partialMatchesKeepBlacklistProtectionInBothDirections() {
+        val saved = MallConfig(
+            buyFirst = listOf("赤金", "碳素", "源岩", "基础", "加急许可", "龙门币"),
+            blacklist = listOf("碳", "固源岩", "作战记录", "LMD"),
+        )
+        val migrated = saved.migrate()
+        assertEquals(listOf("赤金", "加急许可", "龙门币"), migrated.buyFirst)
+        assertEquals(listOf("碳", "固源岩", "作战记录"), migrated.blacklist)
+        assertEquals(migrated, migrated.migrate())
+        val params = Json.parseToJsonElement(saved.toTaskParams(testTaskParamContext()).single().params).jsonObject
+        assertEquals(migrated.buyFirst, params.getValue("buy_first").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(migrated.blacklist, params.getValue("blacklist").jsonArray.take(3).map { it.jsonPrimitive.content })
+    }
+
+    @Test
+    fun conflictsAreEvaluatedInTheClientOfEachProfileAndAgainAtDispatch() {
+        val old = MallConfig(buyFirst = listOf("Carbon Brick"), blacklist = listOf("Carbon Stick"))
+        val en = old.migrateForClient("YoStarEN")
+        assertEquals(listOf("碳素"), en.buyFirst)
+        assertEquals(listOf("碳"), en.blacklist)
+        assertEquals(en, en.migrateForClient("YoStarEN"))
+        assertTrue(en.migrateForClient("Bilibili").buyFirst.isEmpty())
+        val cn = Json.parseToJsonElement(en.toTaskParams(testTaskParamContext()).single().params).jsonObject
+        assertFalse("buy_first" in cn)
+        assertEquals("碳", cn.getValue("blacklist").jsonArray.first().jsonPrimitive.content)
+        val us = Json.parseToJsonElement(en.toTaskParams(testTaskParamContext(clientType = "YoStarEN")).single().params).jsonObject
+        assertEquals("Carbon Brick", us.getValue("buy_first").jsonArray.single().jsonPrimitive.content)
+        assertEquals("Carbon Stick", us.getValue("blacklist").jsonArray.first().jsonPrimitive.content)
+    }
+
+    @Test
+    fun directDispatchUsesClientNamesAndProtectsFixedOperatorsEvenWithoutOpeningPanel() {
+        val helper = mockk<ItemHelper> {
+            every { itemsFor("YoStarEN") } returns mapOf("7001" to ItemInfo("7001", "Updated Permit"))
         }
         val ctx = testTaskParamContext(clientType = "YoStarEN", itemHelper = helper)
         val config = MallConfig(
@@ -156,7 +202,7 @@ class MallCatalogTest {
         )
         val params = Json.parseToJsonElement(config.toTaskParams(ctx).single().params).jsonObject
         fun namesOf(key: String) = params.getValue(key).jsonArray.map { it.jsonPrimitive.content }
-        assertEquals(listOf("LMD", "Recruitment Permit"), namesOf("buy_first"))
+        assertEquals(listOf("LMD", "Updated Permit"), namesOf("buy_first"))
         assertEquals(listOf("Furniture Part", "招募", "Gavial", "Courier", "Dur-nar"), namesOf("blacklist"))
         assertFalse("buy_first" in Json.parseToJsonElement(empty.toTaskParams(ctx).single().params).jsonObject)
     }
