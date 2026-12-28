@@ -35,6 +35,16 @@ class StageAliasMapperTest {
         assertEquals("XX-9", StageAliasMapper.mapToStageCode("xx-9"))
     }
 
+    /** 候选里有更长的代码时，手输的关卡不能被换掉 */
+    @Test
+    fun stageCode_isNotReplacedByLongerCandidate() {
+        val candidates = listOf("1-7", "R8-11", "12-17-HARD", "UR-8")
+        listOf("2-1", "12-17", "R8-1").forEach {
+            assertEquals(it, StageAliasMapper.mapToStageCode(it, candidates))
+        }
+        assertEquals("12-17-HARD", StageAliasMapper.mapToStageCode("12-17-hard", candidates))
+    }
+
     /** Core 区分大小写匹配 SSReopen- 前缀 */
     @Test
     fun ssReopen_keepsCorePrefixCase() {

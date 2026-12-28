@@ -612,7 +612,7 @@ class TaskChainState(
             }
             // 复制链时为每个节点生成新 ID
             val duplicatedChain = source.chain.map {
-                it.copy(id = UUID.randomUUID().toString(), config = it.config.withoutRunRecords())
+                it.copy(id = UUID.randomUUID().toString(), config = it.config.forNewProfile())
             }
             val newProfile = TaskProfile(
                 name = nextProfileName(savedProfiles),

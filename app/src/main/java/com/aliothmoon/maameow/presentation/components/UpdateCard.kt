@@ -595,34 +595,11 @@ private fun AppUpdateProgress(
 ) {
     when (appUpdateState) {
         is UpdateProcessState.Downloading -> {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.update_progress_app_downloading,
-                            appUpdateState.progress.toString()
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = appUpdateState.speed,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CancelDownloadButton(onCancel = onCancel)
-                }
-                LinearProgressIndicator(
-                    progress = { appUpdateState.progress / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            DownloadingProgress(
+                text = stringResource(R.string.update_progress_app_downloading, appUpdateState.progressText()),
+                state = appUpdateState,
+                onCancel = onCancel
+            )
         }
 
         is UpdateProcessState.Installing -> {
@@ -644,6 +621,53 @@ private fun AppUpdateProgress(
         }
 
         else -> {}
+    }
+}
+
+/** 总大小未知时没有百分比，改报已下载量 */
+internal fun UpdateProcessState.Downloading.progressText(): String = when {
+    total > 0 -> "$progress%"
+    downloaded > 0 -> String.format(Locale.US, "%.1f MB", downloaded / (1024.0 * 1024))
+    else -> ""
+}
+
+@Composable
+private fun DownloadingProgress(
+    text: String,
+    state: UpdateProcessState.Downloading,
+    onCancel: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = state.speed,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            CancelDownloadButton(onCancel = onCancel)
+        }
+        if (state.total > 0) {
+            LinearProgressIndicator(
+                progress = { state.progress / 100f },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }
 
@@ -678,34 +702,11 @@ private fun ResourceUpdateProgress(
 ) {
     when (resourceUpdateState) {
         is UpdateProcessState.Downloading -> {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.update_progress_resource_downloading,
-                            resourceUpdateState.progress.toString()
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(
-                        text = resourceUpdateState.speed,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CancelDownloadButton(onCancel = onCancel)
-                }
-                LinearProgressIndicator(
-                    progress = { resourceUpdateState.progress / 100f },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            DownloadingProgress(
+                text = stringResource(R.string.update_progress_resource_downloading, resourceUpdateState.progressText()),
+                state = resourceUpdateState,
+                onCancel = onCancel
+            )
         }
 
         is UpdateProcessState.Extracting -> {

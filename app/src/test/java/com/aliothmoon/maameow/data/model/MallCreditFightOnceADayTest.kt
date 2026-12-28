@@ -41,6 +41,18 @@ class MallCreditFightOnceADayTest {
             .isCreditFightAvailable(today))
     }
 
+    /** 副本给另一个账号时当天要能打；同一档内复制任务则沿用记录 */
+    @Test
+    fun onlyProfileCopyDropsDailyRecords() {
+        val fresh = MallConfig(creditFight = true, visitFriendsOnceADay = true)
+        val done = fresh.copy(
+            creditFightLastDate = today.toString(),
+            visitFriendsLastDate = today.toString(),
+        )
+        assertEquals(fresh, done.forNewProfile())
+        assertEquals(done, done.withoutRunRecords())
+    }
+
     @Test
     fun completedTodayDisablesOnlyCreditFightInCoreParams() {
         val serverToday = ServerTimezone.getYjDate("Official")

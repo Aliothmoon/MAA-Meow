@@ -77,10 +77,8 @@ object StageAliasMapper {
 
         // 2. 检查是否在可用关卡列表中
         availableStages?.let { stages ->
-            // 精确匹配（忽略大小写）
+            // 只认全等：按包含匹配会把 2-1 改成 12-17-HARD
             stages.find { it.equals(upperInput, ignoreCase = true) }?.let { return it }
-            // 包含匹配
-            stages.find { it.uppercase().contains(upperInput) }?.let { return it }
         }
 
         // 3. 返回大写版本（保持用户输入，仅转大写）

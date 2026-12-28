@@ -815,9 +815,9 @@
     <string name="update_cdk_status_expiration_unknown">CDK 만료 날짜를 가져오지 못했습니다</string>
 
     <!-- update progress -->
-    <string name="update_progress_app_downloading">앱 다운로드 중 %1$s%%</string>
+    <string name="update_progress_app_downloading">앱 다운로드 중 %1$s</string>
     <string name="update_progress_app_installing">설치 프로그램 실행 중…</string>
-    <string name="update_progress_resource_downloading">리소스 다운로드 중 %1$s%%</string>
+    <string name="update_progress_resource_downloading">리소스 다운로드 중 %1$s</string>
     <string name="update_progress_resource_extracting">압축 해제 중 %1$s%%</string>
     <string name="update_progress_resource_deferred">다운로드 완료, 작업이 끝나면 자동으로 적용됩니다</string>
     <string name="update_cancel_download_cd">다운로드 취소</string>
@@ -1110,7 +1110,6 @@
     <string name="panel_fight_series_title">연속 전투</string>
     <string name="panel_fight_series_tip">• AUTO:\n스테이지의 최대 연속 전투 배수를 자동으로 인식하여 최대 배수를 유지하며, 이성 회복제 사용 후 이성이 넘치지 않도록 합니다\n\n• 수치 (1~10):\n설정한 배수로 대리 지휘를 실행합니다\n현재 이성이 설정한 배수를 채우기에 부족하면 (예: 5회분만 있는데 6배로 설정) 전투에 진입할 수 없습니다\n또는\n남은 전투 횟수가 설정한 배수를 채우기에 부족해도 (예: 5회만 남았는데 6배로 설정) 전투에 진입할 수 없습니다\n\n• 미변경:\n게임 내 연속 전투 배수 설정을 변경하지 않습니다</string>
     <string name="panel_fight_series_no_switch">미변경</string>
-    <!-- TODO: MaaCore 适配代理倍率 7~10 后删除 -->
     <string name="panel_fight_stage_reset_current">현재/최근</string>
     <string name="panel_fight_stage_reset_ignore">미변경</string>
     <string name="panel_fight_stage_reset_title">미개방 이벤트 스테이지 재설정</string>
@@ -2819,7 +2818,6 @@
     <!-- runtime session log (shown in log panel / history) -->
     <string name="runlog_task_start">작업 실행 시작, 총 %1$d개</string>
     <string name="runlog_task_started">작업 시작됨</string>
-    <!-- TODO: MaaCore 适配代理倍率 7~10 后删除 -->
     <string name="runlog_log_section">-----%1$s-----</string>
     <string name="runlog_depot_plan_invalid_drop">#%1$d: 드롭 아이템 미지정</string>
     <string name="runlog_depot_plan_zero_count">#%1$d: 목표 재고가 0</string>

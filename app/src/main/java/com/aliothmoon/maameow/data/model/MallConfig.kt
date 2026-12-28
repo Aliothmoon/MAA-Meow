@@ -176,6 +176,10 @@ data class MallConfig(
         return listOf(MaaTaskParams(MaaTaskType.MALL, paramsJson.toString()))
     }
 
+    /** 不沿用当日记录，否则另一个账号当天会漏做 */
+    override fun forNewProfile(): MallConfig =
+        copy(visitFriendsLastDate = "", creditFightLastDate = "")
+
     fun isCreditFightAvailable(today: LocalDate): Boolean =
         onceADayAllows(creditFight, creditFightOnceADay, creditFightLastDate, today)
 

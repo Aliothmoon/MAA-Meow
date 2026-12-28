@@ -14,6 +14,9 @@ sealed interface TaskParamProvider {
 
     /** 复制任务或配置档时，去掉只对原任务有意义的完成记录 */
     fun withoutRunRecords(): TaskParamProvider = this
+
+    /** 复制整份配置档时调用，副本多半给另一个账号用 */
+    fun forNewProfile(): TaskParamProvider = withoutRunRecords()
 }
 
 fun interface PreflightLogSink {
