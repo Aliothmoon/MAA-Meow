@@ -10,9 +10,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.aliothmoon.maameow.data.achievement.AchievementEvents
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.model.AwardConfig
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
+import com.aliothmoon.maameow.data.model.MonthlyExchangeStore
 import com.aliothmoon.maameow.data.model.OperProgressConfig
 import com.aliothmoon.maameow.data.model.OperProgressResult
 import com.aliothmoon.maameow.data.model.ReclamationConfig
@@ -319,6 +321,7 @@ class TaskChainState(
                 val copy = src.copy(
                     id = UUID.randomUUID().toString(),
                     name = duplicateTaskName(src.name, current.map { it.name }),
+                    config = src.config.withoutRunRecords(),
                 )
                 current.add(idx + 1, copy)
                 Timber.d("Duplicated node %s → %s (\"%s\")", nodeId, copy.id, copy.name)
@@ -381,11 +384,15 @@ class TaskChainState(
 
     /** 以回调的节点 ID 定位，切换配置后也不会写到另一个信用任务 */
     suspend fun recordCreditFightCompleted(nodeId: String, date: String) {
-        updateMallCompletion(nodeId) { it.copy(creditFightLastDate = date) }
+        updateCompletion<MallConfig>(nodeId) { it.copy(creditFightLastDate = date) }
     }
 
     suspend fun recordVisitFriendsCompleted(nodeId: String, date: String) {
-        updateMallCompletion(nodeId) { it.copy(visitFriendsLastDate = date) }
+        updateCompletion<MallConfig>(nodeId) { it.copy(visitFriendsLastDate = date) }
+    }
+
+    suspend fun recordMonthlyExchangeCompleted(nodeId: String, store: MonthlyExchangeStore, date: String) {
+        updateCompletion<AwardConfig>(nodeId) { it.withExchangeDate(store, date) }
     }
 
     suspend fun recordOperProgress(
@@ -403,10 +410,13 @@ class TaskChainState(
         mutate(others = { chain -> chain.map(update) }) { current -> current.replaceAll { update(it) } }
     }
 
-    private suspend fun updateMallCompletion(nodeId: String, transform: (MallConfig) -> MallConfig) {
+    private suspend inline fun <reified T : TaskParamProvider> updateCompletion(
+        nodeId: String,
+        crossinline transform: (T) -> T,
+    ) {
         val update = { node: TaskChainNode ->
             val config = node.config
-            if (node.id == nodeId && config is MallConfig) {
+            if (node.id == nodeId && config is T) {
                 node.copy(config = transform(config))
             } else node
         }
@@ -601,7 +611,9 @@ class TaskChainState(
                 return@locked null
             }
             // 复制链时为每个节点生成新 ID
-            val duplicatedChain = source.chain.map { it.copy(id = UUID.randomUUID().toString()) }
+            val duplicatedChain = source.chain.map {
+                it.copy(id = UUID.randomUUID().toString(), config = it.config.withoutRunRecords())
+            }
             val newProfile = TaskProfile(
                 name = nextProfileName(savedProfiles),
                 chain = duplicatedChain,

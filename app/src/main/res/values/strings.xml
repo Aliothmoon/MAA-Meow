@@ -1390,6 +1390,19 @@
     <string name="panel_award_special_access">领取周年赠送月卡奖励</string>
     <string name="panel_award_sign_in_event">领取限时签到活动奖励</string>
     <string name="panel_award_sign_in_event_tip">仅支持常见横向版型；其他版型不支持，可能无法正常运作</string>
+    <string name="panel_award_green_store">每月兑换绿票商店</string>
+    <string name="panel_award_green_floor1">第一层全部购买</string>
+    <string name="panel_award_green_floor2_headhunting">第二层寻访凭证</string>
+    <string name="panel_award_green_floor2_recruitment">第二层招聘许可</string>
+    <string name="panel_award_yellow_store">每月兑换黄票商店</string>
+    <string name="panel_award_yellow_headhunting">寻访凭证</string>
+    <string name="panel_award_yellow_module">模组数据块</string>
+    <string name="panel_award_yellow_store_warning">寻访凭证每月买空共需 258 张黄票；模组数据块每个 20 张，每月最多 4 个，共 80 张。\n先兑换寻访凭证，再兑换模组数据块；黄票不足以买空寻访凭证时，两种都不兑换。\n兑换时不会预留黄票。是否开启每月兑换？</string>
+    <string name="panel_award_red_store">每月兑换红票商店的模组数据块</string>
+    <string name="panel_award_monthly_exchange_tip">兑换完成后本月不再重复进商店，凭证不足时下次运行接着换\n完成记录跟着任务走，多个账号请分别建任务或配置</string>
+    <string name="award_store_green_ticket">绿票商店</string>
+    <string name="award_store_yellow_ticket">黄票商店</string>
+    <string name="award_store_red_ticket">红票商店</string>
 
     <!-- panel: depot -->
     <string name="panel_depot_item_count">共 %1$d 种物品</string>
@@ -1426,8 +1439,12 @@
     <string name="mini_game_tip_ss_store">请在活动商店页面开始。\n不买无限池。</string>
     <string name="mini_game_name_green_ticket_store">绿票商店</string>
     <string name="mini_game_tip_green_ticket_store">1层全买。\n2层买寻访凭证和招聘许可。</string>
-    <string name="mini_game_name_yellow_ticket_store">黄票商店</string>
+    <string name="mini_game_name_yellow_ticket_store">黄票商店寻访凭证</string>
     <string name="mini_game_tip_yellow_ticket_store">请确保自己至少有258张黄票。</string>
+    <string name="mini_game_name_yellow_ticket_module">黄票商店模组数据块</string>
+    <string name="mini_game_tip_yellow_ticket_module">每个 20 张黄票。\n每月最多 4 个。\n能买几个买几个。</string>
+    <string name="mini_game_name_red_ticket_store">红票商店</string>
+    <string name="mini_game_tip_red_ticket_store">只买模组数据块。\n每月最多 4 个。\n能买几个买几个。</string>
     <string name="mini_game_name_ra_store">生息演算商店</string>
     <string name="mini_game_tip_ra_store">请在活动商店页面开始。</string>
     <string name="mini_game_name_secret_front">隐秘战线</string>
@@ -2841,6 +2858,10 @@
     <string name="runlog_depot_skipped_activity">当前有活动进行中，已跳过库存保持</string>
     <string name="runlog_depot_skipped_resource">当前处于资源收集限时全天开放期间，已跳过库存保持</string>
     <string name="runlog_depot_sorted_by_progress">已按库存达成率从低到高排序执行</string>
+    <string name="runlog_award_exchange_completed">%1$s：本月兑换完成</string>
+    <string name="runlog_award_exchange_skipped">%1$s：本月已兑换完成，跳过</string>
+    <string name="runlog_award_exchange_underfunded">%1$s：凭证不足，下次运行时继续兑换</string>
+    <string name="runlog_award_exchange_unrecognized">%1$s：未识别到凭证数量，本次不兑换</string>
     <string name="runlog_copilot_start">开始执行自动战斗</string>
     <string name="runlog_copilot_started">自动战斗开始运行</string>
     <string name="runlog_service_connecting">服务正在启动中，请稍后再试</string>

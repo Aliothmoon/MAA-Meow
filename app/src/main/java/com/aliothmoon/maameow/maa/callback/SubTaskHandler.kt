@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.data.model.DepotMaintainConfig
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogLevel
+import com.aliothmoon.maameow.data.model.MonthlyExchangeStore
 import com.aliothmoon.maameow.data.model.RecruitCombination
 import com.aliothmoon.maameow.data.model.RecruitOper
 import com.aliothmoon.maameow.data.model.RecruitOperOwnership
@@ -594,8 +595,47 @@ class SubTaskHandler(
                         }
                     }
                 }
+
+                "Award" -> onMonthlyExchange(task, details.getIntValue("taskid", 0))
             }
         }
+    }
+
+    /** 对齐 WPF AwardTaskUserControlModel.ProcSubTaskMsg；凭证不足不算完成，下次接着换 */
+    private fun onMonthlyExchange(task: String?, taskId: Int) {
+        val (store, messageRes) = when (task) {
+            "MonthlyGreenTicketCompleted" ->
+                MonthlyExchangeStore.GREEN_TICKET to R.string.runlog_award_exchange_completed
+
+            "MonthlyYellowTicketCompleted" ->
+                MonthlyExchangeStore.YELLOW_TICKET to R.string.runlog_award_exchange_completed
+
+            "MonthlyRedTicketCompleted" ->
+                MonthlyExchangeStore.RED_TICKET to R.string.runlog_award_exchange_completed
+
+            "MonthlyGreenTicketUnderfunded" ->
+                MonthlyExchangeStore.GREEN_TICKET to R.string.runlog_award_exchange_underfunded
+
+            "MonthlyYellowTicketUnderfunded" ->
+                MonthlyExchangeStore.YELLOW_TICKET to R.string.runlog_award_exchange_underfunded
+
+            "MonthlyRedTicketUnderfunded" ->
+                MonthlyExchangeStore.RED_TICKET to R.string.runlog_award_exchange_underfunded
+
+            "MonthlyYellowTicketBalanceUnrecognized" ->
+                MonthlyExchangeStore.YELLOW_TICKET to R.string.runlog_award_exchange_unrecognized
+
+            else -> return
+        }
+        val completed = messageRes == R.string.runlog_award_exchange_completed
+        append(
+            resources.getString(messageRes, resources.getString(store.nameRes)),
+            if (completed) LogLevel.SUCCESS else LogLevel.WARNING,
+        )
+        if (!completed) return
+        val nodeId = statusTracker.getNodeId(taskId) ?: return
+        val date = runningYjDate()
+        ioScope.launch { chainState.recordMonthlyExchangeCompleted(nodeId, store, date) }
     }
 
     /** 按本次会话的服务器换日，运行中切到别的服务器的 Profile 也不受影响 */

@@ -277,4 +277,28 @@ class MiniGameTextRegistryTest {
         )
         assertEquals(MiniGameTextRegistry.EMPTY_TIP, result)
     }
+
+    /** v6.24.0 新增的两项牛杂，热更以 Key 下发 */
+    @Test
+    fun monthlyStoreEntries_resolveByKeyAndByValue() {
+        listOf(
+            Triple(
+                "Toolbox.MiniGame.Name.YellowTicketModuleDataBlock",
+                "YellowTicketModuleDataBlock@Store@Begin",
+                R.string.mini_game_name_yellow_ticket_module to R.string.mini_game_tip_yellow_ticket_module,
+            ),
+            Triple(
+                "Toolbox.MiniGame.Name.RedTicketStore",
+                "Monthly@RedTicket@Store@Begin",
+                R.string.mini_game_name_red_ticket_store to R.string.mini_game_tip_red_ticket_store,
+            ),
+        ).forEach { (key, value, texts) ->
+            val name = UiText.Resource(texts.first)
+            assertEquals(name, MiniGameTextRegistry.resolveDisplay("内联", key, value))
+            assertEquals(name, MiniGameTextRegistry.resolveDisplay(null, null, value))
+            val tip = UiText.Resource(texts.second)
+            assertEquals(tip, MiniGameTextRegistry.resolveTip("内联", "$key.Tip", name, key, value))
+            assertEquals(tip, MiniGameTextRegistry.resolveTip(null, null, name, null, value))
+        }
+    }
 }

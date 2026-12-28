@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.coVerifyEventually
 import com.aliothmoon.maameow.data.model.LogLevel
+import com.aliothmoon.maameow.data.model.MonthlyExchangeStore
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.repository.DepotRepository
@@ -301,6 +302,47 @@ class SubTaskHandlerInfrastMallTest {
         mallHandler.onSubTaskCompleted(completed("StageDrops-Stars-3", chain = "Fight"))
         mallHandler.onSubTaskCompleted(completed("StageDrops-Stars-3", taskId = 799))
         coVerify(exactly = 0) { chainState.recordCreditFightCompleted(any(), any()) }
+    }
+
+    // ==================== 每月兑换 ====================
+
+    @Test
+    fun monthlyExchangeCompleted_recordsStoreAndServerDate() {
+        stubServerDates()
+        mapOf(
+            "MonthlyGreenTicketCompleted" to MonthlyExchangeStore.GREEN_TICKET,
+            "MonthlyYellowTicketCompleted" to MonthlyExchangeStore.YELLOW_TICKET,
+            "MonthlyRedTicketCompleted" to MonthlyExchangeStore.RED_TICKET,
+        ).forEach { (task, store) ->
+            mallHandler.onSubTaskCompleted(completed(task, chain = "Award"))
+            coVerifyEventually(exactly = 1, timeoutMs = 3000) {
+                chainState.recordMonthlyExchangeCompleted("mall-node-114514", store, officialDate.toString())
+            }
+        }
+    }
+
+    /** 没换完的不能记成完成，否则当月不再继续 */
+    @Test
+    fun unfinishedMonthlyExchange_onlyWarns() {
+        stubServerDates()
+        every { resources.getString(R.string.award_store_yellow_ticket) } returns "黄票商店"
+        every { resources.getString(R.string.award_store_red_ticket) } returns "红票商店"
+        every { resources.getString(R.string.runlog_award_exchange_underfunded, any()) } answers {
+            "${secondArg<Array<Any>>()[0]}：凭证不足"
+        }
+        every { resources.getString(R.string.runlog_award_exchange_unrecognized, any()) } answers {
+            "${secondArg<Array<Any>>()[0]}：未识别"
+        }
+        listOf(
+            "MonthlyRedTicketUnderfunded",
+            "MonthlyYellowTicketBalanceUnrecognized",
+            "MonthlyYellowTicketSelected",
+        ).forEach { handler.onSubTaskCompleted(completed(it, chain = "Award")) }
+
+        verify(exactly = 1) { logger.append("红票商店：凭证不足", LogLevel.WARNING) }
+        verify(exactly = 1) { logger.append("黄票商店：未识别", LogLevel.WARNING) }
+        verify(exactly = 2) { logger.append(any<String>(), any(), any()) }
+        coVerify(exactly = 0) { chainState.recordMonthlyExchangeCompleted(any(), any(), any()) }
     }
 
     // ==================== 材料合成 ====================

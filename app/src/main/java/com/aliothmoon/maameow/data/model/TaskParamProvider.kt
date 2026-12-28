@@ -11,6 +11,9 @@ sealed interface TaskParamProvider {
 
     /** 旧档字段归位，读配置时调用；默认无需迁移 */
     fun migrate(): TaskParamProvider = this
+
+    /** 复制任务或配置档时，去掉只对原任务有意义的完成记录 */
+    fun withoutRunRecords(): TaskParamProvider = this
 }
 
 fun interface PreflightLogSink {

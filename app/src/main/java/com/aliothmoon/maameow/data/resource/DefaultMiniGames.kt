@@ -51,6 +51,16 @@ object DefaultMiniGames {
             R.string.mini_game_tip_yellow_ticket_store
         ),
         DefaultMiniGameEntry(
+            R.string.mini_game_name_yellow_ticket_module,
+            "YellowTicketModuleDataBlock@Store@Begin",
+            R.string.mini_game_tip_yellow_ticket_module
+        ),
+        DefaultMiniGameEntry(
+            R.string.mini_game_name_red_ticket_store,
+            "Monthly@RedTicket@Store@Begin",
+            R.string.mini_game_tip_red_ticket_store
+        ),
+        DefaultMiniGameEntry(
             R.string.mini_game_name_ra_store,
             "RA@Store@Begin",
             R.string.mini_game_tip_ra_store

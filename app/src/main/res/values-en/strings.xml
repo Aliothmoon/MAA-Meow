@@ -1335,6 +1335,19 @@
     <string name="panel_award_special_access">Collect Special Access rewards</string>
     <string name="panel_award_sign_in_event">Collect limited-time sign-in event rewards</string>
     <string name="panel_award_sign_in_event_tip">Only the common horizontal layout is supported; other layouts may not work</string>
+    <string name="panel_award_green_store">Monthly Green Ticket Store exchange</string>
+    <string name="panel_award_green_floor1">Buy everything on the 1st floor</string>
+    <string name="panel_award_green_floor2_headhunting">Headhunting Permits on the 2nd floor</string>
+    <string name="panel_award_green_floor2_recruitment">Recruitment Permits on the 2nd floor</string>
+    <string name="panel_award_yellow_store">Monthly Yellow Ticket Store exchange</string>
+    <string name="panel_award_yellow_headhunting">Headhunting Permits</string>
+    <string name="panel_award_yellow_module">Module Data Blocks</string>
+    <string name="panel_award_yellow_store_warning">Buying out the Headhunting Permits takes 258 yellow tickets each month. Module Data Blocks cost 20 each, up to 4 per month (80 yellow tickets).\nMAA buys the permits first, then the blocks. If there aren’t enough yellow tickets to buy out the permits, it buys neither.\nMAA won’t keep any tickets in reserve. Enable monthly exchange?</string>
+    <string name="panel_award_red_store">Monthly Module Data Block exchange in the Red Ticket Store</string>
+    <string name="panel_award_monthly_exchange_tip">Once the exchange is complete, the store is skipped for the rest of the month; if certificates run short, the next run continues it\nCompletion is recorded per task, so add a separate task or profile for each account</string>
+    <string name="award_store_green_ticket">Green Ticket Store</string>
+    <string name="award_store_yellow_ticket">Yellow Ticket Store</string>
+    <string name="award_store_red_ticket">Red Ticket Store</string>
 
     <!-- panel: depot -->
     <string name="panel_depot_item_count">%1$d item types</string>
@@ -1371,8 +1384,12 @@
     <string name="mini_game_tip_ss_store">Please start from the event shop page.\nWon\'t buy items with unlimited purchase quantities.</string>
     <string name="mini_game_name_green_ticket_store">Green Ticket Store</string>
     <string name="mini_game_tip_green_ticket_store">Buy everything on the 1st floor.\nBuy Headhunting Permits and Recruitment Permits on the 2nd floor.</string>
-    <string name="mini_game_name_yellow_ticket_store">Yellow Ticket Store</string>
+    <string name="mini_game_name_yellow_ticket_store">Yellow Ticket Headhunting Permit</string>
     <string name="mini_game_tip_yellow_ticket_store">Please ensure you have at least 258 yellow tickets.</string>
+    <string name="mini_game_name_yellow_ticket_module">Yellow Ticket Module Data Block</string>
+    <string name="mini_game_tip_yellow_ticket_module">Each costs 20 yellow tickets.\nUp to 4 per month.\nBuys as many as you can afford.</string>
+    <string name="mini_game_name_red_ticket_store">Red Ticket Store</string>
+    <string name="mini_game_tip_red_ticket_store">Buys only Module Data Blocks.\nUp to 4 per month.\nBuys as many as you can afford.</string>
     <string name="mini_game_name_ra_store">Reclamation Algorithm Shop</string>
     <string name="mini_game_tip_ra_store">Please start from the event shop page.</string>
     <string name="mini_game_name_secret_front">Hidden Front</string>
@@ -2783,6 +2800,10 @@
     <string name="runlog_depot_skipped_activity">An event is in progress; Depot Maintain skipped</string>
     <string name="runlog_depot_skipped_resource">The resource collection event is active; Depot Maintain skipped</string>
     <string name="runlog_depot_sorted_by_progress">Plans queued in ascending order of inventory progress</string>
+    <string name="runlog_award_exchange_completed">%1$s: monthly exchange complete</string>
+    <string name="runlog_award_exchange_skipped">%1$s: already exchanged this month, skipped</string>
+    <string name="runlog_award_exchange_underfunded">%1$s: not enough certificates, the next run will continue the exchange</string>
+    <string name="runlog_award_exchange_unrecognized">%1$s: could not read the certificate count, nothing was exchanged this time</string>
     <string name="runlog_copilot_start">Starting auto-battle</string>
     <string name="runlog_copilot_started">Auto-battle started</string>
     <string name="runlog_service_connecting">Service is starting, please try again later</string>

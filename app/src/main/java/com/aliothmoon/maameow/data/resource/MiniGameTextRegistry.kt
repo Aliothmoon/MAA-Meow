@@ -17,6 +17,8 @@ object MiniGameTextRegistry {
         "Toolbox.MiniGame.Name.SsStore" -> R.string.mini_game_name_ss_store
         "Toolbox.MiniGame.Name.GreenTicketStore" -> R.string.mini_game_name_green_ticket_store
         "Toolbox.MiniGame.Name.YellowTicketStore" -> R.string.mini_game_name_yellow_ticket_store
+        "Toolbox.MiniGame.Name.YellowTicketModuleDataBlock" -> R.string.mini_game_name_yellow_ticket_module
+        "Toolbox.MiniGame.Name.RedTicketStore" -> R.string.mini_game_name_red_ticket_store
         "Toolbox.MiniGame.Name.RAStore" -> R.string.mini_game_name_ra_store
         "Toolbox.MiniGame.SecretFront" -> R.string.mini_game_name_secret_front
         "Toolbox.MiniGame.AutoRaisePotential" -> R.string.mini_game_name_auto_raise_potential
@@ -42,6 +44,8 @@ object MiniGameTextRegistry {
         "Toolbox.MiniGame.Name.SsStore.Tip" -> R.string.mini_game_tip_ss_store
         "Toolbox.MiniGame.Name.GreenTicketStore.Tip" -> R.string.mini_game_tip_green_ticket_store
         "Toolbox.MiniGame.Name.YellowTicketStore.Tip" -> R.string.mini_game_tip_yellow_ticket_store
+        "Toolbox.MiniGame.Name.YellowTicketModuleDataBlock.Tip" -> R.string.mini_game_tip_yellow_ticket_module
+        "Toolbox.MiniGame.Name.RedTicketStore.Tip" -> R.string.mini_game_tip_red_ticket_store
         "Toolbox.MiniGame.Name.RAStore.Tip" -> R.string.mini_game_tip_ra_store
         "Toolbox.MiniGame.SecretFront.Tip" -> R.string.mini_game_tip_secret_front
         "Toolbox.MiniGame.AutoRaisePotential.Tip" -> R.string.mini_game_tip_auto_raise_potential
@@ -68,6 +72,8 @@ object MiniGameTextRegistry {
         "SS@Store@Begin" -> R.string.mini_game_name_ss_store
         "GreenTicket@Store@Begin" -> R.string.mini_game_name_green_ticket_store
         "YellowTicket@Store@Begin" -> R.string.mini_game_name_yellow_ticket_store
+        "YellowTicketModuleDataBlock@Store@Begin" -> R.string.mini_game_name_yellow_ticket_module
+        "Monthly@RedTicket@Store@Begin" -> R.string.mini_game_name_red_ticket_store
         "RA@Store@Begin" -> R.string.mini_game_name_ra_store
         "MiniGame@SecretFront" -> R.string.mini_game_name_secret_front
         "MiniGame@AutoRaisePotential", "MiniGame@AutoRaisePotential@Begin" ->
@@ -102,6 +108,8 @@ object MiniGameTextRegistry {
         "SS@Store@Begin" -> R.string.mini_game_tip_ss_store
         "GreenTicket@Store@Begin" -> R.string.mini_game_tip_green_ticket_store
         "YellowTicket@Store@Begin" -> R.string.mini_game_tip_yellow_ticket_store
+        "YellowTicketModuleDataBlock@Store@Begin" -> R.string.mini_game_tip_yellow_ticket_module
+        "Monthly@RedTicket@Store@Begin" -> R.string.mini_game_tip_red_ticket_store
         "RA@Store@Begin" -> R.string.mini_game_tip_ra_store
         "MiniGame@SecretFront" -> R.string.mini_game_tip_secret_front
         "MiniGame@AutoRaisePotential", "MiniGame@AutoRaisePotential@Begin" ->
