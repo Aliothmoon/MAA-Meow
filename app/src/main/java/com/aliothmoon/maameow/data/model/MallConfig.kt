@@ -147,19 +147,25 @@ data class MallConfig(
 
     override fun migrate(): MallConfig = normalized(DEFAULT_CATALOG)
 
-    // 同一对物品在不同服未必有子串冲突，读档时要用该配置自己的客户端。
-    internal fun migrateForClient(clientType: String): MallConfig = when (clientType) {
-        "Official", "Bilibili" -> migrate()
+    // 没有唤醒节点时，服务器取决于运行时会话。读档只处理别名和同名重复项。
+    internal fun migrateForClient(clientType: String?): MallConfig = when {
+        clientType == null || clientType !in WakeUpConfig.CLIENT_TYPES -> canonicalized(DEFAULT_CATALOG)
+        clientType == "Official" || clientType == "Bilibili" -> migrate()
         else -> normalized(MallCatalog(clientType))
     }
 
-    internal fun normalized(catalog: MallCatalog): MallConfig {
+    private fun canonicalized(catalog: MallCatalog): MallConfig {
         val requested = catalog.keys(buyFirst).filterNot { it in FIXED_OPERATORS }
-        // 同名沿用旧规则。不同关键词命中同一商品时保留黑名单，避免删掉「碳」后普通购买也会买碳。
         val blocked = catalog.keys(blacklist).filterNot { it in requested }
-        val first = requested.filterNot { key -> blocked.any { catalog.overlaps(key, it) } }
-        return if (first == buyFirst && blocked == blacklist) this
-        else copy(buyFirst = first, blacklist = blocked)
+        return if (requested == buyFirst && blocked == blacklist) this
+        else copy(buyFirst = requested, blacklist = blocked)
+    }
+
+    internal fun normalized(catalog: MallCatalog): MallConfig {
+        val current = canonicalized(catalog)
+        // 不同关键词命中同一商品时保留黑名单，避免删掉「碳」后普通购买也会买碳。
+        val first = current.buyFirst.filterNot { key -> current.blacklist.any { catalog.overlaps(key, it) } }
+        return if (first == current.buyFirst) current else current.copy(buyFirst = first)
     }
 
     override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> {

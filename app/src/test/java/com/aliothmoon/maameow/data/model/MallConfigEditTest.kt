@@ -73,6 +73,15 @@ class MallConfigEditTest {
     }
 
     @Test
+    fun settingsAndRejectedEditsDoNotPersistTemporaryClientFiltering() {
+        val saved = MallConfig(buyFirst = listOf("碳素"), blacklist = listOf("碳"))
+        val result = saved.applyEdits(edit { copy(visitFriends = false) }, add(MallList.PRIORITY, "碳素"))
+        assertEquals(saved.copy(visitFriends = false), result)
+        assertEquals(emptyList<String>(), result.normalized(catalog).buyFirst)
+        assertEquals(listOf("碳素"), result.normalized(MallCatalog("YoStarEN")).buyFirst)
+    }
+
+    @Test
     fun dropReordersSurvivorsWithoutRestoringRemovedRowsOrLosingNewOnes() {
         val original = listOf("招聘许可", "龙门币", "赤金")
         val drop = edit { reorderPriority(original, listOf("赤金", "招聘许可", "龙门币")) }

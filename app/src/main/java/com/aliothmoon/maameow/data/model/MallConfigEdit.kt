@@ -8,7 +8,13 @@ class MallConfigEdit internal constructor(
 ) {
     internal fun applyTo(latest: MallConfig, activeClient: String): MallConfig {
         if (clientType != activeClient) return latest
-        return change(latest.normalized(catalog))
+        val current = latest.normalized(catalog)
+        val edited = change(current)
+        // 切换设置或拒绝过期操作时，不把当前服隐藏的商品从档案中删掉。
+        if (current !== latest && edited.buyFirst == current.buyFirst && edited.blacklist == current.blacklist) {
+            return edited.copy(buyFirst = latest.buyFirst, blacklist = latest.blacklist)
+        }
+        return edited
     }
 }
 

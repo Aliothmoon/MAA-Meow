@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.model
 
+import com.aliothmoon.maameow.data.preferences.migrated
 import com.aliothmoon.maameow.data.resource.ItemHelper
 import com.aliothmoon.maameow.data.resource.ItemInfo
 import io.mockk.every
@@ -188,6 +189,26 @@ class MallCatalogTest {
         val us = Json.parseToJsonElement(en.toTaskParams(testTaskParamContext(clientType = "YoStarEN")).single().params).jsonObject
         assertEquals("Carbon Brick", us.getValue("buy_first").jsonArray.single().jsonPrimitive.content)
         assertEquals("Carbon Stick", us.getValue("blacklist").jsonArray.first().jsonPrimitive.content)
+    }
+
+    @Test
+    fun profileWithoutWakeUpKeepsBothCarbonItemsAcrossReloadsUntilTheServerIsKnown() {
+        val old = MallConfig(buyFirst = listOf("Carbon Brick", "碳素", "LMD"), blacklist = listOf("Carbon Stick", "龙门币"))
+        val shop = TaskChainNode(name = "Mall", config = old)
+        fun profile(client: String?): TaskProfile {
+            val wakeUp = client?.let { TaskChainNode(name = "WakeUp", enabled = false, config = WakeUpConfig(clientType = it)) }
+            return TaskProfile(name = client ?: "shared", chain = listOfNotNull(wakeUp, shop))
+        }
+        val profiles = listOf(profile("Official"), profile(null), profile("YoStarEN")).migrated()
+        val reloaded = Json.decodeFromString<List<TaskProfile>>(Json.encodeToString(profiles)).migrated()
+        assertEquals(profiles, reloaded)
+        val (cn, shared, en) = reloaded.map { it.chain.last().config as MallConfig }
+        assertEquals(listOf("龙门币"), cn.buyFirst)
+        assertEquals(listOf("碳素", "龙门币"), shared.buyFirst)
+        assertEquals(listOf("碳"), shared.blacklist)
+        assertEquals(en, shared)
+        assertEquals(cn, shared.normalized(MallCatalog("Official")))
+        assertEquals(en, shared.normalized(MallCatalog("YoStarEN")))
     }
 
     @Test
