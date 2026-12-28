@@ -73,7 +73,7 @@ class ItemHelper(
      *
      * 只在同一资源档内沿用上次成功的数据。换服失败时不可沿用旧服的商品名。
      *
-     * @return 是否拿到了非空索引
+     * @return 是否读到了当前资源档的非空原始索引
      */
     fun load(clientType: String = DEFAULT_CLIENT): Boolean {
         val client = ClientResourceProfile.metadataClient(clientType)
@@ -81,7 +81,10 @@ class ItemHelper(
         val base = readIndex(INDEX_JSON)
         val global = client in GLOBAL_CLIENTS
         val local = if (global) readIndex("global/$client/resource/$INDEX_JSON") else base
-        if (local.isEmpty() && sameClient && _clientIndex.value.entries.isNotEmpty()) return false
+        // 同服重试时，原表加载失败不要降级已有翻译，两份都失败也不要清空仅有的根表。
+        if (sameClient && local.isEmpty() && (base.isEmpty() || _clientIndex.value.entries.isNotEmpty())) {
+            return false
+        }
 
         _clientIndex.value = ClientIndex(client, local)
         val parsed = if (global) base + local else base

@@ -120,6 +120,25 @@ class ItemHelperTest {
     }
 
     @Test
+    fun retryKeepsBaseOnlyItemsAndDropsUntilTheClientChanges() {
+        val helper = helper()
+        writeIndex(baseDir, "30011" to "源岩")
+        assertFalse(helper.load("YoStarEN"))
+        assertEquals("源岩", helper.getItemInfo("30011")?.name)
+        assertTrue(helper.itemsFor("YoStarEN").isEmpty())
+
+        File(baseDir, INDEX_JSON).writeText("{broken")
+        assertFalse(helper.load("YoStarEN"))
+        assertEquals("源岩", helper.getItemInfo("30011")?.name)
+        assertEquals(listOf("30011"), helper.dropItems.value.map { it.id })
+        assertTrue(helper.itemsFor("YoStarEN").isEmpty())
+
+        assertFalse(helper.load("YoStarJP"))
+        assertTrue(helper.items.value.isEmpty())
+        assertTrue(helper.dropItems.value.isEmpty())
+    }
+
+    @Test
     fun clientIndexDoesNotSubstituteBaseNamesForMissingTranslations() {
         val helper = helper()
         writeIndex(baseDir, "30011" to "源岩", "4001" to "龙门币")
