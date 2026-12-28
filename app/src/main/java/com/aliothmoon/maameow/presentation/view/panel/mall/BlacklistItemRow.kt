@@ -1,10 +1,13 @@
 package com.aliothmoon.maameow.presentation.view.panel.mall
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Card
@@ -36,9 +39,12 @@ fun BlacklistItemRow(item: String, itemId: String?, enabled: Boolean, onRemove: 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(start = 2.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 与上方优先购买的图标和商品名对齐，黑名单不提供拖动操作。
+            Spacer(Modifier.width(MallDragHandleSize))
             MallItemLabel(item, itemId, enabled, Modifier.weight(1f))
             // 删除按钮
             IconButton(

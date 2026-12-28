@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.aliothmoon.maameow.R
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 
+internal val MallDragHandleSize = 32.dp
+
 @Composable
 fun ReorderableCollectionItemScope.PriorityItemRow(
     item: String,
@@ -70,7 +72,7 @@ fun ReorderableCollectionItemScope.PriorityItemRow(
                     MaterialTheme.colorScheme.outlineVariant
                 },
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(MallDragHandleSize)
                     .draggableHandle(
                         enabled = enabled,
                         onDragStarted = { onDragStarted() },

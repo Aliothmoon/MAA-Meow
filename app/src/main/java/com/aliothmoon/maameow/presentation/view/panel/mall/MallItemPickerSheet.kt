@@ -163,12 +163,7 @@ private fun SheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(
-                        when (target) {
-                            MallList.PRIORITY -> R.string.panel_mall_picker_priority
-                            MallList.BLACKLIST -> R.string.panel_mall_picker_blacklist
-                        },
-                    ),
+                    target.pickerTitle(),
                     modifier = Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,

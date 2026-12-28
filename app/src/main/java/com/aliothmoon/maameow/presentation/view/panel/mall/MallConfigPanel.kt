@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,7 +161,7 @@ private fun MallConfigTabs(
                     onDraggingChanged = { isDraggingPriority = it }
                 )
 
-                1 -> MallAdvancedTab(current, catalog, onConfigChange, onAddItem)
+                1 -> MallAdvancedTab(current, onConfigChange)
             }
         }
     }
@@ -350,7 +351,6 @@ private fun MallGeneralTab(
     // 拖拽中先改本地顺序，松手再落盘
     // 不能带 key：拖拽回调被 pointerInput 长期持有，重建会写到旧 state
     var priorityItems by remember { mutableStateOf(config.buyFirst) }
-    var tipExpanded by remember { mutableStateOf(false) }
 
     // 同理，落盘回调要取最新值；其余回调随重组更新，用不着
     val currentConfig by rememberUpdatedState(config)
@@ -374,7 +374,7 @@ private fun MallGeneralTab(
 
     LazyColumn(
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(end = 12.dp, bottom = 8.dp)
     ) {
@@ -388,26 +388,10 @@ private fun MallGeneralTab(
             )
         }
         item(key = "mall_priority_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.panel_mall_priority_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ExpandableTipIcon(
-                        expanded = tipExpanded,
-                        onExpandedChange = { tipExpanded = it })
-                }
-                ExpandableTipContent(
-                    visible = tipExpanded,
-                    tipText = stringResource(R.string.panel_mall_priority_reorder_tip)
-                )
-            }
+            MallListHeader(
+                title = stringResource(R.string.panel_mall_priority_title),
+                tip = stringResource(R.string.panel_mall_priority_reorder_tip),
+            )
         }
         if (!config.shopping) {
             item(key = "mall_priority_shopping_hint") {
@@ -469,29 +453,14 @@ private fun MallGeneralTab(
         item(key = "mall_priority_add") {
             MallAddItemButton(config, catalog, MallList.PRIORITY, onAddItem)
         }
-        item(key = "mall_info") {
-            MallInfoText()
+        item(key = "mall_blacklist_divider") {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
         }
-    }
-}
-
-@Composable
-private fun MallAdvancedTab(
-    config: MallConfig,
-    catalog: MallCatalog,
-    onConfigChange: (MallConfig) -> Unit,
-    onAddItem: (MallList) -> Unit,
-) {
-    LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(end = 12.dp, bottom = 8.dp)
-    ) {
         item(key = "mall_blacklist_header") {
-            BlacklistHeader()
-        }
-        if (!config.shopping) {
-            item(key = "mall_blacklist_shopping_hint") { ShoppingDisabledHint() }
+            MallListHeader(
+                title = stringResource(R.string.panel_mall_blacklist_title),
+                tip = stringResource(R.string.panel_mall_blacklist_tip),
+            )
         }
         if (config.blacklist.isEmpty()) {
             item(key = "mall_blacklist_empty") {
@@ -521,12 +490,21 @@ private fun MallAdvancedTab(
         item(key = "mall_blacklist_add") {
             MallAddItemButton(config, catalog, MallList.BLACKLIST, onAddItem)
         }
-        item(key = "mall_advanced_divider") {
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 8.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-                thickness = 0.5.dp
-            )
+        item(key = "mall_info") {
+            MallInfoText()
+        }
+    }
+}
+
+@Composable
+private fun MallAdvancedTab(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(end = 12.dp, bottom = 8.dp)
+    ) {
+        if (!config.shopping) {
+            item(key = "mall_advanced_shopping_hint") { ShoppingDisabledHint() }
         }
         item(key = "mall_advanced_options") {
             AdvancedOptionsSection(config, onConfigChange)
@@ -572,8 +550,8 @@ private fun MallInfoText() {
 }
 
 @Composable
-private fun BlacklistHeader() {
-    var tipExpanded by remember { mutableStateOf(false) }
+private fun MallListHeader(title: String, tip: String) {
+    var tipExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
@@ -581,15 +559,13 @@ private fun BlacklistHeader() {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                stringResource(R.string.panel_mall_blacklist_title),
+                title,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
             )
             ExpandableTipIcon(expanded = tipExpanded, onExpandedChange = { tipExpanded = it })
         }
-        ExpandableTipContent(
-            visible = tipExpanded,
-            tipText = stringResource(R.string.panel_mall_blacklist_tip)
-        )
+        ExpandableTipContent(visible = tipExpanded, tipText = tip)
     }
 }

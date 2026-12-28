@@ -1,6 +1,5 @@
 package com.aliothmoon.maameow.presentation.view.panel.mall
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,15 +8,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +31,12 @@ import com.aliothmoon.maameow.data.model.MallList
 import com.aliothmoon.maameow.presentation.components.ItemIcon
 
 @Composable
+internal fun MallList.pickerTitle(): String = when (this) {
+    MallList.PRIORITY -> stringResource(R.string.panel_mall_picker_priority)
+    MallList.BLACKLIST -> stringResource(R.string.panel_mall_picker_blacklist)
+}
+
+@Composable
 internal fun MallAddItemButton(
     config: MallConfig,
     catalog: MallCatalog,
@@ -35,15 +44,18 @@ internal fun MallAddItemButton(
     onAddItem: (MallList) -> Unit,
 ) {
     val enabled = remember(config, catalog, target) { catalog.items.any { catalog.canAdd(config, target, it) } }
-    OutlinedButton(
+    // 两个同名入口固定用蓝、红区分，在动态配色下也保持白字对比度。
+    val background = when (target) {
+        MallList.PRIORITY -> Color(0xFF2B6BCA)
+        MallList.BLACKLIST -> Color(0xFFD32F2F)
+    }
+    val destination = target.pickerTitle()
+    Button(
         onClick = { onAddItem(target) },
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().semantics { onClick(label = destination, action = null) },
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(
-            1.dp,
-            if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = Color.White),
         contentPadding = PaddingValues(vertical = 8.dp),
     ) {
         Text(
