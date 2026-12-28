@@ -303,6 +303,13 @@ class RoguelikeBlackFlowParamsTest {
         assertEquals(16, RoguelikeUi.getMaxDifficultyForTheme(THEME))
     }
 
+    @Test
+    fun adaptedClients_areChineseAndKorean() {
+        listOf("", "Official", "Bilibili", "YoStarKR").forEach { assertTrue(it, RoguelikeUi.isThemeAdapted(THEME, it)) }
+        listOf("YoStarJP", "YoStarEN", "txwy").forEach { assertFalse(it, RoguelikeUi.isThemeAdapted(THEME, it)) }
+        assertTrue(RoguelikeUi.isThemeAdapted("JieGarden", "YoStarJP"))
+    }
+
     private companion object {
         const val THEME = "BlackFlow"
     }

@@ -1,6 +1,7 @@
 package com.aliothmoon.maameow.maa.callback
 
 import android.content.res.Resources
+import android.os.LocaleList
 import com.alibaba.fastjson2.JSONArray
 import com.alibaba.fastjson2.JSONObject
 import com.aliothmoon.maameow.R
@@ -8,10 +9,13 @@ import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 /** 肉鸽与卫戍协议的回调日志 */
 class SubTaskHandlerRoguelikeTest {
@@ -95,6 +99,32 @@ class SubTaskHandlerRoguelikeTest {
             JSONObject.of("option_text", "离开", "rule_description", "优先拿源石锭", "used_fallback", true),
         )
         verify { logger.append("目标选项不可用，兜底选择: 离开", LogLevel.INFO) }
+    }
+
+    // ==================== 黑流树海节点 ====================
+
+    private fun routingNode(locale: Locale, nodeName: String): String {
+        val locales = mockk<LocaleList> { every { get(0) } returns locale }
+        every { resources.configuration } returns mockk { every { this@mockk.locales } returns locales }
+        every { resources.getString(any()) } answers { "res:${firstArg<Int>()}" }
+        // 第 5 个参数是节点名
+        every { resources.getString(R.string.blackflow_routing_decision, *anyVararg()) } answers {
+            secondArg<Array<Any>>()[4].toString()
+        }
+        val logged = slot<String>()
+        every { logger.append(capture(logged), LogLevel.INFO, any()) } returns Unit
+        extra("BlackFlowRoutingDecision", JSONObject.of("node_name", nodeName, "node_type", "scrap_shop"))
+        return logged.captured
+    }
+
+    /** core 只给简体中文节点名，韩文与英文界面不能直接显示 */
+    @Test
+    fun blackFlowNode_usesCoreNameOnlyInChinese() {
+        val byType = "res:${R.string.blackflow_node_scrap_shop}"
+        assertEquals("秘境行商", routingNode(Locale.SIMPLIFIED_CHINESE, "秘境行商"))
+        assertEquals(byType, routingNode(Locale.SIMPLIFIED_CHINESE, ""))
+        assertEquals(byType, routingNode(Locale.KOREAN, "秘境行商"))
+        assertEquals(byType, routingNode(Locale.ENGLISH, "秘境行商"))
     }
 
     // ==================== 肉鸽节点 ====================

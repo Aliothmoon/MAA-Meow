@@ -618,7 +618,7 @@
          scripts/translate_maa_strings.py from MAA WPF en-us.xaml.
          Do not edit by hand; rerun the script to regenerate.
          ============================================================ -->
-    <string name="maa_resolution_not_supported">Emulator resolution not supported, please set a resolution of at least 1280x720 with a 16:9 aspect ratio; 1280x720 or 1920x1080 is recommended</string>
+    <string name="maa_resolution_not_supported">Emulator resolution not supported, please set a resolution of at least 1280x720 with a 16:9 aspect ratio; 1920x1080 is the only YoStarEN maintained resolution</string>
     <string name="maa_resolution_not_supported_current_resolution">Current resolution: %1$dx%2$d</string>
     <string name="maa_resolution_acquisition_failure">Failed to obtain emulator resolution. It is recommended to restart the emulator and ADB, or restart the computer, or consider switching to another emulator</string>
     <string name="maa_reconnect_success">Reconnection succeeded. Continuing the task</string>

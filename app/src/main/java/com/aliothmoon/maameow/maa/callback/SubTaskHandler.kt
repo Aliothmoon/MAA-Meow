@@ -1469,8 +1469,9 @@ class SubTaskHandler(
         val movement = resources.getString(
             BlackFlowLogText.movement(subDetails?.getString("movement"))
         )
-        // 节点有具名就用具名，没有才退回类型
-        val nodeName = subDetails?.getString("node_name")?.takeIf { it.isNotBlank() }
+        // 节点有具名就用具名，没有才退回类型；core 只给简体中文名，其他语言界面一律按类型取
+        val isChinese = resources.configuration.locales[0].language == "zh"
+        val nodeName = subDetails?.getString("node_name")?.takeIf { isChinese && it.isNotBlank() }
             ?: resources.getString(BlackFlowLogText.nodeType(subDetails?.getString("node_type")))
         // 上游不再显示决策原因，core 也不再上报 reason_detail
         append(

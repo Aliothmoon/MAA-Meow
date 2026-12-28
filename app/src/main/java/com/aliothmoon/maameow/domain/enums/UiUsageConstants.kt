@@ -68,9 +68,11 @@ object UiUsageConstants {
 
         const val THEME_BLACK_FLOW = "BlackFlow"
 
-        // 仅国服适配
+        // 黑流树海的模板目前只有国服与韩服，韩服自 Core v6.24.0 起
+        private val BLACK_FLOW_PROFILES = setOf("", "YoStarKR")
+
         fun isThemeAdapted(theme: String, clientType: String): Boolean =
-            theme != THEME_BLACK_FLOW || ClientResourceProfile.of(clientType).isEmpty()
+            theme != THEME_BLACK_FLOW || ClientResourceProfile.of(clientType) in BLACK_FLOW_PROFILES
 
         const val DEFAULT_SQUAD = "指挥分队"
         const val DEFAULT_ROLE = "稳扎稳打"
