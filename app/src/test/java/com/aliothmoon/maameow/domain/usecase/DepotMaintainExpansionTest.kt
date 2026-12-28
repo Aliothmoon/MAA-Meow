@@ -63,7 +63,7 @@ class DepotMaintainExpansionTest {
         every { activityManager.isResourceCollectionOpen() } returns resourceCollectionOpen
         every { activityManager.isStageOpen(any()) } answers { firstArg<String>() in openStages }
         every { activityManager.getStageDisplayName(any()) } answers {
-            if (firstArg<String>() == "CE-6") "龙门币-6/5" else firstArg()
+            if (firstArg<String>() == "CE") "龙门币" else firstArg()
         }
         every { itemHelper.getItemInfo(any()) } answers {
             if (firstArg<String>() == ITEM) ItemInfo(id = ITEM, name = "源岩") else null
@@ -372,13 +372,13 @@ class DepotMaintainExpansionTest {
     /** 关卡未开放：对齐上游，不算 ERROR（上游 AddLog 未传色，默认 Trace），且日志带关卡代码 */
     @Test
     fun closedStage_isRejectedWithoutErrorLevel() {
-        val result = config(plan(stage = "CE-6")).expand(openStages = emptySet())
+        val result = config(plan(stage = "CE")).expand(openStages = emptySet())
         assertTrue(result.params.isEmpty())
         assertEquals(listOf(R.string.runlog_depot_plan_stage_not_open), result.logs.resIds())
         assertEquals(LogLevel.TRACE, result.logs.planLogs()[0].second)
         // 日志写显示名，不露关卡代码
         assertEquals(
-            listOf<Any?>(1, "龙门币-6/5"),
+            listOf<Any?>(1, "龙门币"),
             logArgsOf(result.logs, R.string.runlog_depot_plan_stage_not_open),
         )
     }

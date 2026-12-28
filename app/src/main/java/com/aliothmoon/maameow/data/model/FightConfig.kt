@@ -2,6 +2,7 @@ package com.aliothmoon.maameow.data.model
 
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.resource.ActivityManager
+import com.aliothmoon.maameow.data.resource.ResourceStageCode
 import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.domain.models.putReportFields
 import com.aliothmoon.maameow.maa.task.MaaTaskParams
@@ -121,8 +122,8 @@ data class FightConfig(
     /**
      * 首选关卡
      *
-     * 可选关卡代码（如 "CE-6"）或从关卡列表选择
-     * 支持关卡代码自动转换（如 "龙门币"→"CE-6"）
+     * 可选关卡代码（如 "1-7"）或从关卡列表选择
+     * 支持关卡代码自动转换（如 "龙门币"→"CE"）
      */
     val stage1: String = "",
 
@@ -252,20 +253,33 @@ data class FightConfig(
      */
     override val weeklySchedule: Map<String, Boolean> = WeeklyScheduled.ALL_DAYS,
 
-    // TODO 旧档迁移，0.32.0 起连同 migrate() 一起删除，V2 的 SerialName 保留
+    // TODO 旧档迁移，0.32.0 起连同 migrate() 里的处理一起删除，V2 的 SerialName 保留
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     @SerialName("useExpireMedicineForActivity")
     val legacyUseExpireMedicineForActivity: Boolean? = null,
 ) : TaskParamProvider, WeeklyScheduled {
 
-    /** 旧版活动选项嵌在临期药下，只保留原本生效的 */
     override fun migrate(): FightConfig {
-        val legacy = legacyUseExpireMedicineForActivity ?: return this
-        return copy(
+        // 旧版列表里的 CE-6 换成 CE；手动输入的保留，对齐 WPF ResourceStageMigrationConverter
+        val config = if (customStageCode) this else withResourcePrefixes()
+        // 旧版活动选项嵌在临期药下，只保留原本生效的
+        val legacy = legacyUseExpireMedicineForActivity ?: return config
+        return config.copy(
             useExpireMedicineForActivity = legacy && useExpiringMedicine,
             legacyUseExpireMedicineForActivity = null,
         )
     }
+
+    /** 关掉手动输入时，列表里只有 CE，手输的 CE-6 一并换过去 */
+    fun withCustomStageCode(enabled: Boolean): FightConfig {
+        val config = copy(customStageCode = enabled)
+        return if (enabled) config else config.withResourcePrefixes()
+    }
+
+    private fun withResourcePrefixes(): FightConfig = copy(
+        stage1 = ResourceStageCode.fromLegacyListed(stage1),
+        alternateStages = alternateStages.map(ResourceStageCode::fromLegacyListed),
+    )
 
     /**
      * 获取实际使用的关卡

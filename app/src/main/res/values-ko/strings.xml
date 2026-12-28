@@ -242,7 +242,6 @@
     <string name="maa_medicine_used_times_with_expiring">이성 회복제: %1$s,%2$s(만료 예정)  </string>
     <string name="maa_stone_used_times">순오리지늄: %1$s  </string>
     <string name="maa_mission_start_fight_task">작전 개시 %1$s회 (-%2$s 이성)</string>
-    <string name="maa_screencap_cost">스크린샷 소요 시간 min/avg/max(ms): %1$s / %2$s / %3$s (%4$s)</string>
     <string name="maa_sanity_recovery">%1$s에 이성이 모두 회복됩니다. (남은 시간: %2$s)</string>
 
     <!-- ============================================================
@@ -1088,7 +1087,7 @@
     <string name="panel_fight_dr_grandet">그랑데 영감 모드</string>
     <string name="panel_fight_dr_grandet_tip">이성이 회복될 때까지 기다렸다가 이성이 넘치기 직전에 작전을 시작합니다 (무제한 이성 회복제 사용 시 적용되지 않음)</string>
     <string name="panel_fight_custom_stage_code">스테이지 코드 수동 입력</string>
-    <string name="panel_fight_custom_stage_code_tip">활성화하면 스테이지 코드를 직접 입력할 수 있으며, 약칭도 지원합니다 (예: 「용문폐」→「CE-6」)\n「SSReopen-XX」를 입력하면 재개방된 SS 이벤트의 모든 일반 스테이지를 한 번에 완료합니다</string>
+    <string name="panel_fight_custom_stage_code_tip">활성화하면 스테이지 코드를 직접 입력할 수 있으며, 약칭도 지원합니다 (예: 「용문폐」→「CE」)\n물자 비축 스테이지는 접두사만 입력(CE/LS/CA/AP/SK)하면 개방되어 있고 대리 지휘가 가능한 최고 스테이지를 자동 선택합니다. 번호까지 입력하면(예: CE-6) 해당 스테이지만 진행하며 다른 스테이지로 대체하지 않습니다\n「SSReopen-XX」를 입력하면 재개방된 SS 이벤트의 모든 일반 스테이지를 한 번에 완료합니다</string>
     <string name="panel_fight_use_alternate_stage">대체 스테이지 사용</string>
     <string name="panel_fight_use_alternate_stage_tip">기본 스테이지를 사용할 수 없으면 자동으로 대체 스테이지를 사용합니다</string>
     <string name="panel_fight_use_expiring_medicine">N 일 미만 이성 회복제 사용</string>
@@ -1116,9 +1115,9 @@
     <string name="panel_fight_stage_selection_title">스테이지 선택</string>
     <string name="panel_fight_stage_plan_tip">개방된 첫 번째 스테이지를 실행하며, 모든 스테이지가 미개방이면 현재 작업을 건너뜁니다</string>
     <string name="panel_fight_current_execution_label">현재 실행</string>
-    <string name="panel_fight_stage_selection_tip">스테이지 코드를 직접 입력할 수 있으며 약칭도 지원합니다\n예: 용문폐→CE-6, 작전기록→LS-6</string>
+    <string name="panel_fight_stage_selection_tip">스테이지 코드를 직접 입력할 수 있으며 약칭도 지원합니다\n예: 용문폐→CE, 작전기록→LS</string>
     <string name="panel_fight_primary_stage_label">기본 스테이지</string>
-    <string name="panel_fight_primary_stage_placeholder">예: CE-6 또는 용문폐</string>
+    <string name="panel_fight_primary_stage_placeholder">예: 1-7 또는 용문폐</string>
     <string name="panel_fight_primary_stage_closed_with_alternate">「%1$s」은(는) 오늘 개방되지 않아 대체 스테이지를 사용합니다</string>
     <string name="panel_fight_stage_all_closed">「%1$s」은(는) 오늘 개방되지 않았고 사용 가능한 스테이지가 없어 작업을 건너뜁니다</string>
     <string name="panel_fight_no_executable_stage">사용 가능한 스테이지 없음</string>
@@ -1131,11 +1130,11 @@
     <string name="panel_fight_stage_reorder_move_up">%1$s(%2$s) 위로 이동</string>
     <string name="panel_fight_stage_reorder_move_down">%1$s(%2$s) 아래로 이동</string>
     <string name="panel_fight_stage_group_permanent">상시 스테이지</string>
-    <string name="panel_fight_stage_name_ce_6">CE-6 (용문폐)</string>
-    <string name="panel_fight_stage_name_ap_5">AP-5 (구매증명서)</string>
-    <string name="panel_fight_stage_name_ca_5">CA-5 (스킬개론)</string>
-    <string name="panel_fight_stage_name_ls_6">LS-6 (작전기록)</string>
-    <string name="panel_fight_stage_name_sk_5">SK-5 (카본)</string>
+    <string name="panel_fight_stage_name_ce">CE (용문폐)</string>
+    <string name="panel_fight_stage_name_ap">AP (구매증명서)</string>
+    <string name="panel_fight_stage_name_ca">CA (스킬개론)</string>
+    <string name="panel_fight_stage_name_ls">LS (작전기록)</string>
+    <string name="panel_fight_stage_name_sk">SK (카본)</string>
     <string name="panel_fight_stage_name_pr_a_1">PR-A-1 (메딕/디펜더)</string>
     <string name="panel_fight_stage_name_pr_a_2">PR-A-2 (메딕/디펜더)</string>
     <string name="panel_fight_stage_name_pr_b_1">PR-B-1 (캐스터/스나이퍼)</string>
@@ -1144,11 +1143,11 @@
     <string name="panel_fight_stage_name_pr_c_2">PR-C-2 (뱅가드/서포터)</string>
     <string name="panel_fight_stage_name_pr_d_1">PR-D-1 (가드/스페셜리스트)</string>
     <string name="panel_fight_stage_name_pr_d_2">PR-D-2 (가드/스페셜리스트)</string>
-    <string name="panel_fight_stage_tip_ce">CE-6: 용문폐</string>
-    <string name="panel_fight_stage_tip_ap">AP-5: 구매증명서</string>
-    <string name="panel_fight_stage_tip_ca">CA-5: 스킬개론</string>
-    <string name="panel_fight_stage_tip_ls">LS-6: 작전기록</string>
-    <string name="panel_fight_stage_tip_sk">SK-5: 카본</string>
+    <string name="panel_fight_stage_tip_ce">CE: 용문폐</string>
+    <string name="panel_fight_stage_tip_ap">AP: 구매증명서</string>
+    <string name="panel_fight_stage_tip_ca">CA: 스킬개론</string>
+    <string name="panel_fight_stage_tip_ls">LS: 작전기록</string>
+    <string name="panel_fight_stage_tip_sk">SK: 카본</string>
     <string name="panel_fight_stage_tip_pr_a">PR-A-1/2: 메딕&amp;디펜더 칩</string>
     <string name="panel_fight_stage_tip_pr_b">PR-B-1/2: 캐스터&amp;스나이퍼 칩</string>
     <string name="panel_fight_stage_tip_pr_c">PR-C-1/2: 뱅가드&amp;서포터 칩</string>

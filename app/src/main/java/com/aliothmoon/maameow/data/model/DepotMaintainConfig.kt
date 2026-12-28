@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.data.model
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.DepotMaintainConfig.Companion.EXPIRING_MEDICINE_DAYS
 import com.aliothmoon.maameow.data.resource.ActivityManager
+import com.aliothmoon.maameow.data.resource.ResourceStageCode
 import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.domain.models.DualChipConversion
 import com.aliothmoon.maameow.domain.models.SkippedDepotPlans
@@ -86,7 +87,24 @@ data class DepotMaintainConfig(
     /** 与 [useExpiringMedicine] 独立生效 */
     val useExpireMedicineForActivity: Boolean = false,
     val plans: List<DepotMaintainPlan> = emptyList(),
+    /** 旧版列表里的 CE-6 已换成 CE；计划可单独手输编号关，换第二次会改掉用户的选择 */
+    val stagePrefixMigrated: Boolean = false,
 ) : TaskParamProvider {
+
+    override fun migrate(): DepotMaintainConfig = when {
+        stagePrefixMigrated -> this
+        customStageCode -> copy(stagePrefixMigrated = true)
+        else -> withResourcePrefixes().copy(stagePrefixMigrated = true)
+    }
+
+    /** 关掉手动输入时，列表里只有 CE，手输的 CE-6 一并换过去 */
+    fun withCustomStageCode(enabled: Boolean): DepotMaintainConfig {
+        val config = copy(customStageCode = enabled)
+        return if (enabled) config else config.withResourcePrefixes()
+    }
+
+    private fun withResourcePrefixes(): DepotMaintainConfig =
+        copy(plans = plans.map { it.copy(stage = ResourceStageCode.fromLegacyListed(it.stage)) })
 
     /** 对齐 WPF DepotMaintainTaskUserControlModel.GetMedicineExpireDays */
     fun effectiveExpireDays(activityManager: ActivityManager): Int = maxOf(

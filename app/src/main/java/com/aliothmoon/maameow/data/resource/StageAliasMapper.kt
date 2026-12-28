@@ -16,32 +16,33 @@ object StageAliasMapper {
         "AN" to "Annihilation",
         "剿灭" to "Annihilation",
 
+        // 前缀自身也登记，免得落到后面的包含匹配
         // 龙门币 (CE 系列)
-        "CE" to "CE-6",
-        "龙门币" to "CE-6",
-        "钱" to "CE-6",
+        "CE" to "CE",
+        "龙门币" to "CE",
+        "钱" to "CE",
 
         // 作战记录 (LS 系列)
-        "LS" to "LS-6",
-        "经验" to "LS-6",
-        "狗粮" to "LS-6",
-        "作战记录" to "LS-6",
+        "LS" to "LS",
+        "经验" to "LS",
+        "狗粮" to "LS",
+        "作战记录" to "LS",
 
         // 技能书 (CA 系列)
-        "CA" to "CA-5",
-        "技能" to "CA-5",
-        "技能书" to "CA-5",
+        "CA" to "CA",
+        "技能" to "CA",
+        "技能书" to "CA",
 
         // 采购凭证/红票 (AP 系列)
-        "AP" to "AP-5",
-        "红票" to "AP-5",
-        "采购凭证" to "AP-5",
+        "AP" to "AP",
+        "红票" to "AP",
+        "采购凭证" to "AP",
 
         // 碳素 (SK 系列)
-        "SK" to "SK-5",
-        "碳" to "SK-5",
-        "炭" to "SK-5",
-        "碳素" to "SK-5"
+        "SK" to "SK",
+        "碳" to "SK",
+        "炭" to "SK",
+        "碳素" to "SK"
     )
 
     /** Core 只认两位前缀 */

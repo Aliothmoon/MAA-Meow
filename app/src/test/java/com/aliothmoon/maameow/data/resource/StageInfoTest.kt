@@ -17,8 +17,8 @@ class StageInfoTest {
     @Test
     fun mappedCodes_resolveThroughResources() {
         assertEquals(
-            "res:${R.string.panel_fight_stage_name_ce_6}",
-            StageInfo(stageId = "CE-6", code = "CE-6").displayName(context),
+            "res:${R.string.panel_fight_stage_name_ce}",
+            StageInfo(stageId = "CE", code = "CE").displayName(context),
         )
         assertEquals(
             "res:${R.string.panel_fight_stage_name_pr_a_2}",
@@ -47,7 +47,7 @@ class StageInfoTest {
     @Test
     fun permanentStages_withTips_matchUpstream() {
         assertEquals(
-            listOf("CE-6", "AP-5", "CA-5", "LS-6", "SK-5", "PR-A-1", "PR-B-1", "PR-C-1", "PR-D-1"),
+            listOf("CE", "AP", "CA", "LS", "SK", "PR-A-1", "PR-B-1", "PR-C-1", "PR-D-1"),
             PermanentStages.STAGES.filter { it.tipRes != null }.map { it.code },
         )
     }

@@ -15,21 +15,21 @@ object PermanentStages {
             // ==================== 资源本 ====================
             // 龙门币 CE: 周二、四、六、日
             createStage(
-                code = "CE-6",
+                code = "CE",
                 openDays = StageOpenDays.RESOURCE_OPEN_DAYS["CE"]!!,
                 tipRes = R.string.panel_fight_stage_tip_ce
             ),
 
             // 采购凭证 AP: 周一、四、六、日
             createStage(
-                code = "AP-5",
+                code = "AP",
                 openDays = StageOpenDays.RESOURCE_OPEN_DAYS["AP"]!!,
                 tipRes = R.string.panel_fight_stage_tip_ap
             ),
 
             // 技巧概要 CA: 周二、三、五、日
             createStage(
-                code = "CA-5",
+                code = "CA",
                 openDays = StageOpenDays.RESOURCE_OPEN_DAYS["CA"]!!,
                 tipRes = R.string.panel_fight_stage_tip_ca,
                 dropGroups = listOf(listOf("3301", "3302", "3303"))
@@ -37,13 +37,13 @@ object PermanentStages {
 
             // 作战记录 LS: 每天开放
             createStage(
-                code = "LS-6",
+                code = "LS",
                 tipRes = R.string.panel_fight_stage_tip_ls
             ),
 
             // 碳素 SK: 周一、三、五、六
             createStage(
-                code = "SK-5",
+                code = "SK",
                 openDays = StageOpenDays.RESOURCE_OPEN_DAYS["SK"]!!,
                 tipRes = R.string.panel_fight_stage_tip_sk
             ),

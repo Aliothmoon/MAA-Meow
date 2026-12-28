@@ -48,6 +48,10 @@ class StageApCostHelper(
                     result[code] = apCost
                 }
             }
+            // 资源关前缀取同系列最低消耗：连最低一关都进不去才算理智不足
+            StageOpenDays.RESOURCE_OPEN_DAYS.keys.forEach { prefix ->
+                result.filterKeys { it.startsWith("$prefix-") }.values.minOrNull()?.let { result[prefix] = it }
+            }
             Timber.i("已加载 %d 个关卡的理智消耗", result.size)
             result as Map<String, Int>
         }.getOrElse {

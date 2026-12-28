@@ -52,11 +52,11 @@ data class StageInfo(
         /** 关卡代码到显示名称资源的映射 */
         private val STAGE_DISPLAY_NAMES = mapOf(
             // 资源本
-            "CE-6" to R.string.panel_fight_stage_name_ce_6,
-            "AP-5" to R.string.panel_fight_stage_name_ap_5,
-            "CA-5" to R.string.panel_fight_stage_name_ca_5,
-            "LS-6" to R.string.panel_fight_stage_name_ls_6,
-            "SK-5" to R.string.panel_fight_stage_name_sk_5,
+            "CE" to R.string.panel_fight_stage_name_ce,
+            "AP" to R.string.panel_fight_stage_name_ap,
+            "CA" to R.string.panel_fight_stage_name_ca,
+            "LS" to R.string.panel_fight_stage_name_ls,
+            "SK" to R.string.panel_fight_stage_name_sk,
 
             // 芯片本
             "PR-A-1" to R.string.panel_fight_stage_name_pr_a_1,

@@ -45,15 +45,15 @@ class DepotMaintainPresetsTest {
     fun resourcePresets_matchUpstreamTargets() {
         assertPreset(
             DepotMaintainPreset.LMD,
-            listOf(Triple("CE-6", "4001", 5_000_000)),
+            listOf(Triple("CE", "4001", 5_000_000)),
         )
         assertPreset(
             DepotMaintainPreset.PURCHASE_CERTIFICATE,
-            listOf(Triple("AP-5", "4006", 8_000)),
+            listOf(Triple("AP", "4006", 8_000)),
         )
         assertPreset(
             DepotMaintainPreset.SKILL_SUMMARY_3,
-            listOf(Triple("CA-5", "3303", 400)),
+            listOf(Triple("CA", "3303", 400)),
         )
     }
 
@@ -78,8 +78,8 @@ class DepotMaintainPresetsTest {
         assertEquals(
             listOf(
                 Triple("1-7", "30011", 100),
-                Triple("CE-6", "4001", 5_000_000),
-                Triple("CE-6", "4001", 5_000_000),
+                Triple("CE", "4001", 5_000_000),
+                Triple("CE", "4001", 5_000_000),
             ),
             twice.map { Triple(it.stage, it.dropId, it.dropCount) },
         )

@@ -19,6 +19,10 @@ class ConnectionInfoHandler(
     private val resources = applicationContext.resources
     private val packageName = applicationContext.packageName
 
+    /** 已提示过截图偏慢的会话，以开始时间标识 */
+    @Volatile
+    private var slowScreencapWarnedSession = 0L
+
     fun onConnectionInfo(details: JSONObject) {
         val what = details.getString("what") ?: return
         val innerDetails = details.getJSONObject("details")
@@ -134,40 +138,23 @@ class ConnectionInfoHandler(
     }
 
     /**
-     * 截图耗时统计（每 10 次截图回传一次）。
+     * 截图耗时统计，每 10 次截图回传一次，只在偏慢时提示，每轮一次，同 WPF
      *
      * avg >= 800ms → Warning (ErrorTip)
      * avg >= 400ms → Warning (WarningTip)
-     * 其他 → Trace
      */
     private fun handleScreencapCost(details: JSONObject?) {
-        val min = details?.getString("min") ?: "?"
-        val avg = details?.getString("avg") ?: "?"
-        val max = details?.getString("max") ?: "?"
-        val avgInt = avg.toIntOrNull()
-
-        when {
-            avgInt != null && avgInt >= 800 -> {
-                sessionLogger.append(
-                    str("FastestWayToScreencapErrorTip", avg),
-                    LogLevel.WARNING
-                )
-            }
-
-            avgInt != null && avgInt >= 400 -> {
-                sessionLogger.append(
-                    str("FastestWayToScreencapWarningTip", avg),
-                    LogLevel.WARNING
-                )
-            }
-
-            else -> {
-                sessionLogger.append(
-                    str("ScreencapCost", min, avg, max, ""),
-                    LogLevel.TRACE
-                )
-            }
+        val session = sessionLogger.sessionStartTimeMillis
+        if (slowScreencapWarnedSession == session) return
+        val avg = details?.getString("avg") ?: return
+        val avgInt = avg.toIntOrNull() ?: return
+        val key = when {
+            avgInt >= 800 -> "FastestWayToScreencapErrorTip"
+            avgInt >= 400 -> "FastestWayToScreencapWarningTip"
+            else -> return
         }
+        slowScreencapWarnedSession = session
+        sessionLogger.append(str(key, avg), LogLevel.WARNING)
     }
 
     /** 便捷方法：通过 MaaStringRes 动态查找 i18n 字符串 */

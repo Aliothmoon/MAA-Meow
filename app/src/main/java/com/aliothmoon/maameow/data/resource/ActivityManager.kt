@@ -231,9 +231,7 @@ class ActivityManager(
      * 判断是否为资源本（受资源收集活动影响）
      */
     private fun isResourceStage(code: String): Boolean {
-        return code.startsWith("CE-") || code.startsWith("LS-") || code.startsWith("CA-") || code.startsWith(
-            "AP-"
-        ) || code.startsWith("SK-") || code.startsWith("PR-")
+        return code in StageOpenDays.RESOURCE_OPEN_DAYS || code.startsWith("PR-")
     }
 
     /**
@@ -320,6 +318,16 @@ class ActivityManager(
     fun getStageInfo(stage: String): MergedStageInfo {
         _stages.value[stage]?.let { return it }
 
+        // 手输的编号资源关沿用同系列的开放日与资源收集活动
+        ResourceStageCode.prefixOf(stage)?.let { prefix ->
+            return MergedStageInfo(
+                code = stage,
+                displayName = stage,
+                openDays = StageOpenDays.RESOURCE_OPEN_DAYS.getValue(prefix),
+                activity = _resourceCollection.value,
+            )
+        }
+
         // 匹配 "XX-N" 格式的过期活动关卡
         if (stage.isNotEmpty() && expiredActivityRegex.matches(stage)) {
             val expiredActivity =
@@ -350,7 +358,7 @@ class ActivityManager(
      * 判断指定关卡是否为常驻关卡（无周期限制且非限时活动，每天都开放）。
      *
      * 迁移自 WPF FightSettingsUserControlModel.IsPermanentStage：
-     * 资源本（如 LS-6）虽关联资源收集活动，但 isResourceCollection 为 true 且无周期限制，同样视为常驻。
+     * 资源本（如 LS）虽关联资源收集活动，但 isResourceCollection 为 true 且无周期限制，同样视为常驻。
      * 注意：空串（当前/上次）经 [getStageInfo] fallback 后也会返回 true。
      */
     fun isPermanentStage(stage: String): Boolean {

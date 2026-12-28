@@ -15,18 +15,19 @@ class StageAliasMapperTest {
 
     @Test
     fun fullWidthAlias_isStillMapped() {
-        assertEquals("CE-6", StageAliasMapper.mapToStageCode("ＣＥ"))
+        assertEquals("CE", StageAliasMapper.mapToStageCode("ＣＥ"))
+        assertEquals("CE", StageAliasMapper.mapToStageCode("ce", listOf("ICE-1")))
     }
 
     @Test
     fun fullWidthStageCode_matchesAvailableStages() {
-        assertEquals("CE-6", StageAliasMapper.mapToStageCode("ＣＥ－６", listOf("CE-6")))
+        assertEquals("CE-6", StageAliasMapper.mapToStageCode("ＣＥ－６", listOf("CE")))
     }
 
     @Test
     fun chineseAlias_isStillMapped() {
-        assertEquals("CE-6", StageAliasMapper.mapToStageCode("龙门币"))
-        assertEquals("LS-6", StageAliasMapper.mapToStageCode("狗粮"))
+        assertEquals("CE", StageAliasMapper.mapToStageCode("龙门币"))
+        assertEquals("LS", StageAliasMapper.mapToStageCode("狗粮"))
     }
 
     @Test
@@ -38,7 +39,7 @@ class StageAliasMapperTest {
     @Test
     fun ssReopen_keepsCorePrefixCase() {
         assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("SSReopen-IC"))
-        assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("ssreopen-ic", listOf("CE-6", "IC-8")))
+        assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("ssreopen-ic", listOf("CE", "IC-8")))
         assertEquals("SSReopen-IC", StageAliasMapper.mapToStageCode("ＳＳＲｅｏｐｅｎ－ＩＣ"))
     }
 

@@ -20,11 +20,11 @@ enum class StageCategory {
         val EVENT_REG = Regex("^[A-Z]{2}-\\d+$")
         fun fromCode(code: String): StageCategory {
             return when {
-                code.startsWith("CE-") -> RESOURCE_CE
-                code.startsWith("LS-") -> RESOURCE_LS
-                code.startsWith("CA-") -> RESOURCE_CA
-                code.startsWith("AP-") -> RESOURCE_AP
-                code.startsWith("SK-") -> RESOURCE_SK
+                code.substringBefore('-') == "CE" -> RESOURCE_CE
+                code.substringBefore('-') == "LS" -> RESOURCE_LS
+                code.substringBefore('-') == "CA" -> RESOURCE_CA
+                code.substringBefore('-') == "AP" -> RESOURCE_AP
+                code.substringBefore('-') == "SK" -> RESOURCE_SK
                 code.startsWith("PR-") -> CHIP_PR
                 code == "Annihilation" || code.contains("@Annihilation") -> ANNIHILATION
                 code.matches(MAIN_REG) -> MAIN  // 如 1-7, 10-17

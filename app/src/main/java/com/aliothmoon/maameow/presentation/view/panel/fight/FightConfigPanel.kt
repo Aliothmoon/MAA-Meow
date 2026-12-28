@@ -304,7 +304,7 @@ fun FightConfigPanel(
                             // 自定义关卡代码
                             CheckBoxWithExpandableTip(
                                 checked = config.customStageCode,
-                                onCheckedChange = { onConfigChange(config.copy(customStageCode = it)) },
+                                onCheckedChange = { onConfigChange(config.withCustomStageCode(it)) },
                                 label = stringResource(R.string.panel_fight_custom_stage_code),
                                 tipText = stringResource(R.string.panel_fight_custom_stage_code_tip)
                             )

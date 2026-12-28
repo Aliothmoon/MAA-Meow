@@ -9,7 +9,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,7 +69,7 @@ class FightExpiringMedicineTest {
     @Test
     fun configWithoutLegacyKey_isLeftAlone() {
         val config = FightConfig(useExpiringMedicine = false, useExpireMedicineForActivity = true)
-        assertSame(config, config.migrate())
+        assertEquals(config, config.migrate())
     }
 
     /** 存盘后换成新 key，之后再打开活动选项不会被迁移改回去 */

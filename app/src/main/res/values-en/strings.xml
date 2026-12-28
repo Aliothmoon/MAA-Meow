@@ -825,7 +825,6 @@
     <string name="maa_medicine_used_times_with_expiring">Medicine: %1$s,%2$s(Expiring)  </string>
     <string name="maa_stone_used_times">Stone: %1$s  </string>
     <string name="maa_mission_start_fight_task">Mission started %1$s times (-%2$s Sanity)</string>
-    <string name="maa_screencap_cost">Screencap Cost min/avg/max(ms): %1$s / %2$s / %3$s (%4$s)</string>
     <string name="maa_sanity_recovery">Sanity will be full at %1$s (in %2$s)</string>
 
     <!-- common: additional -->
@@ -1049,7 +1048,7 @@
     <string name="panel_fight_dr_grandet">Dr. Grandet Mode</string>
     <string name="panel_fight_dr_grandet_tip">Wait for sanity recovery before acting, then start when sanity is close to overflowing. Ineffective if sanity potion use is unlimited.</string>
     <string name="panel_fight_custom_stage_code">Manual entry of stage names</string>
-    <string name="panel_fight_custom_stage_code_tip">Support manual stage code entry and common aliases (for example, Lungmen Dollars → CE-6).\nEnter ｢SSReopen-XX｣ once to clear all normal stages with Auto-Deploy in SS rerun events</string>
+    <string name="panel_fight_custom_stage_code_tip">Support manual stage code entry and common aliases (for example, Lungmen Dollars → CE).\nEnter a resource stage prefix alone (CE/LS/CA/AP/SK) to automatically select the highest open auto-deployable stage; a numbered stage (e.g. CE-6) runs only that stage, with no fallback.\nEnter ｢SSReopen-XX｣ once to clear all normal stages with Auto-Deploy in SS rerun events</string>
     <string name="panel_fight_use_alternate_stage">Use alternative stage</string>
     <string name="panel_fight_use_alternate_stage_tip">Automatically use an alternative stage when the primary stage is unavailable.</string>
     <string name="panel_fight_use_expiring_medicine">Unlimited use of expiring (&lt;N days) sanity potion</string>
@@ -1077,9 +1076,9 @@
     <string name="panel_fight_stage_selection_title">Stage</string>
     <string name="panel_fight_stage_plan_tip">Executes the first open stage. If all stages are closed, skips the current task.</string>
     <string name="panel_fight_current_execution_label">Current execution</string>
-    <string name="panel_fight_stage_selection_tip">Manual stage code entry supports common aliases.\nFor example: Lungmen Dollars → CE-6, EXP → LS-6.</string>
+    <string name="panel_fight_stage_selection_tip">Manual stage code entry supports common aliases.\nFor example: Lungmen Dollars → CE, EXP → LS.</string>
     <string name="panel_fight_primary_stage_label">Primary Stage</string>
-    <string name="panel_fight_primary_stage_placeholder">For example: CE-6 or Lungmen Dollars</string>
+    <string name="panel_fight_primary_stage_placeholder">For example: 1-7 or Lungmen Dollars</string>
     <string name="panel_fight_primary_stage_closed_with_alternate">%1$s is not open today. An alternative stage will be used.</string>
     <string name="panel_fight_stage_all_closed">%1$s is not open today and no stage is available; the task will be skipped</string>
     <string name="panel_fight_no_executable_stage">No stage available</string>
@@ -1092,11 +1091,11 @@
     <string name="panel_fight_stage_reorder_move_up">Move %1$s (%2$s) up</string>
     <string name="panel_fight_stage_reorder_move_down">Move %1$s (%2$s) down</string>
     <string name="panel_fight_stage_group_permanent">Permanent Stages</string>
-    <string name="panel_fight_stage_name_ce_6">CE-6</string>
-    <string name="panel_fight_stage_name_ap_5">AP-5</string>
-    <string name="panel_fight_stage_name_ca_5">CA-5</string>
-    <string name="panel_fight_stage_name_ls_6">LS-6</string>
-    <string name="panel_fight_stage_name_sk_5">SK-5</string>
+    <string name="panel_fight_stage_name_ce">CE</string>
+    <string name="panel_fight_stage_name_ap">AP</string>
+    <string name="panel_fight_stage_name_ca">CA</string>
+    <string name="panel_fight_stage_name_ls">LS</string>
+    <string name="panel_fight_stage_name_sk">SK</string>
     <string name="panel_fight_stage_name_pr_a_1">Med/Def Ⅰ</string>
     <string name="panel_fight_stage_name_pr_a_2">Med/Def Ⅱ</string>
     <string name="panel_fight_stage_name_pr_b_1">Cst/Sni Ⅰ</string>
@@ -1105,11 +1104,11 @@
     <string name="panel_fight_stage_name_pr_c_2">Pio/Sup Ⅱ</string>
     <string name="panel_fight_stage_name_pr_d_1">Grd/Spc Ⅰ</string>
     <string name="panel_fight_stage_name_pr_d_2">Grd/Spc Ⅱ</string>
-    <string name="panel_fight_stage_tip_ce">CE-6: LMD</string>
-    <string name="panel_fight_stage_tip_ap">AP-5: Purchase Certificate</string>
-    <string name="panel_fight_stage_tip_ca">CA-5: Skill Summary</string>
-    <string name="panel_fight_stage_tip_ls">LS-6: Battle Record</string>
-    <string name="panel_fight_stage_tip_sk">SK-5: Carbon</string>
+    <string name="panel_fight_stage_tip_ce">CE: LMD</string>
+    <string name="panel_fight_stage_tip_ap">AP: Purchase Certificate</string>
+    <string name="panel_fight_stage_tip_ca">CA: Skill Summary</string>
+    <string name="panel_fight_stage_tip_ls">LS: Battle Record</string>
+    <string name="panel_fight_stage_tip_sk">SK: Carbon</string>
     <string name="panel_fight_stage_tip_pr_a">PR-A-1/2: Med&amp;Def Chip</string>
     <string name="panel_fight_stage_tip_pr_b">PR-B-1/2: Cst&amp;Sni Chip</string>
     <string name="panel_fight_stage_tip_pr_c">PR-C-1/2: Pio&amp;Sup Chip</string>

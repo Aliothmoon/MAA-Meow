@@ -86,6 +86,30 @@ class ActivityManagerTest {
         assertFalse(open("YW-6"))
     }
 
+    // ==================== 资源关 ====================
+
+    @Test
+    fun numberedResourceStage_followsItsSeriesOpenDays() {
+        loader.load("Official", null)
+
+        listOf("CE", "CE-1", "CE-6").forEach {
+            assertFalse(it, loader.isStageOpen(it, DayOfWeek.MONDAY))
+            assertTrue(it, loader.isStageOpen(it, DayOfWeek.TUESDAY))
+        }
+        assertTrue(open("LS-5"))
+        // 没有这一关，按过期活动处理
+        assertFalse(open("CA-6"))
+    }
+
+    @Test
+    fun resourceCollection_opensNumberedAndPrefixStages() {
+        loader.load("Official", RESOURCE_COLLECTION_JSON)
+
+        listOf("CE", "CE-5", "AP-5", "PR-C-1").forEach {
+            assertTrue(it, DayOfWeek.entries.all { day -> loader.isStageOpen(it, day) })
+        }
+    }
+
     // ==================== 常驻判定 ====================
 
     /**
@@ -110,10 +134,10 @@ class ActivityManagerTest {
                 // 常驻主线：无周期限制、无活动
                 "1-7" to MergedStageInfo(code = "1-7", displayName = "1-7"),
                 // 每日资源本：无周期限制、活动为资源收集
-                "LS-6" to MergedStageInfo(code = "LS-6", displayName = "LS-6", activity = resourceCollection),
+                "LS" to MergedStageInfo(code = "LS", displayName = "LS", activity = resourceCollection),
                 // 周期资源本：有周期限制（即便活动为资源收集，也非常驻）
-                "CE-6" to MergedStageInfo(
-                    code = "CE-6", displayName = "CE-6",
+                "CE" to MergedStageInfo(
+                    code = "CE", displayName = "CE",
                     openDays = listOf(DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY),
                     activity = resourceCollection,
                 ),
@@ -130,11 +154,13 @@ class ActivityManagerTest {
 
     @Test
     fun dailyResourceStage_isPermanent() {
+        assertTrue(permanent.isPermanentStage("LS"))
         assertTrue(permanent.isPermanentStage("LS-6"))
     }
 
     @Test
     fun periodicResourceStage_isNotPermanent() {
+        assertFalse(permanent.isPermanentStage("CE"))
         assertFalse(permanent.isPermanentStage("CE-6"))
     }
 
@@ -187,7 +213,8 @@ class ActivityManagerTest {
 
     @Test
     fun permanentAndActivityStages_resolve_unknownFallsBackToCode() {
-        assertEquals("res:${R.string.panel_fight_stage_name_ce_6}", named.getStageDisplayName("CE-6"))
+        assertEquals("res:${R.string.panel_fight_stage_name_ce}", named.getStageDisplayName("CE"))
+        assertEquals("CE-6", named.getStageDisplayName("CE-6"))
         assertEquals("YW-8", named.getStageDisplayName("YW-8"))
         assertEquals("16-14", named.getStageDisplayName("16-14"))
     }
@@ -288,9 +315,9 @@ class ActivityManagerTest {
         assertEquals(listOf("｢测试活动｣ 剩余天数: 3", "小工具→牛杂→测试小游戏"), tips)
     }
 
-    /** CA-5 / PR-x-1 这类带分组库存的常驻关（openDays 为空 = 每天开放） */
+    /** CA / PR-x-1 这类带分组库存的常驻关（openDays 为空 = 每天开放） */
     private fun groupedStage(
-        code: String = "CA-5",
+        code: String = "CA",
         groups: List<List<String>> = listOf(listOf("3301", "3302", "3303")),
     ) = MergedStageInfo(code = code, displayName = code, dropGroups = groups)
 
@@ -298,25 +325,25 @@ class ActivityManagerTest {
     fun dropGroupLine_unsyncedShowsDashesForUnknownItems() {
         assertEquals(
             emptyList<String>(),
-            tipsManager(mapOf("CA-5" to groupedStage())).getStageTips(DayOfWeek.MONDAY),
+            tipsManager(mapOf("CA" to groupedStage())).getStageTips(DayOfWeek.MONDAY),
         )
         assertEquals(
             listOf(" (库存 -- & -- & 7)"),
-            tipsManager(mapOf("CA-5" to groupedStage()))
+            tipsManager(mapOf("CA" to groupedStage()))
                 .getStageTips(DayOfWeek.MONDAY, inventory = mapOf("3303" to 7)),
         )
     }
 
     @Test
     fun dropGroupLine_fillsMissingItemsWithZeroAfterSync() {
-        val tips = tipsManager(mapOf("CA-5" to groupedStage()))
+        val tips = tipsManager(mapOf("CA" to groupedStage()))
             .getStageTips(DayOfWeek.MONDAY, inventory = mapOf("3303" to 7), hasSyncedInventory = true)
         assertEquals(listOf(" (库存 0 & 0 & 7)"), tips)
     }
 
     @Test
     fun dropGroupLine_staysVisibleWhenEveryItemIsZeroAfterSync() {
-        val tips = tipsManager(mapOf("CA-5" to groupedStage()))
+        val tips = tipsManager(mapOf("CA" to groupedStage()))
             .getStageTips(DayOfWeek.MONDAY, hasSyncedInventory = true)
         assertEquals(listOf(" (库存 0 & 0 & 0)"), tips)
     }
@@ -324,15 +351,15 @@ class ActivityManagerTest {
     /** 常驻关卡提示走字符串资源，随界面语言切换（issue #281） */
     @Test
     fun permanentStageTip_isResolvedFromResources() {
-        every { tipsContext.getString(R.string.panel_fight_stage_tip_ce) } returns "CE-6: LMD"
+        every { tipsContext.getString(R.string.panel_fight_stage_tip_ce) } returns "CE: LMD"
         val tips = tipsManager(
             mapOf(
-                "CE-6" to MergedStageInfo(
-                    code = "CE-6", displayName = "CE-6", tipRes = R.string.panel_fight_stage_tip_ce,
+                "CE" to MergedStageInfo(
+                    code = "CE", displayName = "CE", tipRes = R.string.panel_fight_stage_tip_ce,
                 )
             )
         ).getStageTips(DayOfWeek.MONDAY)
-        assertEquals(listOf("CE-6: LMD"), tips)
+        assertEquals(listOf("CE: LMD"), tips)
     }
 
     @Test
@@ -344,6 +371,16 @@ class ActivityManagerTest {
     }
 
     private companion object {
+        val RESOURCE_COLLECTION_JSON = """
+            {
+              "Official": {
+                "resourceCollection": {
+                  "Tip": "资源收集", "TimeZone": 8,
+                  "UtcStartTime": "2000/01/01 00:00:00", "UtcExpireTime": "2099/01/01 00:00:00"
+                }
+              }
+            }
+        """.trimIndent()
         val ACTIVITY_JSON = """
             {
               "Official": {

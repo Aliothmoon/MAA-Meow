@@ -25,7 +25,7 @@ enum class TaskTypeInfo(
     ),
     DEPOT_MAINTAIN(
         R.string.task_type_depot_maintain,
-        { DepotMaintainConfig() },
+        { DepotMaintainConfig(stagePrefixMigrated = true) },
         inDefaultChain = false,
     ),
     SWITCH_THEME(
