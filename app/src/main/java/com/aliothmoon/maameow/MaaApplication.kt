@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.content.res.Configuration
 import android.os.Build
 import android.util.Log
+import androidx.compose.foundation.ComposeFoundationFlags
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -99,6 +101,7 @@ class MaaApplication : Application() {
         super.onCreate()
         // 重启中转等子进程不初始化
         if (getProcessName() != packageName) return
+        disableSmartSelection()
         val app = this
         startKoin {
             androidLogger(if (BuildConfig.DEBUG) Level.DEBUG else Level.NONE)
@@ -126,6 +129,12 @@ class MaaApplication : Application() {
         }.invokeOnCompletion { cause ->
             if (cause != null) initialization.completeExceptionally(cause)
         }
+    }
+
+    // 长按 / 双击选字时 Compose 可能带越界选区请求系统选词，直接崩
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun disableSmartSelection() {
+        ComposeFoundationFlags.isSmartSelectionEnabled = false
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

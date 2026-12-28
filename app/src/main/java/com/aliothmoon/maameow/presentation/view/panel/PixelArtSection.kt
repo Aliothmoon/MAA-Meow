@@ -40,6 +40,7 @@ import com.aliothmoon.maameow.domain.models.pixelart.PixelFitMode
 import com.aliothmoon.maameow.domain.service.pixelart.PixelPaintHelper
 import com.aliothmoon.maameow.presentation.LocalFloatingWindowContext
 import com.aliothmoon.maameow.presentation.components.SelectableCardButton
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import com.aliothmoon.maameow.presentation.viewmodel.GRID_DELAY_MAX_MS
 import com.aliothmoon.maameow.presentation.viewmodel.PixelArtDelegate
 import com.aliothmoon.maameow.utils.Misc
@@ -181,7 +182,7 @@ fun PixelArtSection(
                 SelectableCardButton(
                     text = stringResource(R.string.pixel_art_pick_image),
                     enabled = !locked,
-                    onClick = { picker.launch(IMAGE_MIME_TYPES) },
+                    onClick = { picker.launchOrToast(context, IMAGE_MIME_TYPES) },
                 )
                 SelectableCardButton(
                     text = stringResource(R.string.pixel_art_paste),

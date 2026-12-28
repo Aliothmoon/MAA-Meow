@@ -148,6 +148,7 @@ import com.aliothmoon.maameow.presentation.components.SettingInfoToggle
 import com.aliothmoon.maameow.presentation.components.SettingRow
 import com.aliothmoon.maameow.presentation.components.TopAppBar
 import com.aliothmoon.maameow.presentation.components.horizontalBleed
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import com.aliothmoon.maameow.presentation.components.textFieldHeightCap
 import com.aliothmoon.maameow.presentation.navigation.BottomNavTab
 import com.aliothmoon.maameow.presentation.navigation.MainTabNavigator
@@ -950,7 +951,7 @@ fun SettingsView(
                                     icon = Icons.Rounded.FileUpload,
                                     trailing = RowTrailing.NONE,
                                 ) {
-                                    exportLauncher.launch("maameow_config.json")
+                                    exportLauncher.launchOrToast(context, "maameow_config.json")
                                 }
                             }
                         }
@@ -961,7 +962,7 @@ fun SettingsView(
                                     icon = Icons.Rounded.FileDownload,
                                     trailing = RowTrailing.NONE,
                                 ) {
-                                    importLauncher.launch(arrayOf("application/json"))
+                                    importLauncher.launchOrToast(context, arrayOf("application/json"))
                                 }
                             }
                         }

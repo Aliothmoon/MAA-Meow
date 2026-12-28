@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.domain.service.ToolboxExportFileType
 import com.aliothmoon.maameow.domain.service.ToolboxExportService
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -87,10 +88,12 @@ fun rememberSafToolboxFileExporter(
             Toast.makeText(context, if (ok) successMsg else failedMsg, Toast.LENGTH_SHORT).show()
         }
     }
-    return remember(launcher, exportService) {
+    return remember(context, launcher, exportService) {
         ToolboxFileExporter { prefix, content, fileType ->
             pendingContent = content
-            launcher.launch(exportService.makeFileName(prefix, fileType))
+            if (!launcher.launchOrToast(context, exportService.makeFileName(prefix, fileType))) {
+                pendingContent = null
+            }
         }
     }
 }

@@ -74,9 +74,9 @@ fun LogExportController(
         onSave = {
             onSheetDismiss()
             if (isExporting) return@LogExportBottomSheet
+            if (!saveLauncher.launchOrToast(context, makeExportZipName())) return@LogExportBottomSheet
             isExporting = true
             toastMessage = inProgressText
-            saveLauncher.launch(makeExportZipName())
         },
         onShare = {
             onSheetDismiss()

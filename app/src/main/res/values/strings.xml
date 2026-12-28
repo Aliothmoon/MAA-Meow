@@ -277,6 +277,7 @@
     <string name="settings_export_success">配置导出成功</string>
     <string name="settings_export_failed">导出失败: %1$s</string>
     <string name="settings_import_failed">导入失败: %1$s</string>
+    <string name="file_picker_unavailable">未找到可用的文件选择器</string>
     <string name="settings_import_unsupported_version">不支持的备份版本: %1$d，当前最高支持: %2$d</string>
     <string name="settings_import_too_large">导入失败: 文件超过 %1$d MB，请确认选择的是配置备份</string>
 

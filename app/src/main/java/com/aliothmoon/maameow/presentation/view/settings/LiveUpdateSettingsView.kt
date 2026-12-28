@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +67,7 @@ import com.aliothmoon.maameow.presentation.components.SectionHeader
 import com.aliothmoon.maameow.presentation.components.SelectableChipGroup
 import com.aliothmoon.maameow.presentation.components.SettingsGroupCard
 import com.aliothmoon.maameow.presentation.components.TopAppBar
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import com.aliothmoon.maameow.theme.MaaDesignTokens
 import com.dokar.sonner.ToastType
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +107,7 @@ fun LiveUpdateSettingsView(navController: NavController) {
     val customTrackerPath by appSettingsManager.liveUpdateCustomTrackerPath.collectAsStateWithLifecycle()
     val currentIcon by trackerIconStore.icon.collectAsStateWithLifecycle()
     val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
     val toaster = LocalToaster.current
     val pickFailedMessage = stringResource(R.string.live_update_icon_pick_failed)
 
@@ -317,7 +320,7 @@ fun LiveUpdateSettingsView(navController: NavController) {
                             )
                             Spacer(modifier = Modifier.size(MaaDesignTokens.Spacing.sm))
                             OutlinedButton(
-                                onClick = { customTrackerLauncher.launch("image/*") },
+                                onClick = { customTrackerLauncher.launchOrToast(context, "image/*") },
                                 shape = MaterialTheme.shapes.medium,
                             ) {
                                 Text(text = stringResource(R.string.live_update_icon_pick))

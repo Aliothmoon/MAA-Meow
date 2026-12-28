@@ -78,6 +78,7 @@ import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 import com.aliothmoon.maameow.presentation.components.CheckBoxWithExpandableTip
 import com.aliothmoon.maameow.presentation.components.WeeklyScheduleSection
 import com.aliothmoon.maameow.presentation.components.LocalPageVisible
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import com.aliothmoon.maameow.presentation.components.rememberPageVisible
 import com.aliothmoon.maameow.presentation.components.rememberStagedBeyondViewportCount
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipContent
@@ -529,7 +530,7 @@ private fun CustomInfrastSection(
             selectedPreset = config.defaultInfrast, onPresetSelected = { preset ->
                 if (preset == UiUsageConstants.USER_DEFINED_INFRAST) {
                     if (filePicker != null) {
-                        filePicker.launch(arrayOf("application/json"))
+                        filePicker.launchOrToast(context, arrayOf("application/json"))
                     } else {
                         Toast.makeText(
                             context,

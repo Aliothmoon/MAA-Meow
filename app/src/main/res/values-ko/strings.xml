@@ -277,6 +277,7 @@
     <string name="settings_export_success">구성을 내보냈습니다</string>
     <string name="settings_export_failed">내보내기 실패: %1$s</string>
     <string name="settings_import_failed">가져오기 실패: %1$s</string>
+    <string name="file_picker_unavailable">사용 가능한 파일 선택기가 없습니다</string>
     <string name="settings_import_unsupported_version">지원하지 않는 백업 버전: %1$d (최대 %2$d까지 지원)</string>
     <string name="settings_import_too_large">가져오기 실패: 파일이 %1$d MB를 초과합니다. 설정 백업 파일을 선택했는지 확인하세요</string>
 

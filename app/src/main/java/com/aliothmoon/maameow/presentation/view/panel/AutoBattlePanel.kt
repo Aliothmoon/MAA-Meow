@@ -133,6 +133,7 @@ import com.aliothmoon.maameow.presentation.components.ITextField
 import com.aliothmoon.maameow.presentation.components.MasteryBadge
 import com.aliothmoon.maameow.presentation.components.OperAvatar
 import com.aliothmoon.maameow.presentation.components.PageBackHandler
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import com.aliothmoon.maameow.presentation.components.operRarityColor
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipContent
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipIcon
@@ -429,7 +430,8 @@ fun AutoBattlePanel(
                             enabled = controlsEnabled,
                             onClick = {
                                 if (filePicker != null) {
-                                    filePicker.launch(
+                                    filePicker.launchOrToast(
+                                        context,
                                         arrayOf(
                                             "application/json",
                                             "application/octet-stream"

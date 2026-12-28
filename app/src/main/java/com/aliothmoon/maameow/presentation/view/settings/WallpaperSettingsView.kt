@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +44,7 @@ import androidx.navigation.NavController
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.presentation.components.SettingsGroupCard
 import com.aliothmoon.maameow.presentation.components.TopAppBar
+import com.aliothmoon.maameow.presentation.components.launchOrToast
 import com.aliothmoon.maameow.presentation.viewmodel.SettingsViewModel
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.theme.MaaDesignTokens
@@ -64,6 +66,7 @@ fun WallpaperSettingsView(
     val backgroundImage by viewModel.backgroundImage.collectAsStateWithLifecycle()
     val customBackgroundMonet by viewModel.customBackgroundMonet.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val backgroundCrop = rememberBackgroundCropController(viewModel)
     val pickBackgroundLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -100,7 +103,8 @@ fun WallpaperSettingsView(
                         monet = customBackgroundMonet,
                         onEnabledChange = { viewModel.setCustomBackgroundEnabled(it) },
                         onPickImage = {
-                            pickBackgroundLauncher.launch(
+                            pickBackgroundLauncher.launchOrToast(
+                                context,
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
