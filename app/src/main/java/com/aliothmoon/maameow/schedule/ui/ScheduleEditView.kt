@@ -610,6 +610,18 @@ fun ScheduleEditView(
         icon = Icons.Rounded.Warning,
     )
 
+    AdaptiveTaskPromptDialog(
+        visible = state.confirmNoGameLaunch,
+        title = stringResource(R.string.schedule_no_game_launch_title),
+        message = stringResource(R.string.schedule_no_game_launch_body),
+        onConfirm = viewModel::onDismissNoGameLaunch,
+        onDismissRequest = viewModel::onDismissNoGameLaunch,
+        confirmText = stringResource(R.string.schedule_no_game_launch_back),
+        dismissText = stringResource(R.string.schedule_no_game_launch_save),
+        onDismissClick = { viewModel.onSave(context, noGameLaunchConfirmed = true) },
+        icon = Icons.Rounded.Warning,
+    )
+
     if (showWizard) {
         val current = state.wizardPending.first()
         PermissionWizardDialog(

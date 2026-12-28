@@ -292,6 +292,7 @@ class TelemetryTagsTest {
         assertEquals("1500", TelemetryRunTags.unlockInjectBucket(1_668L))
         assertEquals("2500", TelemetryRunTags.unlockInjectBucket(2_749L))
         assertEquals("3500_plus", TelemetryRunTags.unlockInjectBucket(3_500L))
+        assertEquals("8000_plus", TelemetryRunTags.unlockInjectBucket(8_000L))
         assertEquals("500", TelemetryRunTags.unlockAcceptBucket(606L))
         assertEquals("2000_plus", TelemetryRunTags.unlockAcceptBucket(5_000L))
         assertEquals("1", TelemetryRunTags.unlockVerifyBucket(1))

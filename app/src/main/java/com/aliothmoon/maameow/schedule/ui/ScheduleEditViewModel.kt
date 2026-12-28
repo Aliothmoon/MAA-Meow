@@ -8,6 +8,7 @@ import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.usecase.launchesGame
 import com.aliothmoon.maameow.manager.PermissionManager
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ScheduleHealthIssue
@@ -59,6 +60,8 @@ data class ScheduleEditUiState(
     val saveSuccess: Boolean = false,
     /** 空列表 = 无需向导 */
     val wizardPending: List<ScheduleHealthIssue> = emptyList(),
+    /** 所选配置不会打开游戏，等用户确认 */
+    val confirmNoGameLaunch: Boolean = false,
     val errorMessage: UiText? = null
 )
 
@@ -256,7 +259,23 @@ class ScheduleEditViewModel(
         }
     }
 
-    fun onSave(context: Context) {
+    /** 与 CheckGameReadinessUseCase 同口径：后台模式下不打开游戏，游戏又没在跑就会被拦 */
+    private fun mayMissGameLaunch(profileId: String): Boolean {
+        if (runMode.value != RunMode.BACKGROUND) return false
+        // 当前配置的最新任务链只在 chain 里
+        val chain = if (profileId == taskChainState.profileId.value) {
+            taskChainState.chain.value
+        } else {
+            taskChainState.profiles.value.find { it.id == profileId }?.chain ?: return false
+        }
+        return !chain.filter { it.enabled }.launchesGame()
+    }
+
+    fun onDismissNoGameLaunch() {
+        _state.update { it.copy(confirmNoGameLaunch = false) }
+    }
+
+    fun onSave(context: Context, noGameLaunchConfirmed: Boolean = false) {
         val current = _state.value
         if (current.isLoading || current.isSaving) return
         if (current.name.isBlank()) {
@@ -292,7 +311,12 @@ class ScheduleEditViewModel(
             }
         }
 
-        _state.update { it.copy(isSaving = true, errorMessage = null) }
+        if (!noGameLaunchConfirmed && mayMissGameLaunch(current.selectedProfileId)) {
+            _state.update { it.copy(confirmNoGameLaunch = true, errorMessage = null) }
+            return
+        }
+
+        _state.update { it.copy(isSaving = true, confirmNoGameLaunch = false, errorMessage = null) }
 
         viewModelScope.launch {
             runCatching {

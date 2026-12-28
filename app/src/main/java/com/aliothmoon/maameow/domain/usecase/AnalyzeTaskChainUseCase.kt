@@ -144,9 +144,7 @@ class AnalyzeTaskChainUseCase(
                 params = params,
                 clientType = clientType,
                 gamePackageName = Packages[clientType],
-                launchesGame = runNodes
-                    .mapNotNull { it.config as? WakeUpConfig }
-                    .any { it.startGameEnabled },
+                launchesGame = runNodes.launchesGame(),
                 logs = logs,
                 fallbacks = fallbacks,
                 // 开了两个同类节点会攒出两份，并发进去只有一份能拿到锁
@@ -181,6 +179,10 @@ class AnalyzeTaskChainUseCase(
 
 
 }
+
+/** 传入已启用的节点 */
+internal fun List<TaskChainNode>.launchesGame(): Boolean =
+    any { (it.config as? WakeUpConfig)?.startGameEnabled == true }
 
 data class TaskChainPlan(
     val nodes: List<TaskChainNode>,

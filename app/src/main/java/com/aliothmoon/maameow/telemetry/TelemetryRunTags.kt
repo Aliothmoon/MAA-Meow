@@ -107,6 +107,8 @@ internal object TelemetryRunTags {
     /** 250ms 一档，回放过早是手势失败的头号嫌疑 */
     internal fun unlockInjectBucket(ms: Long): String = when {
         ms < 1_000L -> "lt_1000"
+        // 首次注入到不了这么晚，只会是手势重放
+        ms >= 8_000L -> "8000_plus"
         ms >= 3_500L -> "3500_plus"
         else -> (ms / 250 * 250).toString()
     }

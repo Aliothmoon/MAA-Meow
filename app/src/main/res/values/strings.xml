@@ -2216,6 +2216,10 @@
     <string name="schedule_hardware_screen_off_confirm_body">开启后，本策略触发时不显示屏保，倒计时结束后关闭屏幕电源，手机与任务照常运行\n\n开启前请了解：\n• 屏幕关闭期间无法查看任务进度，需按两次电源键唤醒：先亮起锁屏，再解锁\n• 任务结束后屏幕保持关闭；已开启「自动熄屏」时锁屏并休眠\n• 倒计时期间屏幕保持点亮，可取消或立即开始\n• 部分设备因兼容性原因可能不生效，开启后请自行确认是否正常工作</string>
     <string name="schedule_silent_start">静默启动</string>
     <string name="schedule_silent_start_tip">仅后台模式生效。触发时你正在用手机（已亮屏且已解锁）则不弹出界面，改在通知栏倒计时；设备待机时仍照常拉起界面。MaaMeow 不在前台时无法保持亮屏，运行中自动锁屏会中断任务</string>
+    <string name="schedule_no_game_launch_title">配置里没有「开始唤醒」</string>
+    <string name="schedule_no_game_launch_body">所选任务配置没有启用会打开游戏的「开始唤醒」。到点时如果游戏没在运行，这次定时会被取消\n\n建议先在该配置里启用「开始唤醒」</string>
+    <string name="schedule_no_game_launch_save">仍然保存</string>
+    <string name="schedule_no_game_launch_back">返回修改</string>
     <string name="schedule_silent_start_risk_title">开启静默启动？</string>
     <string name="schedule_silent_start_risk_body">触发时若你正在用手机（已亮屏且已解锁），本策略不再弹出 MaaMeow 界面，只在通知栏倒计时，可在通知里取消或立即开始。设备待机时仍照常拉起界面\n\n开启前请了解：\n• 只有 MaaMeow 在前台时才能保持屏幕常亮。任务运行中手机若自动熄屏锁屏，锁屏会占住后台虚拟显示器，任务会中断或识别出错\n• 游戏会和你正在用的应用同时运行，可能卡顿、发热、耗电增加\n• 没有弹窗提醒，倒计时只在通知栏，容易错过；关闭通知权限后无法在倒计时内取消\n\n建议调长系统自动锁屏时间；中途要放下手机时，打开 MaaMeow 即可保持亮屏</string>
     <string name="schedule_silent_start_risk_confirm">我已了解，开启</string>

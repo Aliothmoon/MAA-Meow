@@ -76,4 +76,27 @@ class BouncerSettleTest {
         assertEquals(2_600L, WakeUnlockController.gestureSettleMs(100L, coldWake = true))
         assertEquals(3_000L, WakeUnlockController.gestureSettleMs(2_000L, coldWake = true))
     }
+
+    /** 只有确认密码页从没弹过才重放，否则可能累计输错次数 */
+    @Test
+    fun gestureIsReplayedOnlyWhenBouncerWasNeverShown() {
+        val on = listOf("on", "on")
+        fun retry(
+            bouncers: List<Boolean?> = listOf(false, false),
+            screens: List<String> = on,
+            elapsedMs: Long = 11_000L,
+            replayMs: Long = 2_500L,
+        ) = WakeUnlockController.canReplayAgain(bouncers, screens, elapsedMs, replayMs)
+
+        assertTrue(retry())
+        assertFalse(retry(bouncers = listOf(true, false)))
+        assertFalse(retry(bouncers = listOf(false, true)))
+        assertFalse(retry(bouncers = listOf(null, false)))
+        assertFalse(retry(bouncers = listOf(false, null)))
+        // 熄屏会收起密码页
+        assertFalse(retry(screens = listOf("off", "on")))
+        assertFalse(retry(screens = listOf("on", "doze")))
+        // 长手势再放一遍会逼近 IPC 超时
+        assertFalse(retry(elapsedMs = 17_000L, replayMs = 6_000L))
+    }
 }

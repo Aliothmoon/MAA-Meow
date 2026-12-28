@@ -420,4 +420,48 @@ class WakeDiagnosisTest {
             parseWakeTraceSummary("snapshot: screenOn=true, display=ON, focus=com.android.systemui/ProximityGuide").focusKind,
         )
     }
+
+    /** 重放过一次时，各字段都取第二次 */
+    @Test
+    fun retriedGesture_reportsLastAttempt() {
+        val summary = parseWakeTraceSummary(
+            """
+            +76ms screen on in 7ms, wasOn=false, display=OFF->ON (+51ms)
+            +2596ms replaying gesture after 2516ms settle (wake 58ms, cold=true), startScreen=on
+            +4957ms replay done, endScreen=on, injected downs partial, events partial
+            +9991ms still locked 5033ms after gesture replay — some injections not delivered
+            +10300ms replaying gesture after bouncer never showed (retry), startScreen=on
+            +12600ms replay done, endScreen=on, injected downs all, events all
+            +13000ms unlocked (gesture accepted) after 400ms
+            """.trimIndent(),
+        )
+        assertEquals(10_300L, summary.injectAtMs)
+        assertEquals("all", summary.delivery)
+        assertEquals(400L, summary.acceptMs)
+    }
+
+    /** 重新点亮后仍黑屏、没有注入，仍要归到熄屏 */
+    @Test
+    fun skippedInjection_isClassifiedAsScreenSlept() {
+        val summary = parseWakeTraceSummary(
+            """
+            +12ms screen on in 3ms, wasOn=false, display=OFF->ON (+51ms)
+            +2600ms screen off before injection, waking again
+            +5100ms injection skipped, endScreen=off
+            +5600ms snapshot: screenOn=false, display=OFF, dismiss=none, bouncer=false, strongAuth=0x0
+            """.trimIndent(),
+        )
+        assertEquals(
+            UNLOCK_CAUSE_SCREEN_SLEPT,
+            classifyUnlockCause(
+                "credential_rejected",
+                summary.focusKind,
+                summary.endScreen,
+                summary.occluded,
+                summary.verify,
+                summary.bouncer,
+            ),
+        )
+        assertNull(summary.injectAtMs)
+    }
 }

@@ -21,6 +21,7 @@ import com.aliothmoon.maameow.third.wrappers.ServiceManager
 import com.aliothmoon.maameow.third.wrappers.WindowManager
 import com.aliothmoon.maameow.utils.device.Rom
 import com.aliothmoon.maameow.utils.device.RomDetector
+import java.util.concurrent.atomic.AtomicReference
 
 /** 唤醒/解锁/锁屏；提权进程内完成，凭证支持纯数字 PIN 与录制手势 */
 object WakeUnlockController {
@@ -73,6 +74,9 @@ object WakeUnlockController {
 
     /** 叠上长手势也不逼近 IPC_TIMEOUT_MS */
     private const val FAILURE_FORENSICS_TIMEOUT_MS = 1_800L
+
+    /** 重放一次手势的最晚收尾时间，给 IPC_TIMEOUT_MS 留余量 */
+    private const val GESTURE_RETRY_DEADLINE_MS = 27_000L
 
     /** 取时才拼文本 */
     @Volatile
@@ -314,9 +318,7 @@ object WakeUnlockController {
             }
 
             // bouncer 弹出期间 isKeyguardLocked 仍为 true；轮询等待，中途若被系统取消则补请求一次 dismissKeyguard
-            val settleMs = bouncerSettleMs(wake.wakeCostMs, coldWake = wake.coldWake)
-            val settleStartMs = SystemClock.elapsedRealtime()
-            when (
+            fun settleBouncer(settleMs: Long): Int? = when (
                 awaitBouncerReady(
                     initialSettleMs = settleMs,
                     maxTotalMs = BOUNCER_SETTLE_MAX_MS,
@@ -332,16 +334,24 @@ object WakeUnlockController {
             ) {
                 SettleOutcome.ALREADY_UNLOCKED -> {
                     trace.i("keyguard gone before PIN injection, skipped")
-                    return WakeUnlockResult.OK
+                    WakeUnlockResult.OK
                 }
 
                 SettleOutcome.UNSUPPORTED -> {
                     trace.w("isKeyguardLocked unavailable before PIN injection")
-                    return WakeUnlockResult.UNSUPPORTED
+                    WakeUnlockResult.UNSUPPORTED
                 }
 
-                SettleOutcome.READY_TO_INJECT -> Unit
+                SettleOutcome.READY_TO_INJECT -> null
             }
+
+            val settleStartMs = SystemClock.elapsedRealtime()
+            settleBouncer(bouncerSettleMs(wake.wakeCostMs, coldWake = wake.coldWake))?.let { return it }
+            relightIfDark(pm, dm, wake, dismissWatcher, trace) {
+                Thread.sleep(POST_WAKE_DISMISS_DELAY_MS)
+                wm.dismissKeyguard(dismissWatcher.proxy)
+                settleBouncer(COLD_BOUNCER_SETTLE_MS)
+            }?.let { return it }
             val actualSettleMs = SystemClock.elapsedRealtime() - settleStartMs
             val startScreen = currentScreenLabel(dm, pm)
             // 位数不进任何日志：logcat 也会在提权进程死亡时被补报
@@ -442,40 +452,141 @@ object WakeUnlockController {
             val settleMs = gestureSettleMs(wake.wakeCostMs, coldWake = wake.coldWake)
             Thread.sleep(settleMs)
             keyguardGoneBeforeInject(wm, "gesture", trace)?.let { return it }
+            relightIfDark(pm, dm, wake, dismissWatcher = null, trace = trace) {
+                Thread.sleep(COLD_GESTURE_SETTLE_MS)
+                keyguardGoneBeforeInject(wm, "gesture", trace)
+            }?.let { return it }
             val actions = UnlockGestureReplay.timeline(gesture, screen.width, screen.height)
             if (actions.none { it is InjectAction.Down }) {
                 trace.w("gesture has nothing to replay")
                 return WakeUnlockResult.GESTURE_EMPTY
             }
-            val startScreen = currentScreenLabel(dm, pm)
-            pm.userActivity(0)
             // 不报步数：点按录的手势步数就是 PIN 位数
-            trace.i("replaying gesture after ${settleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=${wake.coldWake}), startScreen=$startScreen")
-            val injectWallMs = System.currentTimeMillis()
-            val stats = UnlockGestureReplay.execute(actions, onKeepAwake = { pm.userActivity(0) })
-            val endScreen = currentScreenLabel(dm, pm)
-            pm.userActivity(0)
-            trace.i("replay done, endScreen=$endScreen, injected $stats")
-
-            val pollStartMs = SystemClock.elapsedRealtime()
-            if (pollKeyguardGone(wm, pm, onStillLocked = { sampleBouncerAsync(trace) })) {
-                onUnlocked()
-                trace.i("unlocked (gesture accepted) after ${SystemClock.elapsedRealtime() - pollStartMs}ms")
-                logCredentialChecks(injectWallMs, trace, timeoutMs = SUCCESS_CREDENTIAL_CHECK_TIMEOUT_MS)
+            var attempt = replayGesture(
+                actions, pm, dm, wm, trace,
+                note = "after ${settleMs}ms settle (wake ${wake.wakeCostMs}ms, cold=${wake.coldWake})",
+                onUnlocked = onUnlocked,
+            )
+            if (!attempt.unlocked && bouncerNeverShown(attempt, pm, dm, trace)) {
+                keyguardGoneBeforeInject(wm, "gesture", trace)?.let { return it }
+                attempt = replayGesture(
+                    actions, pm, dm, wm, trace,
+                    note = "after bouncer never showed (retry)",
+                    onUnlocked = onUnlocked,
+                )
+            }
+            if (attempt.unlocked) {
                 WakeUnlockResult.OK
             } else {
-                // 与 PIN 一致：不重试，避免连错触发系统锁定
-                val cause = if (stats.allAccepted) {
-                    "all injected: stale trajectory, or keyguard ignores injected events"
-                } else {
-                    "some injections not delivered: events likely blocked by the system"
-                }
-                trace.w("still locked ${SystemClock.elapsedRealtime() - pollStartMs}ms after gesture replay — $cause")
-                logFailureSnapshot(pm, dm, wake, dismissWatcher = null, trace = trace, injectWallMs = injectWallMs)
+                logFailureSnapshot(pm, dm, wake, dismissWatcher = null, trace = trace, injectWallMs = attempt.injectWallMs)
                 WakeUnlockResult.CREDENTIAL_REJECTED
             }
         }
     }
+
+    private class GestureAttempt(
+        val unlocked: Boolean,
+        val injectWallMs: Long,
+        val replayMs: Long,
+        val endScreen: String,
+        val bouncerMid: Boolean?,
+    )
+
+    private fun replayGesture(
+        actions: List<InjectAction>,
+        pm: PowerManager,
+        dm: DisplayManager,
+        wm: WindowManager,
+        trace: WakeTrace,
+        note: String,
+        onUnlocked: () -> Unit,
+    ): GestureAttempt {
+        val startScreen = currentScreenLabel(dm, pm)
+        pm.userActivity(0)
+        trace.i("replaying gesture $note, startScreen=$startScreen")
+        val injectWallMs = System.currentTimeMillis()
+        val replayStartMs = SystemClock.elapsedRealtime()
+        val stats = UnlockGestureReplay.execute(actions, onKeepAwake = { pm.userActivity(0) })
+        val replayMs = SystemClock.elapsedRealtime() - replayStartMs
+        val endScreen = currentScreenLabel(dm, pm)
+        pm.userActivity(0)
+        trace.i("replay done, endScreen=$endScreen, injected $stats")
+
+        val bouncerMid = AtomicReference<Boolean?>()
+        val pollStartMs = SystemClock.elapsedRealtime()
+        val unlocked = pollKeyguardGone(wm, pm, onStillLocked = { sampleBouncerAsync(trace, bouncerMid::set) })
+        val pollMs = SystemClock.elapsedRealtime() - pollStartMs
+        if (unlocked) {
+            onUnlocked()
+            trace.i("unlocked (gesture accepted) after ${pollMs}ms")
+            logCredentialChecks(injectWallMs, trace, timeoutMs = SUCCESS_CREDENTIAL_CHECK_TIMEOUT_MS)
+        } else {
+            val cause = if (stats.allAccepted) {
+                "all injected: stale trajectory, or keyguard ignores injected events"
+            } else {
+                "some injections not delivered: events likely blocked by the system"
+            }
+            trace.w("still locked ${pollMs}ms after gesture replay — $cause")
+        }
+        return GestureAttempt(unlocked, injectWallMs, replayMs, endScreen, bouncerMid.get())
+    }
+
+    /** 密码页没弹过就还没提交过凭证，重放不会累计输错次数；其余情况一律不重试，避免触发系统锁定 */
+    private fun bouncerNeverShown(
+        attempt: GestureAttempt,
+        pm: PowerManager,
+        dm: DisplayManager,
+        trace: WakeTrace,
+    ): Boolean {
+        if (attempt.bouncerMid != false) return false
+        val bouncerEnd = captureKeyguardDump().bouncer
+        return canReplayAgain(
+            bouncers = listOf(attempt.bouncerMid, bouncerEnd),
+            screens = listOf(attempt.endScreen, currentScreenLabel(dm, pm)),
+            elapsedMs = SystemClock.elapsedRealtime() - trace.startMs,
+            replayMs = attempt.replayMs,
+        )
+    }
+
+    /** 熄屏会收起密码页，屏幕没一直亮着就不能断定没弹过 */
+    internal fun canReplayAgain(
+        bouncers: List<Boolean?>,
+        screens: List<String>,
+        elapsedMs: Long,
+        replayMs: Long,
+    ): Boolean = bouncers.all { it == false } &&
+            screens.all { it == "on" } &&
+            elapsedMs + replayMs + KEYGUARD_GONE_TIMEOUT_MS + FAILURE_FORENSICS_TIMEOUT_MS <= GESTURE_RETRY_DEADLINE_MS
+
+    /**
+     * 等待期间又熄屏就重新点亮一次；黑屏下注入必然落空，仍不亮就放弃
+     * @param resettle 点亮后重新等锁屏就绪，返回非 null 即不该再注入
+     * @return 非 null 即不该注入，调用方直接返回
+     */
+    private inline fun relightIfDark(
+        pm: PowerManager,
+        dm: DisplayManager,
+        wake: WakeCheck.Ready,
+        dismissWatcher: KeyguardDismissWatcher?,
+        trace: WakeTrace,
+        resettle: () -> Int?,
+    ): Int? {
+        val before = currentScreenLabel(dm, pm)
+        if (!isDark(before)) return null
+        trace.w("screen $before before injection, waking again")
+        if (ensureScreenOn(pm, trace)) {
+            waitForDisplayOn(dm, dm.getDisplayState(0))
+            pm.userActivity(0)
+            resettle()?.let { return it }
+        }
+        val after = currentScreenLabel(dm, pm)
+        if (!isDark(after)) return null
+        trace.w("injection skipped, endScreen=$after")
+        logFailureSnapshot(pm, dm, wake, dismissWatcher, trace)
+        return WakeUnlockResult.CREDENTIAL_REJECTED
+    }
+
+    private fun isDark(label: String): Boolean = label == "off" || label == "doze"
 
     /**
      * 等待期间续亮屏，免得失败快照前已超时熄屏、收起 bouncer
@@ -505,10 +616,11 @@ object WakeUnlockController {
     }
 
     /** 与失败快照里的 bouncer 对照，区分没弹出和弹出后又收起 */
-    private fun sampleBouncerAsync(trace: WakeTrace) {
+    private fun sampleBouncerAsync(trace: WakeTrace, onSampled: (Boolean?) -> Unit) {
         Thread({
-            val bouncer = captureKeyguardDump().bouncer ?: "unknown"
-            trace.i("bouncer ${STILL_LOCKED_SAMPLE_MS}ms after replay: $bouncer")
+            val bouncer = captureKeyguardDump().bouncer
+            onSampled(bouncer)
+            trace.i("bouncer ${STILL_LOCKED_SAMPLE_MS}ms after replay: ${bouncer ?: "unknown"}")
         }, "wake-bouncer-mid").apply {
             isDaemon = true
             start()
