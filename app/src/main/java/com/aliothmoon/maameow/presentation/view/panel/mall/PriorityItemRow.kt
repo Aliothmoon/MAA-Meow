@@ -14,7 +14,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +25,7 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
 @Composable
 fun ReorderableCollectionItemScope.PriorityItemRow(
     item: String,
+    itemId: String?,
     isDragging: Boolean,
     enabled: Boolean,
     onDragStarted: () -> Unit,
@@ -79,12 +79,7 @@ fun ReorderableCollectionItemScope.PriorityItemRow(
                     .padding(6.dp)
             )
 
-            Text(
-                item,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
+            MallItemLabel(item, itemId, enabled, Modifier.weight(1f))
 
             IconButton(
                 onClick = onRemove,

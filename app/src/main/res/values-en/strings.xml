@@ -1029,21 +1029,20 @@
     <string name="panel_mall_credit_fight_notice">Support combat requires an available support unit in your friend list.</string>
     <string name="panel_mall_priority_title">Priority Items</string>
     <string name="panel_mall_priority_reorder_tip">Drag to adjust purchase priority. Items closer to the top are bought first.</string>
-    <string name="panel_mall_priority_drag_hint">Drag the handle to reorder. Tap × to remove.</string>
     <string name="panel_mall_enable_shopping_first">Please enable \"Credit shopping\" first.</string>
     <string name="panel_mall_add_item">Add Item</string>
+    <string name="panel_mall_picker_priority">Buy First</string>
+    <string name="panel_mall_picker_blacklist">Blacklist</string>
+    <string name="panel_mall_picker_all">All</string>
+    <string name="panel_mall_picker_training">Training</string>
+    <string name="panel_mall_picker_material">Materials</string>
+    <string name="panel_mall_picker_other">Other</string>
     <string name="panel_mall_info_line_priority">* Items in the priority list are purchased in order.</string>
     <string name="panel_mall_info_line_blacklist">* Blacklisted items will not be purchased unless overflow purchase is enabled.</string>
     <string name="panel_mall_info_line_credit_fight">* Support combat grants extra daily credits, but consumes friend support chances.</string>
     <string name="panel_mall_blacklist_title">Blacklist (Do not buy)</string>
     <string name="panel_mall_blacklist_tip">Blacklisted items will not be purchased unless \"Ignore blacklist if credits overflow\" is enabled.</string>
-    <string name="panel_mall_blacklist_delete_hint">Tap × to remove an item.</string>
     <string name="panel_mall_blacklist_empty">No blacklisted items yet</string>
-    <string name="panel_mall_add_blacklist">Add Blacklist Item</string>
-    <string name="panel_mall_add_item_title">Enter item name</string>
-    <string name="panel_mall_add_item_placeholder">For example: Recruitment Permit</string>
-    <string name="panel_mall_add_blacklist_title">Enter an item name you do not want to buy</string>
-    <string name="panel_mall_add_blacklist_placeholder">For example: Furniture Parts</string>
 
     <!-- panel: fight -->
     <string name="panel_fight_dr_grandet">Dr. Grandet Mode</string>
