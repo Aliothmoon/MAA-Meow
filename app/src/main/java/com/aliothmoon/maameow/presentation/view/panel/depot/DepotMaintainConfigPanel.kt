@@ -3,7 +3,10 @@ package com.aliothmoon.maameow.presentation.view.panel.depot
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,9 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,6 +28,7 @@ import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -37,6 +44,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,12 +57,26 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.DepotMaintainConfig
@@ -73,10 +95,10 @@ import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 import com.aliothmoon.maameow.presentation.components.CheckBoxWithExpandableTip
 import com.aliothmoon.maameow.presentation.components.CheckBoxWithLabel
 import com.aliothmoon.maameow.presentation.components.InlineActionRow
-import com.aliothmoon.maameow.presentation.components.InlineConfirmPanel
 import com.aliothmoon.maameow.presentation.components.SectionHeader
 import com.aliothmoon.maameow.presentation.components.rememberStagedBeyondViewportCount
 import com.aliothmoon.maameow.presentation.view.panel.common.ExpireMedicineForActivityOption
+import com.aliothmoon.maameow.presentation.view.panel.common.bringIntoViewOnExpand
 import com.aliothmoon.maameow.theme.LocalReduceMotion
 import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.theme.MaaMotion
@@ -216,7 +238,23 @@ fun DepotMaintainConfigPanel(
         }
         plans != null
     }
-    var showClearConfirm by remember { mutableStateOf(false) }
+    // 只有普通页的原位确认随计划变更失效，悬浮窗沿用原确认面板。
+    val confirmPlans = if (isFloatingWindow) null else config.plans
+    var showClearConfirm by remember(confirmPlans, activeSheet) { mutableStateOf(false) }
+    if (showClearConfirm && !isFloatingWindow) {
+        LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { showClearConfirm = false }
+        val accessibility = LocalAccessibilityManager.current
+        LaunchedEffect(Unit) {
+            val timeout = accessibility?.calculateRecommendedTimeoutMillis(
+                originalTimeoutMillis = ClearConfirmMillis,
+                containsIcons = true,
+                containsText = true,
+                containsControls = true,
+            ) ?: ClearConfirmMillis
+            delay(timeout)
+            showClearConfirm = false
+        }
+    }
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     LaunchedEffect(pagerState.currentPage) {
@@ -382,23 +420,37 @@ fun DepotMaintainConfigPanel(
                                     pendingRemoval = null
                                 }
                             },
-                            onClearAllPlans = {
-                                dismissUndo()
-                                onConfigChange(config.copy(plans = emptyList()))
+                            showClearConfirm = showClearConfirm,
+                            onClearClick = {
+                                // 首次点按保留预设面板，避免收起时把清空图标移出手指下方。
+                                if (showClearConfirm) {
+                                    showClearConfirm = false
+                                    presetPanelExpanded = false
+                                    selectedPreset = null
+                                    dismissUndo()
+                                    onConfigChange(config.copy(plans = emptyList()))
+                                } else {
+                                    showClearConfirm = true
+                                }
                             },
                             presetPanelExpanded = presetPanelExpanded,
                             onPresetPanelExpandedChange = {
+                                showClearConfirm = false
                                 presetPanelExpanded = it
                                 if (it) presetClock = System.currentTimeMillis()
                             },
                             activityPresets = activityPresets,
                             selectedPreset = validPresetSelection,
-                            onSelectedPresetChange = { selectedPreset = it },
+                            onSelectedPresetChange = {
+                                showClearConfirm = false
+                                selectedPreset = it
+                            },
                             onApplyPreset = applyPreset,
-                            showClearConfirm = showClearConfirm,
-                            onShowClearConfirmChange = { showClearConfirm = it },
                             onOpenPlan = { activeSheet = DepotSheetMode.Edit(it) },
-                            onAddPlan = { activeSheet = DepotSheetMode.Add },
+                            onAddClick = {
+                                if (showClearConfirm) showClearConfirm = false
+                                else activeSheet = DepotSheetMode.Add
+                            },
                         )
                     }
 
@@ -466,6 +518,7 @@ private data class DepotPlanRemoval(
 )
 
 private const val DepotPlanUndoMillis = 2_000L
+private const val ClearConfirmMillis = 3_000L
 
 @Composable
 private fun PlanRemovalUndoBar(
@@ -524,86 +577,17 @@ private fun LazyListScope.GeneralTab(
     onDragStopped: () -> Unit,
     onDeletePlan: (Int) -> Unit,
     onUndoDelete: () -> Unit,
-    onClearAllPlans: () -> Unit,
+    showClearConfirm: Boolean,
+    onClearClick: () -> Unit,
     presetPanelExpanded: Boolean,
     onPresetPanelExpandedChange: (Boolean) -> Unit,
     activityPresets: List<DepotActivityPreset>,
     selectedPreset: DepotPresetSelection?,
     onSelectedPresetChange: (DepotPresetSelection?) -> Unit,
     onApplyPreset: (DepotPresetSelection) -> Boolean,
-    showClearConfirm: Boolean,
-    onShowClearConfirmChange: (Boolean) -> Unit,
     onOpenPlan: (DepotPlanSheetTarget) -> Unit,
-    onAddPlan: () -> Unit,
+    onAddClick: () -> Unit,
 ) {
-    item(key = "controls", contentType = "controls") {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = onAddPlan,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    shape = RoundedCornerShape(8.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.panel_depot_add_plan))
-                }
-                OutlinedButton(
-                    onClick = {
-                        onShowClearConfirmChange(true)
-                        onPresetPanelExpandedChange(false)
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = config.plans.isNotEmpty(),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Icon(
-                        Icons.Default.DeleteSweep,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.panel_depot_clear_plans))
-                }
-            }
-            PresetPicker(
-                expanded = presetPanelExpanded,
-                onExpandedChange = {
-                    onPresetPanelExpandedChange(it)
-                    if (it) onShowClearConfirmChange(false)
-                },
-                activityPresets = activityPresets,
-                skipDuringActivity = config.skipDuringActivity,
-                selected = selectedPreset,
-                onSelectedChange = onSelectedPresetChange,
-                onApply = onApplyPreset,
-            )
-            InlineConfirmPanel(
-                visible = showClearConfirm && config.plans.isNotEmpty(),
-                message = stringResource(
-                    R.string.panel_depot_clear_plans_confirm,
-                    config.plans.size,
-                ),
-                onConfirm = {
-                    onClearAllPlans()
-                    onShowClearConfirmChange(false)
-                },
-                onDismiss = { onShowClearConfirmChange(false) },
-            )
-        }
-    }
     if (items.isNotEmpty() || undoVisible) {
         item(key = "summary_header", contentType = "summary_header") {
             val runnableCount = planOutcomes.count { it == DepotPlanOutcome.Runnable }
@@ -656,6 +640,156 @@ private fun LazyListScope.GeneralTab(
         },
         onDelete = onDeletePlan,
     )
+    item(key = "controls", contentType = "controls") {
+        Column(
+            modifier = Modifier.bringIntoViewOnExpand(presetPanelExpanded),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PlanActionRow(
+                planCount = config.plans.size,
+                confirming = showClearConfirm,
+                onAdd = onAddClick,
+                onClear = onClearClick,
+            )
+            PresetPicker(
+                expanded = presetPanelExpanded,
+                onExpandedChange = onPresetPanelExpandedChange,
+                activityPresets = activityPresets,
+                skipDuringActivity = config.skipDuringActivity,
+                selected = selectedPreset,
+                onSelectedChange = onSelectedPresetChange,
+                onApply = onApplyPreset,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlanActionRow(
+    planCount: Int,
+    confirming: Boolean,
+    onAdd: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val expansion by animateFloatAsState(
+        targetValue = if (confirming) 1f else 0f,
+        animationSpec = MaaMotion.spec(LocalReduceMotion.current || planCount == 0),
+        label = "clearPlanExpansion",
+    )
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    val iconWidth = 48.dp
+    val gap = 8.dp
+    val addLabel = stringResource(R.string.panel_depot_add_plan)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 仅在两端的 48 dp 触控区之间分配宽度，二次点按始终落在原图标上。
+        val hintWidth = (maxWidth - iconWidth * 2 - gap).coerceAtLeast(0.dp)
+        val buttonHeight = ButtonDefaults.MinHeight + 5.dp * expansion
+        val addLabelFraction = (hintWidth * (1f - expansion) / 16.dp).coerceIn(0f, 1f)
+        val expanded = expansion > 0f && planCount > 0
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = onAdd,
+                modifier = Modifier.weight(1f).heightIn(min = buttonHeight),
+                contentPadding = PaddingValues(0.dp),
+                shape = shape,
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = when {
+                        confirming -> stringResource(R.string.common_cancel)
+                        addLabelFraction == 0f -> addLabel
+                        else -> null
+                    },
+                    modifier = Modifier.size(24.dp - 6.dp * addLabelFraction),
+                )
+                if (addLabelFraction > 0f) {
+                    val labelStyle = MaterialTheme.typography.labelLarge
+                    val textWidth = rememberTextMeasurer().measure(addLabel, labelStyle).size.width
+                    val fullWidth = with(LocalDensity.current) { textWidth.toDp() + 4.dp }
+                    Text(
+                        text = addLabel,
+                        style = labelStyle,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .width(fullWidth * addLabelFraction)
+                            .clipToBounds()
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
+                            .padding(start = 4.dp)
+                            .alpha(addLabelFraction),
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier.width(iconWidth + hintWidth * expansion),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                if (expanded) {
+                    Spacer(Modifier.fillMaxWidth().height(buttonHeight).background(colors.error, shape))
+                    ClearPlanHint(hintWidth, Modifier.padding(end = iconWidth).alpha(expansion))
+                }
+                // 红底覆盖提示和图标，只有图标响应清空。
+                OutlinedButton(
+                    onClick = onClear,
+                    modifier = Modifier.width(iconWidth),
+                    enabled = planCount > 0,
+                    contentPadding = PaddingValues(0.dp),
+                    shape = shape,
+                    border = if (expanded) null else ButtonDefaults.outlinedButtonBorder(enabled = planCount > 0),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = if (expanded) colors.onError else colors.error,
+                    ),
+                ) {
+                    Icon(
+                        Icons.Default.DeleteSweep,
+                        contentDescription = if (confirming) {
+                            stringResource(R.string.panel_depot_clear_plans_confirm, planCount)
+                        } else {
+                            stringResource(R.string.panel_depot_clear_plans)
+                        },
+                        modifier = Modifier.size(20.dp + 10.dp * expansion),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClearPlanHint(width: Dp, modifier: Modifier = Modifier) {
+    val label = MaterialTheme.typography.labelLarge
+    val color = MaterialTheme.colorScheme.onError
+    val hint = stringResource(R.string.panel_depot_clear_plans_again)
+    val singleLine = hint.replace('\n', '\u2002')
+    val textWidth = rememberTextMeasurer().measure(singleLine, label).size.width
+    val fits = with(LocalDensity.current) { textWidth <= (width - 10.dp).roundToPx() }
+    // 按最终宽度排版，动画只揭示文字，不在展开途中换行或改变字号。
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .wrapContentWidth(Alignment.End, unbounded = true)
+            .width(width),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (fits) singleLine else hint,
+            modifier = Modifier
+                .padding(horizontal = 5.dp)
+                .heightIn(max = 45.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+            style = label,
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = if (fits) 1 else 2,
+            lineHeight = if (fits) label.lineHeight else 1.4.em,
+            autoSize = if (fits) null else TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = label.fontSize),
+        )
+        VerticalDivider(Modifier.align(Alignment.CenterEnd).height(23.dp), color = color.copy(alpha = 0.38f))
+    }
 }
 
 /** 预设选择器：点开就地展开单选组，确认后追加计划 */

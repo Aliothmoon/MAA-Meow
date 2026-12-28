@@ -1570,6 +1570,7 @@
     <string name="panel_depot_preset_group_activity">현재 이벤트</string>
     <string name="panel_depot_preset_activity_skip_conflict">「%1$s」이(가) 활성화되어 있어 가져온 계획은 이벤트 기간 동안 실행되지 않습니다</string>
     <string name="panel_depot_clear_plans">비우기</string>
+    <string name="panel_depot_clear_plans_again">다시 누르면\n전체 삭제</string>
     <string name="panel_depot_clear_plans_confirm">계획 %1$d개를 모두 지울까요? 이 작업은 되돌릴 수 없습니다</string>
     <string name="panel_depot_group_task_behavior">작업 동작</string>
     <string name="panel_depot_group_stage_battle">스테이지 및 전투</string>

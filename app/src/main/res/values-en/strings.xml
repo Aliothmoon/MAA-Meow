@@ -1530,6 +1530,7 @@
     <string name="panel_depot_preset_group_activity">Current Event</string>
     <string name="panel_depot_preset_activity_skip_conflict">\"%1$s\" is enabled, so imported plans will not run while the event is open</string>
     <string name="panel_depot_clear_plans">Clear</string>
+    <string name="panel_depot_clear_plans_again">Tap again\nto clear all</string>
     <string name="panel_depot_clear_plans_confirm">Clear all %1$d plans? This cannot be undone.</string>
     <string name="panel_depot_group_task_behavior">Task behavior</string>
     <string name="panel_depot_group_stage_battle">Stage &amp; battle</string>
