@@ -66,7 +66,8 @@ fun ExpandedControlPanel(
     val profiles by viewModel.chainState.profiles.collectAsStateWithLifecycle()
     val profileId by viewModel.chainState.profileId.collectAsStateWithLifecycle()
     val selectedNode = nodes.find { it.id == uiState.selectedNodeId }
-    val clientType = remember(nodes) { viewModel.chainState.clientType }
+    val clientType by remember(viewModel) { viewModel.chainState.clientTypeFlow }
+        .collectAsStateWithLifecycle(initialValue = viewModel.chainState.clientType)
     val inputFocusManager = LocalInputFocusManager.current
     val context = LocalContext.current
 
@@ -165,6 +166,7 @@ fun ExpandedControlPanel(
                                         viewModel.onNodeConfigChange(node.id, config, node.config)
                                     }
                                 },
+                                onMallConfigEdit = viewModel::onMallConfigEdit,
                                 onFightStageMove = viewModel::onFightStageMove,
                                 onAddNode = viewModel::onAddNode,
                                 onRemoveNode = viewModel::onRemoveNode,

@@ -13,6 +13,7 @@ import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
+import com.aliothmoon.maameow.data.model.MallConfigEdit
 import com.aliothmoon.maameow.data.model.OperProgressConfig
 import com.aliothmoon.maameow.data.model.OperProgressResult
 import com.aliothmoon.maameow.data.model.ReclamationConfig
@@ -366,6 +367,16 @@ class TaskChainState(
             } else {
                 Timber.w("updateNodeConfig: node %s not found", nodeId)
             }
+        }
+    }
+
+    suspend fun editMallConfig(profileId: String, nodeId: String, edit: MallConfigEdit) {
+        mutate { current ->
+            if (_profileId.value != profileId) return@mutate
+            val index = current.indexOfFirst { it.id == nodeId }
+            val node = current.getOrNull(index) ?: return@mutate
+            val config = node.config as? MallConfig ?: return@mutate
+            current[index] = node.copy(config = edit.applyTo(config, clientType))
         }
     }
 

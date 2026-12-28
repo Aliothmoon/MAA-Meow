@@ -25,7 +25,7 @@ import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipContent
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipIcon
 
 @Composable
-fun AdvancedOptionsSection(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+internal fun AdvancedOptionsSection(config: MallConfig, onConfigChange: OnMallEdit) {
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
@@ -44,7 +44,7 @@ fun AdvancedOptionsSection(config: MallConfig, onConfigChange: (MallConfig) -> U
             ) {
                 CheckBoxWithLabel(
                     checked = config.forceShoppingIfCreditFull,
-                    onCheckedChange = { onConfigChange(config.copy(forceShoppingIfCreditFull = it)) },
+                    onCheckedChange = { onConfigChange { copy(forceShoppingIfCreditFull = it) } },
                     label = stringResource(R.string.panel_mall_force_shopping_if_full),
                     enabled = config.shopping
                 )
@@ -68,7 +68,7 @@ fun AdvancedOptionsSection(config: MallConfig, onConfigChange: (MallConfig) -> U
             ) {
                 CheckBoxWithLabel(
                     checked = config.onlyBuyDiscount,
-                    onCheckedChange = { onConfigChange(config.copy(onlyBuyDiscount = it)) },
+                    onCheckedChange = { onConfigChange { copy(onlyBuyDiscount = it) } },
                     label = stringResource(R.string.panel_mall_only_discount),
                     enabled = config.shopping
                 )
@@ -92,7 +92,7 @@ fun AdvancedOptionsSection(config: MallConfig, onConfigChange: (MallConfig) -> U
             ) {
                 CheckBoxWithLabel(
                     checked = config.reserveMaxCredit,
-                    onCheckedChange = { onConfigChange(config.copy(reserveMaxCredit = it)) },
+                    onCheckedChange = { onConfigChange { copy(reserveMaxCredit = it) } },
                     label = stringResource(R.string.panel_mall_reserve_credit),
                     enabled = config.shopping
                 )

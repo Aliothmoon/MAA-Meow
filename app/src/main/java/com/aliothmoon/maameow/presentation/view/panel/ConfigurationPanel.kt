@@ -54,6 +54,7 @@ import com.aliothmoon.maameow.data.model.DepotMaintainConfig
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
+import com.aliothmoon.maameow.data.model.MallConfigEdit
 import com.aliothmoon.maameow.data.model.OperProgressConfig
 import com.aliothmoon.maameow.data.model.ReclamationConfig
 import com.aliothmoon.maameow.data.model.RecruitConfig
@@ -106,6 +107,7 @@ fun TaskConfigPanel(
     /** 启动条件不满足：「从此处运行」显示为禁用态，点击只提示 */
     runFromNodeBlocked: Boolean = false,
     onFightStageMove: ((profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) -> Unit)? = null,
+    onMallConfigEdit: ((profileId: String, nodeId: String, edit: MallConfigEdit) -> Unit)? = null,
 ) {
     Box(modifier = modifier) {
         when {
@@ -182,9 +184,16 @@ fun TaskConfigPanel(
                             )
                         }
 
-                        is MallConfig -> MallConfigPanel(
-                            config = cfg, onConfigChange = onConfigChange
-                        )
+                        is MallConfig -> key(activeProfileId, clientType) {
+                            MallConfigPanel(config = cfg, clientType = clientType) { edit ->
+                                if (onMallConfigEdit != null) {
+                                    onMallConfigEdit(activeProfileId, selectedNode.id, edit)
+                                } else {
+                                    // 新手演示只更新演示节点。
+                                    onConfigChange(edit.applyTo(cfg, clientType))
+                                }
+                            }
+                        }
 
                         is AwardConfig -> AwardConfigPanel(
                             config = cfg, onConfigChange = onConfigChange

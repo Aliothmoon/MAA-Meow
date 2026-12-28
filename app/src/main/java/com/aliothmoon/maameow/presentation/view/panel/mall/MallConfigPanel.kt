@@ -29,7 +29,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +50,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.MallCatalog
 import com.aliothmoon.maameow.data.model.MallConfig
+import com.aliothmoon.maameow.data.model.MallConfigEdit
 import com.aliothmoon.maameow.data.model.MallList
+import com.aliothmoon.maameow.data.model.removeItem
+import com.aliothmoon.maameow.data.model.reorderPriority
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.ActivityManager
 import com.aliothmoon.maameow.data.resource.ItemHelper
@@ -67,11 +69,17 @@ import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+internal typealias OnMallEdit = (MallConfig.() -> MallConfig) -> Unit
+
 @Composable
-fun MallConfigPanel(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
-    val itemTable by koinInject<ItemHelper>().items.collectAsStateWithLifecycle()
-    val catalog = remember(itemTable) { MallCatalog { itemTable[it]?.name } }
+fun MallConfigPanel(config: MallConfig, clientType: String, onEdit: (MallConfigEdit) -> Unit) {
+    val index by koinInject<ItemHelper>().clientIndex.collectAsStateWithLifecycle()
+    val catalog = remember(clientType, index) {
+        val items = index.forClient(clientType)
+        MallCatalog(clientType) { items[it]?.name }
+    }
     val current = remember(config, catalog) { config.normalized(catalog) }
+    val onConfigChange: OnMallEdit = { change -> onEdit(MallConfigEdit(clientType, catalog, change)) }
     var pickerTarget by remember(current.shopping) { mutableStateOf<MallList?>(null) }
 
     Box(Modifier.fillMaxSize()) {
@@ -83,7 +91,7 @@ fun MallConfigPanel(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
                 onDismiss = { pickerTarget = null },
                 onSelect = { item ->
                     pickerTarget = null
-                    onConfigChange(catalog.add(current, target, item))
+                    onConfigChange { catalog.add(this, target, item) }
                 },
             )
         }
@@ -94,7 +102,7 @@ fun MallConfigPanel(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
 private fun MallConfigTabs(
     current: MallConfig,
     catalog: MallCatalog,
-    onConfigChange: (MallConfig) -> Unit,
+    onConfigChange: OnMallEdit,
     onAddItem: (MallList) -> Unit,
 ) {
     val pagerState = rememberPagerState(
@@ -168,7 +176,7 @@ private fun MallConfigTabs(
 }
 
 @Composable
-private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+private fun BasicMallSettings(config: MallConfig, onConfigChange: OnMallEdit) {
     var shoppingTipExpanded by remember { mutableStateOf(false) }
     var creditFightTipExpanded by remember { mutableStateOf(false) }
     val taskChainState: TaskChainState = koinInject()
@@ -187,7 +195,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
             ) {
                 CheckBoxWithLabel(
                     checked = config.visitFriends,
-                    onCheckedChange = { onConfigChange(config.copy(visitFriends = it)) },
+                    onCheckedChange = { onConfigChange { copy(visitFriends = it) } },
                     label = stringResource(R.string.panel_mall_visit_friends)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -197,7 +205,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
         if (config.visitFriends) {
             CheckBoxWithLabel(
                 checked = config.visitFriendsOnceADay,
-                onCheckedChange = { onConfigChange(config.copy(visitFriendsOnceADay = it)) },
+                onCheckedChange = { onConfigChange { copy(visitFriendsOnceADay = it) } },
                 label = stringResource(R.string.panel_mall_only_once_a_day),
                 modifier = Modifier.padding(start = 24.dp)
             )
@@ -211,7 +219,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
             ) {
                 CheckBoxWithLabel(
                     checked = config.shopping,
-                    onCheckedChange = { onConfigChange(config.copy(shopping = it)) },
+                    onCheckedChange = { onConfigChange { copy(shopping = it) } },
                     label = stringResource(R.string.panel_mall_shopping)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -233,7 +241,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
             ) {
                 CheckBoxWithLabel(
                     checked = config.creditFight,
-                    onCheckedChange = { onConfigChange(config.copy(creditFight = it)) },
+                    onCheckedChange = { onConfigChange { copy(creditFight = it) } },
                     label = stringResource(R.string.panel_mall_credit_fight)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -268,13 +276,13 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
         if (config.creditFight) {
             CheckBoxWithLabel(
                 checked = config.creditFightOnceADay,
-                onCheckedChange = { onConfigChange(config.copy(creditFightOnceADay = it)) },
+                onCheckedChange = { onConfigChange { copy(creditFightOnceADay = it) } },
                 label = stringResource(R.string.panel_mall_only_once_a_day),
                 modifier = Modifier.padding(start = 24.dp)
             )
             FormationSelector(
                 selectedFormation = config.creditFightFormation,
-                onFormationChange = { onConfigChange(config.copy(creditFightFormation = it)) }
+                onFormationChange = { onConfigChange { copy(creditFightFormation = it) } }
             )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -342,26 +350,21 @@ private fun priorityItemKey(item: String) = "buy:$item"
 private fun MallGeneralTab(
     config: MallConfig,
     catalog: MallCatalog,
-    onConfigChange: (MallConfig) -> Unit,
+    onConfigChange: OnMallEdit,
     onAddItem: (MallList) -> Unit,
     onDraggingChanged: (Boolean) -> Unit
 ) {
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
-    // 拖拽中先改本地顺序，松手再落盘
-    // 不能带 key：拖拽回调被 pointerInput 长期持有，重建会写到旧 state
-    var priorityItems by remember { mutableStateOf(config.buyFirst) }
-
-    // 同理，落盘回调要取最新值；其余回调随重组更新，用不着
+    // 拖动期间只做预览，松手时比较起止顺序，按最新名单落盘。
+    var dragStart by remember { mutableStateOf<List<String>?>(null) }
+    var preview by remember { mutableStateOf<List<String>?>(null) }
+    val priorityItems = preview ?: config.buyFirst
     val currentConfig by rememberUpdatedState(config)
     val currentOnConfigChange by rememberUpdatedState(onConfigChange)
 
-    LaunchedEffect(config.buyFirst) {
-        priorityItems = config.buyFirst
-    }
-
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-        val list = priorityItems.toMutableList()
+        val list = (preview ?: currentConfig.buyFirst).toMutableList()
         val fromIndex = list.indexOfFirst { priorityItemKey(it) == from.key }
         val toIndex = list.indexOfFirst { priorityItemKey(it) == to.key }
         // 表头、按钮这些非列表项取不到下标
@@ -369,7 +372,7 @@ private fun MallGeneralTab(
             return@rememberReorderableLazyListState
         }
         list.add(toIndex, list.removeAt(fromIndex))
-        priorityItems = list
+        preview = list
     }
 
     LazyColumn(
@@ -432,21 +435,22 @@ private fun MallGeneralTab(
                     isDragging = isDragging,
                     enabled = config.shopping,
                     onDragStarted = {
+                        dragStart = currentConfig.buyFirst
+                        preview = dragStart
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onDraggingChanged(true)
                     },
                     onDragStopped = {
                         onDraggingChanged(false)
-                        // 没换位就别写盘，一次落盘是全量 profile JSON 重写
-                        if (priorityItems != currentConfig.buyFirst) {
-                            currentOnConfigChange(currentConfig.copy(buyFirst = priorityItems))
+                        val original = dragStart
+                        val ordered = preview
+                        dragStart = null
+                        preview = null
+                        if (original != null && ordered != null && ordered != original) {
+                            currentOnConfigChange { reorderPriority(original, ordered) }
                         }
                     },
-                    onRemove = {
-                        val newList = priorityItems.filterNot { it == item }
-                        priorityItems = newList
-                        onConfigChange(config.copy(buyFirst = newList))
-                    }
+                    onRemove = { onConfigChange { removeItem(MallList.PRIORITY, item) } }
                 )
             }
         }
@@ -484,7 +488,7 @@ private fun MallGeneralTab(
                 item = catalog.nameOf(item),
                 itemId = catalog.idOf(item),
                 enabled = config.shopping,
-                onRemove = { onConfigChange(config.copy(blacklist = config.blacklist - item)) }
+                onRemove = { onConfigChange { removeItem(MallList.BLACKLIST, item) } }
             )
         }
         item(key = "mall_blacklist_add") {
@@ -497,7 +501,7 @@ private fun MallGeneralTab(
 }
 
 @Composable
-private fun MallAdvancedTab(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+private fun MallAdvancedTab(config: MallConfig, onConfigChange: OnMallEdit) {
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
