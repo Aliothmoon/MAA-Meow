@@ -1,9 +1,7 @@
 package com.aliothmoon.maameow.presentation.view.panel.mall
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -25,9 +23,6 @@ fun BlacklistItemRow(item: String, itemId: String?, enabled: Boolean, onRemove: 
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         shape = MaterialTheme.shapes.extraSmall
     ) {
-        MallItemRowContent(item, itemId, enabled, onRemove) {
-            // 与上方优先购买的图标和商品名对齐，黑名单不提供拖动操作。
-            Spacer(Modifier.size(MallDragHandleSize))
-        }
+        MallItemRowContent(item, itemId, enabled, onRemove)
     }
 }
