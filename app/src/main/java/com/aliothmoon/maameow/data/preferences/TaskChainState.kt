@@ -13,6 +13,7 @@ import com.aliothmoon.maameow.data.achievement.AchievementRepository
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.MallConfig
+import com.aliothmoon.maameow.data.model.MallConfigEdit
 import com.aliothmoon.maameow.data.model.OperProgressConfig
 import com.aliothmoon.maameow.data.model.OperProgressResult
 import com.aliothmoon.maameow.data.model.ReclamationConfig
@@ -366,6 +367,16 @@ class TaskChainState(
             } else {
                 Timber.w("updateNodeConfig: node %s not found", nodeId)
             }
+        }
+    }
+
+    suspend fun editMallConfig(profileId: String, nodeId: String, edit: MallConfigEdit) {
+        mutate { current ->
+            if (_profileId.value != profileId) return@mutate
+            val index = current.indexOfFirst { it.id == nodeId }
+            val node = current.getOrNull(index) ?: return@mutate
+            val config = node.config as? MallConfig ?: return@mutate
+            current[index] = node.copy(config = edit.applyTo(config, clientType))
         }
     }
 
@@ -725,26 +736,6 @@ class TaskChainState(
         Timber.d("Imported %d profiles, active: %s", profiles.size, resolvedActiveId)
     }
 
-    /** 旧配置迁移与取值校正，两个解码入口（DataStore 载入与导入备份）共用 */
-    private fun List<TaskProfile>.migrated(): List<TaskProfile> = map { profile ->
-        profile.copy(
-            chain = profile.chain.map { node ->
-                val config = node.config.migrate()
-                // 旧版存的外置 Maa/resource/ 预设路径一次性改写为 VFS 路径
-                node.copy(
-                    config = if (config is InfrastConfig) {
-                        config.copy(customInfrastFile = LegacyResourcePath.rewrite(config.customInfrastFile))
-                    } else {
-                        config
-                    },
-                )
-            },
-            // 手改的备份可能越界，界面显示与实际生效须一致
-            runDurationLimitMinutes = profile.runDurationLimitMinutes
-                ?.coerceIn(RunDurationLimit.MIN_MINUTES, RunDurationLimit.MAX_MINUTES),
-        )
-    }
-
     /**
      * 生息演算设置迁入工具箱，写入成功才返回移除旧节点后的新列表
      * 写入失败原样返回，下次载入再试，不能连累任务链载入或导入
@@ -781,6 +772,30 @@ class TaskChainState(
                     .split("%1\$d", limit = 2)
                 Regex(Regex.escape(parts[0]) + "(\\d{1,9})" + Regex.escape(parts.getOrElse(1) { "" }))
             }
+}
+
+/** DataStore 载入与导入备份共用。迁移会写回磁盘，只能用该档案明确指定的服务器。 */
+internal fun List<TaskProfile>.migrated(): List<TaskProfile> = map { profile ->
+    val client = TaskChainState.configuredClientType(profile.chain)
+    profile.copy(
+        chain = profile.chain.map { node ->
+            val config = when (val saved = node.config) {
+                is MallConfig -> saved.migrateForClient(client)
+                else -> saved.migrate()
+            }
+            // 旧版存的外置 Maa/resource/ 预设路径一次性改写为 VFS 路径
+            node.copy(
+                config = if (config is InfrastConfig) {
+                    config.copy(customInfrastFile = LegacyResourcePath.rewrite(config.customInfrastFile))
+                } else {
+                    config
+                },
+            )
+        },
+        // 手改的备份可能越界，界面显示与实际生效须一致
+        runDurationLimitMinutes = profile.runDurationLimitMinutes
+            ?.coerceIn(RunDurationLimit.MIN_MINUTES, RunDurationLimit.MAX_MINUTES),
+    )
 }
 
 /**

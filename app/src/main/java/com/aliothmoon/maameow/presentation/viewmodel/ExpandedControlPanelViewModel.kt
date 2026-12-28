@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.LogItem
+import com.aliothmoon.maameow.data.model.MallConfigEdit
 import com.aliothmoon.maameow.data.model.TaskParamProvider
 import com.aliothmoon.maameow.data.model.TaskTypeInfo
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -236,6 +237,10 @@ class ExpandedControlPanelViewModel(
         viewModelScope.launch {
             chainState.updateNodeConfig(nodeId, config, originalConfig)
         }
+    }
+
+    fun onMallConfigEdit(profileId: String, nodeId: String, edit: MallConfigEdit) {
+        viewModelScope.launch { chainState.editMallConfig(profileId, nodeId, edit) }
     }
 
     fun onFightStageMove(profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) {

@@ -94,10 +94,10 @@ data class MallConfig(
      * 对应 WPF: CreditBlackList
      * MaaCore JSON: blacklist
      *
-     * 默认值参see LocalizationHelper.GetString("BlacklistDefault")
+     * 默认值参考 LocalizationHelper.GetString("BlacklistDefault")
      * 注意: 为与 WPF 对齐，序列化时会按客户端并入固定黑名单角色
      */
-    val blacklist: List<String> = listOf("碳", "家具", "加急许可"),
+    val blacklist: List<String> = listOf("碳", "家具零件", "加急许可"),
 
     /**
      * 溢出时无视黑名单
@@ -141,10 +141,39 @@ data class MallConfig(
             "YoStarKR" to listOf("쿠리어", "가비알", "듀나"),
             "txwy" to listOf("訊使", "嘉維爾", "堅雷")
         )
+        private val FIXED_OPERATORS = FIXED_BLACKLIST_BY_CLIENT.values.flatten().toSet()
+        private val DEFAULT_CATALOG = MallCatalog()
+    }
+
+    override fun migrate(): MallConfig = normalized(DEFAULT_CATALOG)
+
+    // 没有唤醒节点时，服务器取决于运行时会话。读档只处理别名和同名重复项。
+    internal fun migrateForClient(clientType: String?): MallConfig = when {
+        clientType == null || clientType !in WakeUpConfig.CLIENT_TYPES -> canonicalized(DEFAULT_CATALOG)
+        clientType == "Official" || clientType == "Bilibili" -> migrate()
+        else -> normalized(MallCatalog(clientType))
+    }
+
+    private fun canonicalized(catalog: MallCatalog): MallConfig {
+        val requested = catalog.keys(buyFirst).filterNot { it in FIXED_OPERATORS }
+        val blocked = catalog.keys(blacklist).filterNot { it in requested }
+        return if (requested == buyFirst && blocked == blacklist) this
+        else copy(buyFirst = requested, blacklist = blocked)
+    }
+
+    internal fun normalized(catalog: MallCatalog): MallConfig {
+        val current = canonicalized(catalog)
+        // 不同关键词命中同一商品时保留黑名单，避免删掉「碳」后普通购买也会买碳。
+        val first = current.buyFirst.filterNot { key -> current.blacklist.any { catalog.overlaps(key, it) } }
+        return if (first == current.buyFirst) current else current.copy(buyFirst = first)
     }
 
     override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> {
-        val mergedBlacklist = mergeFixedBlacklist(ctx.clientType)
+        val items = ctx.itemHelper.itemsFor(ctx.clientType)
+        val catalog = MallCatalog(ctx.clientType) { items[it]?.name }
+        val current = normalized(catalog)
+        val priority = current.buyFirst.map(catalog::nameOf)
+        val mergedBlacklist = current.blacklist.map(catalog::nameOf) + FIXED_BLACKLIST_BY_CLIENT[ctx.clientType].orEmpty()
         val today = ServerTimezone.getYjDate(ctx.clientType)
         // 本任务自身开启，且整条链的前提也成立时才借助战
         val creditFightEnabled = isCreditFightAvailable(today) &&
@@ -161,11 +190,11 @@ data class MallConfig(
 
             // 购物
             put("shopping", shopping)
-            if (buyFirst.isNotEmpty()) {
-                put("buy_first", JsonArray(buyFirst.map { JsonPrimitive(it) }))
+            if (priority.isNotEmpty()) {
+                put("buy_first", JsonArray(priority.map { JsonPrimitive(it) }))
             }
             if (mergedBlacklist.isNotEmpty()) {
-                put("blacklist", JsonArray(mergedBlacklist.map { JsonPrimitive(it) }))
+                put("blacklist", JsonArray(mergedBlacklist.distinct().map { JsonPrimitive(it) }))
             }
 
             // 高级选项
@@ -192,13 +221,5 @@ data class MallConfig(
         if (!enabled || !onceADay) return enabled
         val last = runCatching { LocalDate.parse(lastDate) }.getOrNull() ?: return true
         return today.isAfter(last)
-    }
-
-    private fun mergeFixedBlacklist(clientType: String): List<String> {
-        val fixedBlacklist = FIXED_BLACKLIST_BY_CLIENT[clientType].orEmpty()
-        return (blacklist + fixedBlacklist)
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
     }
 }

@@ -1,11 +1,9 @@
 package com.aliothmoon.maameow.presentation.view.panel.mall
 
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,32 +14,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,24 +50,63 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.model.MallCatalog
 import com.aliothmoon.maameow.data.model.MallConfig
+import com.aliothmoon.maameow.data.model.MallConfigEdit
+import com.aliothmoon.maameow.data.model.MallList
+import com.aliothmoon.maameow.data.model.removeItem
+import com.aliothmoon.maameow.data.model.reorderPriority
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.resource.ActivityManager
+import com.aliothmoon.maameow.data.resource.ItemHelper
 import com.aliothmoon.maameow.domain.models.MallCreditFightAvailability
 import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 import com.aliothmoon.maameow.presentation.components.CheckBoxWithLabel
 import com.aliothmoon.maameow.presentation.components.rememberStagedBeyondViewportCount
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipContent
 import com.aliothmoon.maameow.presentation.components.tip.ExpandableTipIcon
-import com.aliothmoon.maameow.theme.MaaAnimatedVisibility
 import com.aliothmoon.maameow.utils.i18n.asString
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+internal typealias OnMallEdit = (MallConfig.() -> MallConfig) -> Unit
+
 @Composable
-fun MallConfigPanel(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+fun MallConfigPanel(config: MallConfig, clientType: String, onEdit: (MallConfigEdit) -> Unit) {
+    val index by koinInject<ItemHelper>().clientIndex.collectAsStateWithLifecycle()
+    val catalog = remember(clientType, index) {
+        val items = index.forClient(clientType)
+        MallCatalog(clientType) { items[it]?.name }
+    }
+    val current = remember(config, catalog) { config.normalized(catalog) }
+    val onConfigChange: OnMallEdit = { change -> onEdit(MallConfigEdit(clientType, catalog, change)) }
+    var pickerTarget by remember(current.shopping) { mutableStateOf<MallList?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        MallConfigTabs(current, catalog, onConfigChange, onAddItem = { pickerTarget = it })
+        pickerTarget?.let { target ->
+            MallItemPickerSheet(
+                target = target,
+                choices = catalog.choices(current, target),
+                onDismiss = { pickerTarget = null },
+                onSelect = { item ->
+                    pickerTarget = null
+                    onConfigChange { catalog.add(this, target, item) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MallConfigTabs(
+    current: MallConfig,
+    catalog: MallCatalog,
+    onConfigChange: OnMallEdit,
+    onAddItem: (MallList) -> Unit,
+) {
     val pagerState = rememberPagerState(
         initialPage = 0,
         pageCount = { 2 }
@@ -89,8 +123,8 @@ fun MallConfigPanel(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
     ) {
         // Tab 行（常规设置 / 高级设置）
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -130,19 +164,21 @@ fun MallConfigPanel(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
         ) { page ->
             when (page) {
                 0 -> MallGeneralTab(
-                    config = config,
+                    config = current,
+                    catalog = catalog,
                     onConfigChange = onConfigChange,
+                    onAddItem = onAddItem,
                     onDraggingChanged = { isDraggingPriority = it }
                 )
 
-                1 -> MallAdvancedTab(config = config, onConfigChange = onConfigChange)
+                1 -> MallAdvancedTab(current, onConfigChange)
             }
         }
     }
 }
 
 @Composable
-private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+private fun BasicMallSettings(config: MallConfig, onConfigChange: OnMallEdit) {
     var shoppingTipExpanded by remember { mutableStateOf(false) }
     var creditFightTipExpanded by remember { mutableStateOf(false) }
     val taskChainState: TaskChainState = koinInject()
@@ -161,7 +197,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
             ) {
                 CheckBoxWithLabel(
                     checked = config.visitFriends,
-                    onCheckedChange = { onConfigChange(config.copy(visitFriends = it)) },
+                    onCheckedChange = { onConfigChange { copy(visitFriends = it) } },
                     label = stringResource(R.string.panel_mall_visit_friends)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -171,7 +207,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
         if (config.visitFriends) {
             CheckBoxWithLabel(
                 checked = config.visitFriendsOnceADay,
-                onCheckedChange = { onConfigChange(config.copy(visitFriendsOnceADay = it)) },
+                onCheckedChange = { onConfigChange { copy(visitFriendsOnceADay = it) } },
                 label = stringResource(R.string.panel_mall_only_once_a_day),
                 modifier = Modifier.padding(start = 24.dp)
             )
@@ -185,7 +221,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
             ) {
                 CheckBoxWithLabel(
                     checked = config.shopping,
-                    onCheckedChange = { onConfigChange(config.copy(shopping = it)) },
+                    onCheckedChange = { onConfigChange { copy(shopping = it) } },
                     label = stringResource(R.string.panel_mall_shopping)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -207,7 +243,7 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
             ) {
                 CheckBoxWithLabel(
                     checked = config.creditFight,
-                    onCheckedChange = { onConfigChange(config.copy(creditFight = it)) },
+                    onCheckedChange = { onConfigChange { copy(creditFight = it) } },
                     label = stringResource(R.string.panel_mall_credit_fight)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -242,13 +278,13 @@ private fun BasicMallSettings(config: MallConfig, onConfigChange: (MallConfig) -
         if (config.creditFight) {
             CheckBoxWithLabel(
                 checked = config.creditFightOnceADay,
-                onCheckedChange = { onConfigChange(config.copy(creditFightOnceADay = it)) },
+                onCheckedChange = { onConfigChange { copy(creditFightOnceADay = it) } },
                 label = stringResource(R.string.panel_mall_only_once_a_day),
                 modifier = Modifier.padding(start = 24.dp)
             )
             FormationSelector(
                 selectedFormation = config.creditFightFormation,
-                onFormationChange = { onConfigChange(config.copy(creditFightFormation = it)) }
+                onFormationChange = { onConfigChange { copy(creditFightFormation = it) } }
             )
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -308,35 +344,29 @@ private fun FormationSelector(selectedFormation: Int, onFormationChange: (Int) -
     }
 }
 
-// 加前缀跟区段 key 错开，物品名是用户输入的
+// 旧档可能仍有手填名称，加前缀跟区段 key 错开
 private fun priorityItemKey(item: String) = "buy:$item"
 
 /** 优先购买列表直接铺在 LazyColumn 里，拖到边缘才能自动滚动 */
 @Composable
 private fun MallGeneralTab(
     config: MallConfig,
-    onConfigChange: (MallConfig) -> Unit,
+    catalog: MallCatalog,
+    onConfigChange: OnMallEdit,
+    onAddItem: (MallList) -> Unit,
     onDraggingChanged: (Boolean) -> Unit
 ) {
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
-    // 拖拽中先改本地顺序，松手再落盘
-    // 不能带 key：拖拽回调被 pointerInput 长期持有，重建会写到旧 state
-    // distinct 不能省，LazyColumn 重复 key 会抛异常
-    var priorityItems by remember { mutableStateOf(config.buyFirst.distinct()) }
-    var showAddPanel by remember { mutableStateOf(false) }
-    var tipExpanded by remember { mutableStateOf(false) }
-
-    // 同理，落盘回调要取最新值；其余回调随重组更新，用不着
+    // 拖动期间只做预览，松手时比较起止顺序，按最新名单落盘。
+    var dragStart by remember { mutableStateOf<List<String>?>(null) }
+    var preview by remember { mutableStateOf<List<String>?>(null) }
+    val priorityItems = preview ?: config.buyFirst
     val currentConfig by rememberUpdatedState(config)
     val currentOnConfigChange by rememberUpdatedState(onConfigChange)
 
-    LaunchedEffect(config.buyFirst) {
-        priorityItems = config.buyFirst.distinct()
-    }
-
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-        val list = priorityItems.toMutableList()
+        val list = (preview ?: currentConfig.buyFirst).toMutableList()
         val fromIndex = list.indexOfFirst { priorityItemKey(it) == from.key }
         val toIndex = list.indexOfFirst { priorityItemKey(it) == to.key }
         // 表头、按钮这些非列表项取不到下标
@@ -344,12 +374,12 @@ private fun MallGeneralTab(
             return@rememberReorderableLazyListState
         }
         list.add(toIndex, list.removeAt(fromIndex))
-        priorityItems = list
+        preview = list
     }
 
     LazyColumn(
         state = listState,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(end = 12.dp, bottom = 8.dp)
     ) {
@@ -363,31 +393,10 @@ private fun MallGeneralTab(
             )
         }
         item(key = "mall_priority_header") {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        stringResource(R.string.panel_mall_priority_title),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    ExpandableTipIcon(
-                        expanded = tipExpanded,
-                        onExpandedChange = { tipExpanded = it })
-                }
-                ExpandableTipContent(
-                    visible = tipExpanded,
-                    tipText = stringResource(R.string.panel_mall_priority_reorder_tip)
-                )
-                Text(
-                    stringResource(R.string.panel_mall_priority_drag_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            MallListHeader(
+                title = stringResource(R.string.panel_mall_priority_title),
+                tip = stringResource(R.string.panel_mall_priority_reorder_tip),
+            )
         }
         if (!config.shopping) {
             item(key = "mall_priority_shopping_hint") {
@@ -423,66 +432,69 @@ private fun MallGeneralTab(
         items(priorityItems, key = { priorityItemKey(it) }) { item ->
             ReorderableItem(reorderableState, key = priorityItemKey(item)) { isDragging ->
                 PriorityItemRow(
-                    item = item,
+                    item = catalog.nameOf(item),
+                    itemId = catalog.idOf(item),
                     isDragging = isDragging,
                     enabled = config.shopping,
                     onDragStarted = {
+                        dragStart = currentConfig.buyFirst
+                        preview = dragStart
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onDraggingChanged(true)
                     },
                     onDragStopped = {
                         onDraggingChanged(false)
-                        // 没换位就别写盘，一次落盘是全量 profile JSON 重写
-                        if (priorityItems != currentConfig.buyFirst) {
-                            currentOnConfigChange(currentConfig.copy(buyFirst = priorityItems))
+                        val original = dragStart
+                        val ordered = preview
+                        dragStart = null
+                        preview = null
+                        if (original != null && ordered != null && ordered != original) {
+                            currentOnConfigChange { reorderPriority(original, ordered) }
                         }
                     },
-                    onRemove = {
-                        val newList = priorityItems.filterNot { it == item }
-                        priorityItems = newList
-                        onConfigChange(config.copy(buyFirst = newList))
-                    }
+                    onRemove = { onConfigChange { removeItem(MallList.PRIORITY, item) } }
                 )
             }
         }
         item(key = "mall_priority_add") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { showAddPanel = !showAddPanel },
-                    enabled = config.shopping,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary
-                    ),
-                    shape = RoundedCornerShape(8.dp)
+            MallAddItemButton(config, catalog, MallList.PRIORITY, onAddItem)
+        }
+        item(key = "mall_blacklist_divider") {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.5.dp)
+        }
+        item(key = "mall_blacklist_header") {
+            MallListHeader(
+                title = stringResource(R.string.panel_mall_blacklist_title),
+                tip = stringResource(R.string.panel_mall_blacklist_tip),
+            )
+        }
+        if (config.blacklist.isEmpty()) {
+            item(key = "mall_blacklist_empty") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(80.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        if (showAddPanel) {
-                            stringResource(R.string.common_collapse)
-                        } else {
-                            stringResource(R.string.panel_mall_add_item)
-                        }
-                    )
-                }
-                MaaAnimatedVisibility(
-                    visible = showAddPanel,
-                    enter = expandVertically(),
-                    exit = shrinkVertically()
-                ) {
-                    InlineAddItemPanel(
-                        onItemAdded = { newItem ->
-                            val trimmed = newItem.trim()
-                            if (trimmed.isNotEmpty() && trimmed !in priorityItems) {
-                                val newList = priorityItems + trimmed
-                                priorityItems = newList
-                                onConfigChange(config.copy(buyFirst = newList))
-                            }
-                            showAddPanel = false
-                        },
-                        onCancel = { showAddPanel = false }
+                        stringResource(R.string.panel_mall_blacklist_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
+        }
+        items(config.blacklist, key = { "mall_blacklist_item:$it" }) { item ->
+            BlacklistItemRow(
+                item = catalog.nameOf(item),
+                itemId = catalog.idOf(item),
+                enabled = config.shopping,
+                onRemove = { onConfigChange { removeItem(MallList.BLACKLIST, item) } }
+            )
+        }
+        item(key = "mall_blacklist_add") {
+            MallAddItemButton(config, catalog, MallList.BLACKLIST, onAddItem)
         }
         item(key = "mall_info") {
             MallInfoText()
@@ -491,20 +503,14 @@ private fun MallGeneralTab(
 }
 
 @Composable
-private fun MallAdvancedTab(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
+private fun MallAdvancedTab(config: MallConfig, onConfigChange: OnMallEdit) {
     LazyColumn(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(end = 12.dp, bottom = 8.dp)
     ) {
-        item(key = "mall_blacklist") {
-            BlacklistSection(config, onConfigChange)
-        }
-        item(key = "mall_advanced_divider") {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
-                thickness = 0.5.dp
-            )
+        if (!config.shopping) {
+            item(key = "mall_advanced_shopping_hint") { ShoppingDisabledHint() }
         }
         item(key = "mall_advanced_options") {
             AdvancedOptionsSection(config, onConfigChange)
@@ -550,120 +556,22 @@ private fun MallInfoText() {
 }
 
 @Composable
-private fun BlacklistSection(config: MallConfig, onConfigChange: (MallConfig) -> Unit) {
-    var blacklistItems by remember(config.blacklist) {
-        mutableStateOf(config.blacklist)
-    }
-    var showAddPanel by remember { mutableStateOf(false) }
-    var tipExpanded by remember { mutableStateOf(false) }
+private fun MallListHeader(title: String, tip: String) {
+    var tipExpanded by rememberSaveable { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    stringResource(R.string.panel_mall_blacklist_title),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
-                )
-                ExpandableTipIcon(expanded = tipExpanded, onExpandedChange = { tipExpanded = it })
-            }
-            ExpandableTipContent(
-                visible = tipExpanded,
-                tipText = stringResource(R.string.panel_mall_blacklist_tip)
-            )
-        }
-
-        Text(
-            stringResource(R.string.panel_mall_blacklist_delete_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        if (!config.shopping) {
-            ShoppingDisabledHint()
-        }
-
-        // 黑名单列表
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 200.dp),
-            shape = RoundedCornerShape(4.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            if (blacklistItems.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        stringResource(R.string.panel_mall_blacklist_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    itemsIndexed(blacklistItems) { index, item ->
-                        BlacklistItemRow(
-                            item = item,
-                            enabled = config.shopping,
-                            onRemove = {
-                                blacklistItems = blacklistItems.filterIndexed { i, _ -> i != index }
-                                    .toMutableList()
-                                onConfigChange(config.copy(blacklist = blacklistItems))
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // 添加按钮
-        Button(
-            onClick = { showAddPanel = !showAddPanel },
-            enabled = config.shopping,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (showAddPanel) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.error.copy(
-                    alpha = 0.8f
-                )
-            ),
-            shape = RoundedCornerShape(8.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                if (showAddPanel) {
-                    stringResource(R.string.common_collapse)
-                } else {
-                    stringResource(R.string.panel_mall_add_blacklist)
-                }
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
             )
+            ExpandableTipIcon(expanded = tipExpanded, onExpandedChange = { tipExpanded = it })
         }
-
-        MaaAnimatedVisibility(
-            visible = showAddPanel,
-            enter = expandVertically(),
-            exit = shrinkVertically()
-        ) {
-            InlineBlacklistAddPanel(
-                onItemAdded = { newItem ->
-                    if (newItem.isNotBlank() && newItem !in blacklistItems) {
-                        blacklistItems = (blacklistItems + newItem.trim()).toMutableList()
-                        onConfigChange(config.copy(blacklist = blacklistItems))
-                    }
-                    showAddPanel = false
-                },
-                onCancel = { showAddPanel = false }
-            )
-        }
+        ExpandableTipContent(visible = tipExpanded, tipText = tip)
     }
 }

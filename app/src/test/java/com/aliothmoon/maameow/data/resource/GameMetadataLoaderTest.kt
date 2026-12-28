@@ -123,6 +123,18 @@ class GameMetadataLoaderTest {
     }
 
     @Test
+    fun switchingBackAfterFailedClientLoadRestoresThePreviousIndex() = runTest {
+        every { itemHelper.load("YoStarEN") } returns false
+        startLoader()
+        clientFlow.value = "YoStarEN"
+        runCurrent()
+        clientFlow.value = "Official"
+        runCurrent()
+        verify(exactly = 1) { itemHelper.load("YoStarEN") }
+        verify(exactly = 2) { itemHelper.load("Official") }
+    }
+
+    @Test
     fun languageSwitchSkipsItemsButResourceRevisionReloadsThem() = runTest {
         startLoader()
 

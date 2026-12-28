@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import com.aliothmoon.maameow.data.model.MallConfigEdit
 import com.aliothmoon.maameow.data.model.TaskChainNode
 import com.aliothmoon.maameow.data.model.TaskParamProvider
 import com.aliothmoon.maameow.data.model.TaskProfile
@@ -61,6 +62,7 @@ fun TaskListDetailLayout(
     wrapDetailInCard: Boolean = false,
     runFromNodeBlocked: Boolean = false,
     onFightStageMove: ((profileId: String, nodeId: String, order: List<String>, from: Int, to: Int) -> Unit)? = null,
+    onMallConfigEdit: ((profileId: String, nodeId: String, edit: MallConfigEdit) -> Unit)? = null,
 ) {
     // 与 OverlayController.calculatePanelLayout 一致：浮窗约 0.85 屏宽
     val floatMaxWidth = LocalWindowInfo.current.containerDpSize.width * 0.85f
@@ -128,6 +130,7 @@ fun TaskListDetailLayout(
                     modifier = Modifier.fillMaxSize(),
                     runFromNodeBlocked = runFromNodeBlocked,
                     onFightStageMove = onFightStageMove,
+                    onMallConfigEdit = onMallConfigEdit,
                 )
             }
         }

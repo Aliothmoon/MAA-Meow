@@ -95,6 +95,8 @@ class GameMetadataLoader(
         val mark = TimeSource.Monotonic.markNow()
         val itemsKey = key.clientType to key.revision
         val reloadItems = loadedItemsKey != itemsKey
+        // 换服会使旧表失效。新服加载失败后切回旧服也必须重读。
+        if (reloadItems) loadedItemsKey = null
         // 活动关卡单独兜错，不连累干员表
         runCatching { activityManager.load(key.clientType, hotUpdateSync.stageActivity()) }
             .onFailure { Timber.e(it, "Activity data load failed: %s", key) }

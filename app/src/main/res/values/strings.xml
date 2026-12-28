@@ -1084,21 +1084,20 @@
     <string name="panel_mall_credit_fight_notice">借助战需要好友支援，确保好友列表有可用支援干员</string>
     <string name="panel_mall_priority_title">优先购买物品</string>
     <string name="panel_mall_priority_reorder_tip">拖动调整购买优先级，越靠上优先级越高</string>
-    <string name="panel_mall_priority_drag_hint">拖动左侧把手调整顺序，点击 × 删除</string>
     <string name="panel_mall_enable_shopping_first">请先启用「购买信用商店物品」功能</string>
     <string name="panel_mall_add_item">添加物品</string>
+    <string name="panel_mall_picker_priority">优先购买</string>
+    <string name="panel_mall_picker_blacklist">黑名单</string>
+    <string name="panel_mall_picker_all">全部</string>
+    <string name="panel_mall_picker_training">养成</string>
+    <string name="panel_mall_picker_material">材料</string>
+    <string name="panel_mall_picker_other">其他</string>
     <string name="panel_mall_info_line_priority">* 优先购买列表中的物品会按顺序优先购买</string>
     <string name="panel_mall_info_line_blacklist">* 黑名单物品不会被购买（除非信用溢出且启用强制购买）</string>
     <string name="panel_mall_info_line_credit_fight">* 借助战每日可获得额外信用点，但需要消耗好友支援次数</string>
     <string name="panel_mall_blacklist_title">黑名单（不购买）</string>
     <string name="panel_mall_blacklist_tip">黑名单中的物品不会被购买（除非启用「溢出时无视黑名单」）</string>
-    <string name="panel_mall_blacklist_delete_hint">点击×删除物品</string>
     <string name="panel_mall_blacklist_empty">暂无黑名单物品</string>
-    <string name="panel_mall_add_blacklist">添加黑名单</string>
-    <string name="panel_mall_add_item_title">输入物品名称</string>
-    <string name="panel_mall_add_item_placeholder">如：招聘许可</string>
-    <string name="panel_mall_add_blacklist_title">输入不想购买的物品名称</string>
-    <string name="panel_mall_add_blacklist_placeholder">如：家具零件</string>
 
     <!-- panel: fight -->
     <string name="panel_fight_dr_grandet">博朗台模式</string>
