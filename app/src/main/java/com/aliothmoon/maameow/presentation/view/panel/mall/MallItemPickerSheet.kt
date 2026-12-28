@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -81,6 +80,17 @@ private val IconSize = 32.dp
 private val IconGap = 16.dp
 private val RowHeight = 52.dp
 private val TabPadding = 9.dp
+
+internal data class MallPickerRows(val count: Int, val rowPx: Int) {
+    val listPx get() = count * rowPx
+}
+
+/** 按实际像素均分剩余高度。空间不足一行时保留可滚动的最小行高，由父容器限制视口。 */
+internal fun mallPickerRows(availablePx: Int, minRowPx: Int): MallPickerRows {
+    val height = availablePx.coerceIn(minRowPx, minRowPx * 6)
+    val count = height / minRowPx
+    return MallPickerRows(count, height / count)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -205,8 +215,13 @@ private fun SheetContent(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            key(active) {
-                ProductList(active?.let(groups::getValue) ?: choices, inset, onSelect)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // 标题、分类测量完才知道列表的实际高度。按像素分配整行，避免首尾各露半行。
+                val density = LocalDensity.current
+                val rows = mallPickerRows(constraints.maxHeight, with(density) { RowHeight.roundToPx() })
+                key(active) {
+                    ProductList(active?.let(groups::getValue) ?: choices, inset, rows, onSelect)
+                }
             }
         }
     }
@@ -238,14 +253,19 @@ private fun CategoryTab(label: String, selected: Boolean, enabled: Boolean, onCl
 }
 
 @Composable
-private fun ProductList(items: List<MallCatalog.Item>, inset: Dp, onSelect: (MallCatalog.Item) -> Unit) {
+private fun ProductList(
+    items: List<MallCatalog.Item>,
+    inset: Dp,
+    rows: MallPickerRows,
+    onSelect: (MallCatalog.Item) -> Unit,
+) {
     val state = rememberLazyListState()
     val thumb = MaterialTheme.colorScheme.outline.copy(alpha = 0.36f)
-    // 标题和分类先测量，列表填满剩余空间，最多显示六个完整行。切换分类不改变面板高度。
-    val maxListHeight = with(LocalDensity.current) { (RowHeight.roundToPx() * 6).toDp() }
+    val rowHeight = with(LocalDensity.current) { rows.rowPx.toDp() }
+    val listHeight = with(LocalDensity.current) { rows.listPx.toDp() }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight).fillMaxHeight().drawWithContent {
+        modifier = Modifier.fillMaxWidth().height(listHeight).drawWithContent {
             drawContent()
             val indicator = state.scrollIndicatorState ?: return@drawWithContent
             if (indicator.contentSize <= indicator.viewportSize) return@drawWithContent
@@ -260,7 +280,7 @@ private fun ProductList(items: List<MallCatalog.Item>, inset: Dp, onSelect: (Mal
         },
     ) {
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-            Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { onSelect(item) }.height(RowHeight)) {
+            Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { onSelect(item) }.height(rowHeight)) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = inset),
                     horizontalArrangement = Arrangement.spacedBy(IconGap),
