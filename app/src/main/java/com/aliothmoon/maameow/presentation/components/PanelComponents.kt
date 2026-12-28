@@ -67,6 +67,8 @@ fun CheckBoxWithExpandableTip(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
                 label = label,
+                // 长标签自己换行，不挤掉说明图标
+                modifier = Modifier.weight(1f, fill = false),
                 enabled = enabled,
                 subtitle = subtitle
             )
