@@ -102,6 +102,40 @@ class ItemHelperTest {
     }
 
     @Test
+    fun failedSwitchCannotReuseOtherClientsNamesOrDrops() {
+        val helper = helper()
+        writeIndex(enDir, "30011" to "Orirock")
+        assertTrue(helper.load("YoStarEN"))
+        assertTrue(helper.itemsFor("Official").isEmpty())
+        assertEquals("Orirock", helper.itemsFor("YoStarEN")["30011"]?.name)
+        File(baseDir, INDEX_JSON).writeText("{broken")
+        assertFalse(helper.load("Official"))
+        assertTrue(helper.items.value.isEmpty())
+        assertTrue(helper.dropItems.value.isEmpty())
+        assertTrue(helper.itemsFor("YoStarEN").isEmpty())
+        assertTrue(helper.itemsFor("Official").isEmpty())
+        writeIndex(baseDir, "30011" to "源岩")
+        assertTrue(helper.load("Bilibili"))
+        assertEquals("源岩", helper.itemsFor("Official")["30011"]?.name)
+    }
+
+    @Test
+    fun clientIndexDoesNotSubstituteBaseNamesForMissingTranslations() {
+        val helper = helper()
+        writeIndex(baseDir, "30011" to "源岩", "4001" to "龙门币")
+        writeIndex(enDir, "30011" to "Orirock")
+        assertTrue(helper.load("YoStarEN"))
+        assertNull(helper.itemsFor("YoStarEN")["4001"])
+        assertEquals("龙门币", helper.getItemInfo("4001")?.name)
+        File(enDir, INDEX_JSON).writeText("{broken")
+        assertFalse(helper.load("YoStarEN"))
+        assertEquals("Orirock", helper.itemsFor("YoStarEN")["30011"]?.name)
+        assertFalse(helper.load("YoStarJP"))
+        assertTrue(helper.itemsFor("YoStarJP").isEmpty())
+        assertEquals("源岩", helper.getItemInfo("30011")?.name)
+    }
+
+    @Test
     fun dropItemsSkipDrawResourcesAndNonNumericIds() {
         val itemHelper = helper()
         writeIndex(

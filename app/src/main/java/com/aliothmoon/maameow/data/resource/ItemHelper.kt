@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.data.resource
 
+import com.aliothmoon.maameow.domain.models.ClientResourceProfile
 import com.aliothmoon.maameow.utils.JsonUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,15 @@ class ItemHelper(
 
     private val _items = MutableStateFlow<Map<String, ItemInfo>>(emptyMap())
     private val _dropItems = MutableStateFlow<List<ItemInfo>>(emptyList())
+
+    /** 商品 OCR 关键词只取该服的原始索引，不能使用合并表里其他语言的兜底名称。 */
+    data class ClientIndex(val client: String, val entries: Map<String, ItemInfo>) {
+        fun forClient(clientType: String): Map<String, ItemInfo> =
+            if (client == ClientResourceProfile.metadataClient(clientType)) entries else emptyMap()
+    }
+
+    private val _clientIndex = MutableStateFlow(ClientIndex(DEFAULT_CLIENT, emptyMap()))
+    val clientIndex = _clientIndex.asStateFlow()
 
     /** (itemId -> ItemInfo) */
     val items: StateFlow<Map<String, ItemInfo>> = _items.asStateFlow()
@@ -61,17 +71,22 @@ class ItemHelper(
     /**
      * 读取物品索引：根目录与客户端两份取并集，同 ID 以客户端为准，缺的退回根目录中文名
      *
-     * 解析不出来时保留上一份数据，不清空成 ID
+     * 只在同一资源档内沿用上次成功的数据。换服失败时不可沿用旧服的商品名。
      *
      * @return 是否拿到了非空索引
      */
     fun load(clientType: String = DEFAULT_CLIENT): Boolean {
-        val parsed = doParseItemsJson(clientType)
+        val client = ClientResourceProfile.metadataClient(clientType)
+        val sameClient = _clientIndex.value.client == client
+        val base = readIndex(INDEX_JSON)
+        val global = client in GLOBAL_CLIENTS
+        val local = if (global) readIndex("global/$client/resource/$INDEX_JSON") else base
+        if (local.isEmpty() && sameClient && _clientIndex.value.entries.isNotEmpty()) return false
+
+        _clientIndex.value = ClientIndex(client, local)
+        val parsed = if (global) base + local else base
         if (parsed.isEmpty()) {
-            if (_items.value.isEmpty()) {
-                Timber.w("物品索引为空（客户端 %s），物品名将回退为 ID", clientType)
-            }
-            return false
+            Timber.w("物品索引为空（客户端 %s），物品名将回退为 ID", client)
         }
         if (parsed != _items.value) {
             _items.value = parsed
@@ -80,30 +95,18 @@ class ItemHelper(
                 .filter { it.id !in excludedValues }
                 .sortedBy { it.id }  // WPF: string.Compare Ordinal
         }
-        return true
+        return local.isNotEmpty()
     }
 
     fun getItemInfo(itemId: String): ItemInfo? {
         return _items.value[itemId]
     }
 
-    /** 先根目录、后客户端资源档；后读的覆盖先读的 */
-    private fun indexRelPaths(clientType: String): List<String> = buildList {
-        add(INDEX_JSON)
-        if (clientType in GLOBAL_CLIENTS) {
-            add("global/$clientType/resource/$INDEX_JSON")
-        }
-    }
+    fun itemsFor(clientType: String): Map<String, ItemInfo> = _clientIndex.value.forClient(clientType)
 
-    /** 缺文件的那层直接跳过，不影响另一层 */
-    private fun doParseItemsJson(clientType: String): Map<String, ItemInfo> =
-        indexRelPaths(clientType).fold(emptyMap<String, ItemInfo>()) { acc, relPath ->
-            val content = fileSystem.readUtf8(relPath)
-            if (content != null) acc + parseItemsJson(relPath, content) else acc
-        }
-
-    private fun parseItemsJson(relPath: String, content: String): Map<String, ItemInfo> {
+    private fun readIndex(relPath: String): Map<String, ItemInfo> {
         return try {
+            val content = fileSystem.readUtf8(relPath) ?: return emptyMap()
             val entries: Map<String, ItemJsonEntry> = json.decodeFromString(content)
             entries.mapValues { (id, entry) ->
                 ItemInfo(
