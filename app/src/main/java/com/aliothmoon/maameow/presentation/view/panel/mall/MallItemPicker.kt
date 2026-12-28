@@ -1,16 +1,21 @@
 package com.aliothmoon.maameow.presentation.view.panel.mall
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,12 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.MallCatalog
 import com.aliothmoon.maameow.data.model.MallConfig
@@ -66,30 +74,55 @@ internal fun MallAddItemButton(
     }
 }
 
-/** 旧档可以含有无法映射到物品 ID 的手填关键词。 */
+/** 两栏保留相同的图标、文字和删除位置。窄栏放不下四个字时，名称单独占一行。 */
 @Composable
-internal fun MallItemLabel(name: String, itemId: String?, enabled: Boolean, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (itemId != null) {
-            ItemIcon(itemId, Modifier.size(28.dp))
-        } else {
-            Icon(
-                Icons.Default.ShoppingCart,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+internal fun MallItemRowContent(
+    name: String,
+    itemId: String?,
+    enabled: Boolean,
+    onRemove: () -> Unit,
+    isDragging: Boolean = false,
+    handle: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 左右内边距、把手、图标、删除按钮及三段间距。
+        val controls = 14.dp + MallDragHandleSize + 28.dp + 24.dp + 16.dp
+        val compact = maxWidth < controls + with(LocalDensity.current) { 56.sp.toDp() }
+        val label: @Composable (Modifier) -> Unit = { modifier ->
+            Text(
+                name,
+                modifier = modifier,
+                maxLines = if (compact) 2 else 1,
+                textAlign = if (compact) TextAlign.Center else TextAlign.Start,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            name,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 2.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (compact) Arrangement.SpaceBetween else Arrangement.spacedBy(4.dp),
+            ) {
+                handle()
+                if (itemId != null) {
+                    ItemIcon(itemId, Modifier.size(28.dp))
+                } else {
+                    // 旧档可以含有无法映射到物品 ID 的手填关键词。
+                    Icon(Icons.Default.ShoppingCart, null, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!compact) label(Modifier.weight(1f).padding(start = 4.dp))
+                IconButton(onClick = onRemove, enabled = enabled && !isDragging, modifier = Modifier.size(24.dp)) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = stringResource(R.string.common_delete),
+                        modifier = Modifier.size(16.dp),
+                        tint = if (enabled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+            }
+            if (compact) label(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp))
+        }
     }
 }

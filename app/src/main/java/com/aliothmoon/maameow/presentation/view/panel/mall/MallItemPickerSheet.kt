@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,6 +72,7 @@ import com.aliothmoon.maameow.data.model.MallCategory
 import com.aliothmoon.maameow.data.model.MallList
 import com.aliothmoon.maameow.presentation.LocalFloatingWindowContext
 import com.aliothmoon.maameow.presentation.components.ItemIcon
+import com.aliothmoon.maameow.presentation.view.panel.FloatingPanelSheet
 import com.aliothmoon.maameow.theme.OpaqueTheme
 import kotlin.math.roundToInt
 
@@ -88,10 +90,14 @@ internal fun MallItemPickerSheet(
     onDismiss: () -> Unit,
     onSelect: (MallCatalog.Item) -> Unit,
 ) {
-    OpaqueTheme {
-        if (LocalFloatingWindowContext.current) {
-            FloatingSheet(onDismiss) { SheetContent(target, choices, onDismiss, onSelect) }
-        } else {
+    if (LocalFloatingWindowContext.current) {
+        FloatingPanelSheet {
+            OpaqueTheme {
+                FloatingSheet(onDismiss) { SheetContent(target, choices, onDismiss, onSelect) }
+            }
+        }
+    } else {
+        OpaqueTheme {
             ModalBottomSheet(
                 onDismissRequest = onDismiss,
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -113,7 +119,7 @@ private fun SheetHandle() {
     }
 }
 
-/** 悬浮窗没有 Activity 窗口令牌，面板在当前配置区内贴底显示。 */
+/** 悬浮窗没有 Activity 窗口令牌，在原窗内贴底显示。 */
 @Composable
 private fun FloatingSheet(onDismiss: () -> Unit, content: @Composable () -> Unit) {
     var drag by remember { mutableFloatStateOf(0f) }
@@ -235,11 +241,11 @@ private fun CategoryTab(label: String, selected: Boolean, enabled: Boolean, onCl
 private fun ProductList(items: List<MallCatalog.Item>, inset: Dp, onSelect: (MallCatalog.Item) -> Unit) {
     val state = rememberLazyListState()
     val thumb = MaterialTheme.colorScheme.outline.copy(alpha = 0.36f)
-    // 按整行像素计算，切换分类时固定列表高度，横屏及小窗按可用空间收缩。
-    val height = with(LocalDensity.current) { (RowHeight.roundToPx() * 6).toDp() }
+    // 标题和分类先测量，列表填满剩余空间，最多显示六个完整行。切换分类不改变面板高度。
+    val maxListHeight = with(LocalDensity.current) { (RowHeight.roundToPx() * 6).toDp() }
     LazyColumn(
         state = state,
-        modifier = Modifier.fillMaxWidth().height(height).drawWithContent {
+        modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight).fillMaxHeight().drawWithContent {
             drawContent()
             val indicator = state.scrollIndicatorState ?: return@drawWithContent
             if (indicator.contentSize <= indicator.viewportSize) return@drawWithContent
