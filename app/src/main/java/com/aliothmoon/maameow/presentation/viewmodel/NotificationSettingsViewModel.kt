@@ -38,6 +38,7 @@ class NotificationSettingsViewModel(
     companion object {
         val ALL_PROVIDER_IDS = setOf(
             "ServerChan",
+            "WxPusher",
             "Telegram",
             "Discord",
             "DingTalk",

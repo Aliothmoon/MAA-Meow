@@ -20,6 +20,7 @@ internal object TelemetrySecrets {
         add(app.mirrorChyanCdk)
 
         add(notification.serverChanSendKey)
+        add(notification.wxPusherSpt.trim())
         add(notification.discordBotToken)
         add(notification.discordWebhookUrl)
         add(notification.smtpUser)

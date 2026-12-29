@@ -14,6 +14,7 @@ data class NotificationSettings(
     @PrefKey(default = "false") val attachScreenshot: String = "false",
     @PrefKey(default = "") val enabledProviders: String = "",
     @PrefKey(default = "") val serverChanSendKey: String = "",
+    @PrefKey(default = "") val wxPusherSpt: String = "",
     @PrefKey(default = "") val discordBotToken: String = "",
     @PrefKey(default = "") val discordUserId: String = "",
     @PrefKey(default = "") val discordWebhookUrl: String = "",

@@ -1903,6 +1903,12 @@
     <string name="notification_section_channels">알림 채널</string>
     <string name="notification_section_test">테스트</string>
     <string name="notification_provider_server_chan">ServerChan</string>
+    <string name="notification_provider_wxpusher">WxPusher</string>
+    <string name="notification_label_wxpusher_spt">개인 푸시 토큰 (SPT)</string>
+    <string name="notification_wxpusher_hint">WxPusher에서 개인 토큰을 발급받으세요. 이 채널은 로그나 스크린샷 없이 상태 알림만 전송합니다.</string>
+    <string name="notification_wxpusher_other">기기에서 알림을 확인하세요</string>
+    <string name="notification_err_wxpusher_spt">올바른 WxPusher 개인 토큰(SPT_)을 입력하세요</string>
+    <string name="notification_err_wxpusher_rejected">WxPusher에서 요청을 확인하지 못했습니다. 토큰과 전송 한도를 확인하세요.</string>
     <string name="notification_provider_telegram">Telegram</string>
     <string name="notification_provider_discord">Discord</string>
     <string name="notification_provider_ding_talk">DingTalk 봇</string>

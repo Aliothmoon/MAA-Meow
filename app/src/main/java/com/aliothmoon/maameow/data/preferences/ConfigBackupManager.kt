@@ -173,6 +173,7 @@ internal fun AppSettings.withLocalBackupFields(local: AppSettings) =
 // 导出脱敏：凭证清空，识别类字段（userId/chatId 等）保留
 internal fun NotificationSettings.sanitizedForExport() = copy(
     serverChanSendKey = "",
+    wxPusherSpt = "",
     discordBotToken = "",
     discordWebhookUrl = "",
     smtpPassword = "",

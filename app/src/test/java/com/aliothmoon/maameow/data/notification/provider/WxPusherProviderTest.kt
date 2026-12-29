@@ -1,0 +1,102 @@
+package com.aliothmoon.maameow.data.notification.provider
+
+import com.aliothmoon.maameow.R
+import com.aliothmoon.maameow.data.model.LogItem
+import com.aliothmoon.maameow.data.notification.NotificationSettings
+import com.aliothmoon.maameow.domain.models.NotificationImage
+import com.aliothmoon.maameow.domain.models.NotificationKind
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okio.Buffer
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+
+class WxPusherProviderTest {
+    private fun provider(token: String = " SPT_example ", reply: (Request) -> Response): WxPusherProvider {
+        val client = OkHttpClient.Builder().addInterceptor { reply(it.request()) }.build()
+        val manager = settingsManagerOf(NotificationSettings(wxPusherSpt = token))
+        return WxPusherProvider(client, manager) { "resource-$it" }
+    }
+
+    @Test
+    fun invalidTokensNeverMakeARequest() = runBlocking {
+        for (token in listOf("", "  ", "AT_example", "SPT_", "SPT_a,SPT_b")) {
+            val sender = provider(token) { error("Unexpected request") }
+            assertTrue(sender.send("title", "body") is NotificationSendResult.Failed)
+        }
+    }
+
+    @Test
+    fun sendsOnlyFixedStatusAndPersonalToken() = runBlocking {
+        val cases = mapOf(
+            NotificationKind.TASK_COMPLETE to R.string.notification_event_all_tasks_completed,
+            NotificationKind.TASK_COMPLETE_WITH_ERRORS to R.string.notification_event_all_tasks_completed_with_errors,
+            NotificationKind.TASK_ERROR to R.string.notification_event_task_error,
+            null to R.string.notification_wxpusher_other,
+        )
+        for ((kind, status) in cases) {
+            var captured: Request? = null
+            val sender = provider {
+                captured = it
+                buildResponse(body = """{"code":1000,"success":true,"data":[{"code":1000,"success":true}]}""")
+            }
+            assertFalse(sender.supportsImage)
+            val result = sender.send(
+                "device", "details", listOf(LogItem(content = "private")), kind, NotificationImage(byteArrayOf(1)),
+            )
+            assertEquals(NotificationSendResult.Success, result)
+            val request = checkNotNull(captured)
+            assertEquals("https://wxpusher.zjiecode.com/api/send/message/simple-push", request.url.toString())
+            assertEquals("POST", request.method)
+            val buffer = Buffer()
+            checkNotNull(request.body).writeTo(buffer)
+            assertEquals(
+                buildJsonObject {
+                    put("spt", "SPT_example")
+                    put("contentType", 1)
+                    put("content", "MAA Meow · resource-$status")
+                },
+                Json.parseToJsonElement(buffer.readUtf8()),
+            )
+        }
+    }
+
+    @Test
+    fun acceptsCodesWithoutOptionalFlags() = runBlocking {
+        val sender = provider { buildResponse(body = """{"code":1000,"data":[{"code":1000}]}""") }
+        assertEquals(NotificationSendResult.Success, sender.send("title", "body"))
+    }
+
+    @Test
+    fun requiresBothRequestAndRecipientAcceptance() = runBlocking {
+        for (body in listOf(
+            "invalid",
+            """{"code":1001,"data":[{"code":1000}]}""",
+            """{"code":1000,"success":false,"data":[{"code":1000}]}""",
+            """{"code":1000,"data":[]}""",
+            """{"code":1000,"data":[null]}""",
+            """{"code":1000,"data":[{"code":1001}]}""",
+            """{"code":1000,"data":[{"code":1000,"success":false}]}""",
+            """{"code":1000,"data":[{"code":1000},{"code":1000}]}""",
+        )) {
+            val sender = provider { buildResponse(body = body) }
+            assertTrue(sender.send("title", "body") is NotificationSendResult.Failed)
+        }
+    }
+
+    @Test
+    fun distinguishesHttpAndNetworkErrors() = runBlocking {
+        val sender = provider { buildResponse(503, """{"code":1000,"data":[{"code":1000}]}""") }
+        assertTrue(sender.send("title", "body") is NotificationSendResult.Failed)
+        val offline = provider { throw IOException("offline") }
+        assertTrue(offline.send("title", "body") is NotificationSendResult.Transient)
+    }
+}
