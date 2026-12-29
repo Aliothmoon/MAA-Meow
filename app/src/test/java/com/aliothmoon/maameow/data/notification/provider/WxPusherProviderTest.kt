@@ -5,6 +5,8 @@ import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.notification.NotificationSettings
 import com.aliothmoon.maameow.domain.models.NotificationImage
 import com.aliothmoon.maameow.domain.models.NotificationKind
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -18,6 +20,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class WxPusherProviderTest {
     private fun provider(token: String = " SPT_example ", reply: (Request) -> Response): WxPusherProvider {
@@ -40,6 +45,7 @@ class WxPusherProviderTest {
             NotificationKind.TASK_COMPLETE to R.string.notification_event_all_tasks_completed,
             NotificationKind.TASK_COMPLETE_WITH_ERRORS to R.string.notification_event_all_tasks_completed_with_errors,
             NotificationKind.TASK_ERROR to R.string.notification_event_task_error,
+            NotificationKind.HANDOVER_REQUIRED to R.string.notification_wxpusher_handover,
             null to R.string.notification_wxpusher_other,
         )
         for ((kind, status) in cases) {
@@ -57,7 +63,9 @@ class WxPusherProviderTest {
             assertEquals("https://wxpusher.zjiecode.com/api/send/message/simple-push", request.url.toString())
             assertEquals("POST", request.method)
             val buffer = Buffer()
-            checkNotNull(request.body).writeTo(buffer)
+            val body = checkNotNull(request.body)
+            assertTrue(body.isOneShot())
+            body.writeTo(buffer)
             assertEquals(
                 buildJsonObject {
                     put("spt", "SPT_example")
@@ -66,6 +74,32 @@ class WxPusherProviderTest {
                 },
                 Json.parseToJsonElement(buffer.readUtf8()),
             )
+        }
+    }
+
+    @Test
+    fun serializesOverlappingRequests() = runBlocking {
+        val firstEntered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val count = AtomicInteger()
+        val sender = provider {
+            if (count.incrementAndGet() == 1) {
+                firstEntered.countDown()
+                if (!release.await(5, TimeUnit.SECONDS)) throw IOException("timeout")
+            }
+            buildResponse(body = """{"code":1000,"data":[{"code":1000}]}""")
+        }
+        val first = async(start = CoroutineStart.UNDISPATCHED) { sender.send("a", "") }
+        try {
+            assertTrue(firstEntered.await(5, TimeUnit.SECONDS))
+            val second = async(start = CoroutineStart.UNDISPATCHED) { sender.send("b", "") }
+            assertEquals(1, count.get())
+            release.countDown()
+            assertEquals(NotificationSendResult.Success, first.await())
+            assertEquals(NotificationSendResult.Success, second.await())
+            assertEquals(2, count.get())
+        } finally {
+            release.countDown()
         }
     }
 

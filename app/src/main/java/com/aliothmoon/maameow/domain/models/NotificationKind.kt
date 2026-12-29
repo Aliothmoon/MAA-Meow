@@ -5,4 +5,5 @@ enum class NotificationKind {
     TASK_COMPLETE,
     TASK_COMPLETE_WITH_ERRORS,
     TASK_ERROR,
+    HANDOVER_REQUIRED,
 }

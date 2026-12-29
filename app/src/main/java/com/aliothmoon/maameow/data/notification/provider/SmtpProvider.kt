@@ -150,7 +150,7 @@ class SmtpProvider(
             NotificationKind.TASK_ERROR, NotificationKind.TASK_COMPLETE_WITH_ERRORS ->
                 "#d1242f" to R.string.notification_email_chip_task_error
 
-            null -> "#111214" to R.string.notification_email_chip_notification
+            NotificationKind.HANDOVER_REQUIRED, null -> "#111214" to R.string.notification_email_chip_notification
         }
         val values = mapOf(
             "lang" to appContext.resources.configuration.locales[0].toLanguageTag().htmlEncode(),

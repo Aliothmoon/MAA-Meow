@@ -8,6 +8,8 @@ import com.aliothmoon.maameow.domain.models.NotificationImage
 import com.aliothmoon.maameow.domain.models.NotificationKind
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,7 +19,8 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.RequestBody
+import okio.BufferedSink
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -28,9 +31,10 @@ class WxPusherProvider(
 ) : NotificationProvider {
     override val id = "WxPusher"
 
+    private val sendMutex = Mutex()
     private val http = client.newBuilder()
         .followRedirects(false)
-        .retryOnConnectionFailure(false)
+        .retryOnConnectionFailure(true)
         .callTimeout(10, TimeUnit.SECONDS)
         .build()
 
@@ -45,7 +49,11 @@ class WxPusherProvider(
         image: NotificationImage?,
     ) = sendStatus(kind)
 
-    private suspend fun sendStatus(kind: NotificationKind?): NotificationSendResult {
+    private suspend fun sendStatus(kind: NotificationKind?): NotificationSendResult = sendMutex.withLock {
+        deliver(kind)
+    }
+
+    private suspend fun deliver(kind: NotificationKind?): NotificationSendResult {
         val token = settingsManager.settings.first().wxPusherSpt.trim()
         if (!SPT.matches(token)) {
             return NotificationSendResult.Failed(uiTextOf(R.string.notification_err_wxpusher_spt))
@@ -54,6 +62,7 @@ class WxPusherProvider(
             NotificationKind.TASK_COMPLETE -> R.string.notification_event_all_tasks_completed
             NotificationKind.TASK_COMPLETE_WITH_ERRORS -> R.string.notification_event_all_tasks_completed_with_errors
             NotificationKind.TASK_ERROR -> R.string.notification_event_task_error
+            NotificationKind.HANDOVER_REQUIRED -> R.string.notification_wxpusher_handover
             null -> R.string.notification_wxpusher_other
         }
         val payload = buildJsonObject {
@@ -61,9 +70,19 @@ class WxPusherProvider(
             put("contentType", 1)
             put("content", "MAA Meow · " + text(status))
         }
+        // 允许 OkHttp 在建立连接失败时换路；一旦开始投递就不重放非幂等的推送。
+        val bytes = payload.toString().toByteArray()
+        val body = object : RequestBody() {
+            override fun contentType() = "application/json".toMediaType()
+            override fun contentLength() = bytes.size.toLong()
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) {
+                sink.write(bytes)
+            }
+        }
         val request = Request.Builder()
             .url("https://wxpusher.zjiecode.com/api/send/message/simple-push")
-            .post(payload.toString().toRequestBody("application/json".toMediaType()))
+            .post(body)
             .build()
 
         return try {

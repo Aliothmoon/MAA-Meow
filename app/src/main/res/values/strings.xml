@@ -1926,6 +1926,7 @@
     <string name="notification_provider_wxpusher">WxPusher</string>
     <string name="notification_label_wxpusher_spt">个人推送令牌 (SPT)</string>
     <string name="notification_wxpusher_hint">在 WxPusher 中获取个人令牌。此渠道只发送状态提醒，不发送日志或截图。</string>
+    <string name="notification_wxpusher_handover">需要手动接管，请查看设备</string>
     <string name="notification_wxpusher_other">请在设备上查看通知</string>
     <string name="notification_err_wxpusher_spt">请输入有效的 WxPusher 个人令牌 (SPT_)</string>
     <string name="notification_err_wxpusher_rejected">WxPusher 未确认接收，请检查令牌和推送额度</string>

@@ -1869,6 +1869,7 @@
     <string name="notification_provider_wxpusher">WxPusher</string>
     <string name="notification_label_wxpusher_spt">Simple Push Token (SPT)</string>
     <string name="notification_wxpusher_hint">Get your personal token in WxPusher. This channel sends status reminders only, without logs or screenshots.</string>
+    <string name="notification_wxpusher_handover">Manual input required. Check your device.</string>
     <string name="notification_wxpusher_other">Check notifications on your device</string>
     <string name="notification_err_wxpusher_spt">Enter a valid WxPusher Simple Push Token (SPT_)</string>
     <string name="notification_err_wxpusher_rejected">WxPusher did not confirm acceptance. Check your token and quota.</string>

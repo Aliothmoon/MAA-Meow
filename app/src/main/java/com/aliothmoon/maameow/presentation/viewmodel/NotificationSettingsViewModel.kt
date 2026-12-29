@@ -21,9 +21,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class NotificationSettingsViewModel(
     private val settingsManager: NotificationSettingsManager,
@@ -122,22 +125,28 @@ class NotificationSettingsViewModel(
         liveCoordinator.publishTest(title, content)
     }
 
-    fun updateSettings(transform: NotificationSettings.() -> NotificationSettings) {
-        viewModelScope.launch {
-            val current = settings.value
-            settingsManager.updateSettings(current.transform())
+    // 令牌输入和渠道开关可能连续提交。串行读取最新值再写回，避免用 UI 的旧快照覆盖前一次修改。
+    private val settingsWriteMutex = Mutex()
+
+    private suspend fun editSettings(transform: NotificationSettings.() -> NotificationSettings) =
+        settingsWriteMutex.withLock {
+            val updated = settingsManager.settings.first().transform()
+            settingsManager.updateSettings(updated)
+            updated
         }
+
+    fun updateSettings(transform: NotificationSettings.() -> NotificationSettings) {
+        viewModelScope.launch { editSettings(transform) }
     }
 
     fun toggleProvider(id: String, enabled: Boolean) {
         viewModelScope.launch {
-            val current = settings.value
-            val providers = current.enabledProviders
-                .split(",")
-                .filter { it.isNotBlank() }
-                .toMutableSet()
-            if (enabled) providers.add(id) else providers.remove(id)
-            settingsManager.updateSettings(current.copy(enabledProviders = providers.joinToString(",")))
+            val updated = editSettings {
+                val providers = enabledProviders.split(",").filter { it.isNotBlank() }.toMutableSet()
+                if (enabled) providers.add(id) else providers.remove(id)
+                copy(enabledProviders = providers.joinToString(","))
+            }
+            val providers = updated.enabledProviders.split(",").filter { it.isNotBlank() }.toSet()
             achievementReporter.reportNotificationProviders(providers, ALL_PROVIDER_IDS)
         }
     }
