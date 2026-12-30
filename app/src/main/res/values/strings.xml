@@ -1440,10 +1440,10 @@
     <string name="mini_game_tip_ss_store">请在活动商店页面开始。\n不买无限池。</string>
     <string name="mini_game_name_green_ticket_store">绿票商店</string>
     <string name="mini_game_tip_green_ticket_store">1层全买。\n2层买寻访凭证和招聘许可。</string>
-    <string name="mini_game_name_yellow_ticket_store">黄票商店寻访凭证</string>
-    <string name="mini_game_tip_yellow_ticket_store">请确保自己至少有258张黄票。</string>
-    <string name="mini_game_name_yellow_ticket_module">黄票商店模组数据块</string>
-    <string name="mini_game_tip_yellow_ticket_module">每个 20 张黄票。\n每月最多 4 个。\n能买几个买几个。</string>
+    <string name="mini_game_name_yellow_ticket_store">黄票商店</string>
+    <string name="mini_game_tip_yellow_ticket_headhunting">购买寻访凭证请确保至少有 258 张黄票。</string>
+    <string name="mini_game_tip_yellow_ticket_module">模组数据块每个 20 张黄票，每月最多 4 个，能买几个买几个。</string>
+    <string name="mini_game_yellow_ticket_need_target">请至少选择一项要兑换的商品。</string>
     <string name="mini_game_name_red_ticket_store">红票商店</string>
     <string name="mini_game_tip_red_ticket_store">只买模组数据块。\n每月最多 4 个。\n能买几个买几个。</string>
     <string name="mini_game_name_ra_store">生息演算商店</string>

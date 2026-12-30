@@ -1,5 +1,6 @@
 package com.aliothmoon.maameow.presentation.viewmodel
 
+import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.EventShopPreset
 import com.aliothmoon.maameow.data.model.ReclamationConfig
 import com.aliothmoon.maameow.data.model.StrongholdProtocolConfig
@@ -9,6 +10,7 @@ import com.aliothmoon.maameow.data.resource.StrongholdPriority
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.maa.task.MaaTaskParams
 import com.aliothmoon.maameow.maa.task.MaaTaskType
+import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,11 +30,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/** 上游 v6.19.0-beta.1 牛杂「活动商店」黑名单：params.event_shop.blacklist，对齐 WPF StartEventShop */
-class MiniGameEventShopBlacklistTest {
+/** 牛杂任务参数；活动商店黑名单（上游 v6.19.0-beta.1）走 params.event_shop.blacklist，对齐 WPF StartEventShop */
+class MiniGameTaskParamsTest {
 
     private val presets = MutableStateFlow(emptySet<EventShopPreset>())
     private val custom = MutableStateFlow("")
+    private val headhuntingPermit = MutableStateFlow(true)
+    private val moduleDataBlock = MutableStateFlow(false)
     private val reclamation = MutableStateFlow(ReclamationConfig())
     private val stronghold = MutableStateFlow(StrongholdProtocolConfig())
     private val clientType = MutableStateFlow("Official")
@@ -41,6 +45,8 @@ class MiniGameEventShopBlacklistTest {
     private val appSettingsManager = mockk<AppSettingsManager> {
         every { eventShopBlacklistPresets } returns presets
         every { eventShopBlacklistCustom } returns custom
+        every { yellowTicketHeadhuntingPermit } returns headhuntingPermit
+        every { yellowTicketModuleDataBlock } returns moduleDataBlock
         every { reclamationConfig } returns reclamation
         every { strongholdProtocolConfig } returns stronghold
     }
@@ -173,6 +179,75 @@ class MiniGameEventShopBlacklistTest {
         assertEquals(listOf("數據增補儀", "數據增補條"), blacklist())
         clientType.value = "Bilibili"
         assertEquals(listOf("数据增补仪", "数据增补条"), blacklist())
+    }
+
+    /** 上游 v6.24.0-beta.2 黄票商店合并入口，对齐 WPF StartYellowTicketStore */
+    @Test
+    fun yellowTicketStore_sendsCheckedItems_sequentialOnlyForBoth() {
+        delegate.onTaskSelected("YellowTicket@Store@Begin")
+
+        assertEquals(Json.parseToJsonElement("""{"task_names":["YellowTicket@Store@Begin"]}"""), params())
+
+        moduleDataBlock.value = true
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"task_names":["YellowTicket@Store@Begin","YellowTicketModuleDataBlock@Store@Begin"],"sequential":true}"""
+            ),
+            params(),
+        )
+
+        headhuntingPermit.value = false
+        assertEquals(
+            Json.parseToJsonElement("""{"task_names":["YellowTicketModuleDataBlock@Store@Begin"]}"""),
+            params(),
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun yellowTicketStore_nothingChecked_doesNotStart() {
+        headhuntingPermit.value = false
+        delegate.onTaskSelected("YellowTicket@Store@Begin")
+
+        delegate.onStart()
+        testScope.advanceUntilIdle()
+
+        assertEquals(uiTextOf(R.string.mini_game_yellow_ticket_need_target), delegate.state.value.statusMessage)
+        coVerify(exactly = 0) { compositionService.startCopilot(any(), any()) }
+    }
+
+    /** 刚改完勾选就点「开始任务」，按改后的勾选下发，黄票花掉不能退 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun yellowTicketStore_onStart_awaitsPendingSave() {
+        val gate = CompletableDeferred<Unit>()
+        coEvery { appSettingsManager.setYellowTicketHeadhuntingPermit(any()) } coAnswers {
+            gate.await()
+            headhuntingPermit.value = firstArg()
+        }
+        coEvery { appSettingsManager.setYellowTicketModuleDataBlock(any()) } coAnswers {
+            moduleDataBlock.value = firstArg()
+        }
+        val startedTasks = slot<List<MaaTaskParams>>()
+        coEvery {
+            compositionService.startCopilot(capture(startedTasks), any())
+        } returns MaaCompositionService.StartResult.Success("v6.24.0-beta.2")
+
+        delegate.onTaskSelected("YellowTicket@Store@Begin")
+        delegate.onYellowTicketHeadhuntingPermitChanged(false)
+        delegate.onYellowTicketModuleDataBlockChanged(true)
+        delegate.onStart()
+        testScope.runCurrent()
+
+        coVerify(exactly = 0) { compositionService.startCopilot(any(), any()) }
+
+        gate.complete(Unit)
+        testScope.advanceUntilIdle()
+
+        assertEquals(
+            Json.parseToJsonElement("""{"task_names":["YellowTicketModuleDataBlock@Store@Begin"]}"""),
+            Json.parseToJsonElement(startedTasks.captured.single().params),
+        )
     }
 
     @Test

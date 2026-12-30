@@ -993,6 +993,30 @@ class AppSettingsManager internal constructor(
         }
     }
 
+    private val _yellowTicketHeadhuntingPermit =
+        mutableSetting { it.yellowTicketHeadhuntingPermit.toBooleanStrictOrNull() ?: true }
+    val yellowTicketHeadhuntingPermit: StateFlow<Boolean> = _yellowTicketHeadhuntingPermit.asStateFlow()
+
+    /** 落盘后立即同步内存态，同 [updateStrongholdProtocolConfig] */
+    suspend fun setYellowTicketHeadhuntingPermit(enabled: Boolean) {
+        with(AppSettingsSchema) {
+            context.dataStore.edit { it[yellowTicketHeadhuntingPermit] = enabled.toString() }
+        }
+        _yellowTicketHeadhuntingPermit.value = enabled
+    }
+
+    private val _yellowTicketModuleDataBlock =
+        mutableSetting { it.yellowTicketModuleDataBlock.toBooleanStrictOrNull() ?: false }
+    val yellowTicketModuleDataBlock: StateFlow<Boolean> = _yellowTicketModuleDataBlock.asStateFlow()
+
+    /** 落盘后立即同步内存态，同 [updateStrongholdProtocolConfig] */
+    suspend fun setYellowTicketModuleDataBlock(enabled: Boolean) {
+        with(AppSettingsSchema) {
+            context.dataStore.edit { it[yellowTicketModuleDataBlock] = enabled.toString() }
+        }
+        _yellowTicketModuleDataBlock.value = enabled
+    }
+
     val reclamationConfig: StateFlow<ReclamationConfig> = setting { parseReclamationConfig(it.reclamationConfig) }
 
     /** 在事务内读改写，连续修改不会互相覆盖 */

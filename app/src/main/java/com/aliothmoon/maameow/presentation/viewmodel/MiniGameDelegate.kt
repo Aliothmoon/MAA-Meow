@@ -49,6 +49,10 @@ private const val PIXEL_PAINT_TASK = "MiniGame@PixelPaint@Begin"
 private const val EVENT_SHOP_VALUE = "SS@Store@Begin"
 private const val DEFAULT_TASK_NAME = EVENT_SHOP_VALUE
 
+/** 黄票商店，按勾选下发寻访凭证与模组数据块两个任务，对齐上游 StartYellowTicketStore */
+private const val YELLOW_TICKET_STORE_VALUE = "YellowTicket@Store@Begin"
+private const val YELLOW_TICKET_MODULE_TASK = "YellowTicketModuleDataBlock@Store@Begin"
+
 /** 自动提升潜能，勾选后带 params.auto_raise_potential.use_normal_token */
 private const val AUTO_RAISE_POTENTIAL_VALUE = "MiniGame@AutoRaisePotential@Begin"
 
@@ -87,12 +91,15 @@ class MiniGameDelegate(
     val eventShopPresets: StateFlow<Set<EventShopPreset>> = appSettingsManager.eventShopBlacklistPresets
     val eventShopCustom: StateFlow<String> = appSettingsManager.eventShopBlacklistCustom
 
+    val yellowTicketHeadhuntingPermit: StateFlow<Boolean> = appSettingsManager.yellowTicketHeadhuntingPermit
+    val yellowTicketModuleDataBlock: StateFlow<Boolean> = appSettingsManager.yellowTicketModuleDataBlock
+
     val reclamationConfig: StateFlow<ReclamationConfig> = appSettingsManager.reclamationConfig
 
     val strongholdProtocolConfig: StateFlow<StrongholdProtocolConfig> = appSettingsManager.strongholdProtocolConfig
 
-    // 失焦保存是异步落盘，点「开始任务」时等完本次写入，避免发出旧值
-    private var pendingStrongholdSave: Job? = null
+    // 设置异步落盘，点「开始任务」时等完已提交的写入，避免发出旧值
+    private var pendingSave: Job? = null
 
     fun isSecretFront(selectedTaskName: String): Boolean =
         selectedTaskName == SECRET_FRONT_VALUE
@@ -105,6 +112,9 @@ class MiniGameDelegate(
 
     fun isEventShop(selectedTaskName: String): Boolean =
         selectedTaskName == EVENT_SHOP_VALUE
+
+    fun isYellowTicketStore(selectedTaskName: String): Boolean =
+        selectedTaskName == YELLOW_TICKET_STORE_VALUE
 
     fun isReclamation(selectedTaskName: String): Boolean =
         selectedTaskName == RECLAMATION_VALUE
@@ -137,20 +147,42 @@ class MiniGameDelegate(
         scope.launch { appSettingsManager.setEventShopBlacklistCustom(custom) }
     }
 
+    fun onYellowTicketHeadhuntingPermitChanged(enabled: Boolean) {
+        launchSave { appSettingsManager.setYellowTicketHeadhuntingPermit(enabled) }
+    }
+
+    fun onYellowTicketModuleDataBlockChanged(enabled: Boolean) {
+        launchSave { appSettingsManager.setYellowTicketModuleDataBlock(enabled) }
+    }
+
     fun onReclamationConfigChanged(transform: (ReclamationConfig) -> ReclamationConfig) {
         scope.launch { appSettingsManager.updateReclamationConfig(transform) }
     }
 
     fun onStrongholdProtocolConfigChanged(transform: (StrongholdProtocolConfig) -> StrongholdProtocolConfig) {
-        val prev = pendingStrongholdSave
-        pendingStrongholdSave = scope.launch {
+        launchSave { appSettingsManager.updateStrongholdProtocolConfig(transform) }
+    }
+
+    private fun launchSave(save: suspend () -> Unit) {
+        val prev = pendingSave
+        pendingSave = scope.launch {
             prev?.join()
-            appSettingsManager.updateStrongholdProtocolConfig(transform)
+            save()
         }
     }
 
     fun findGame(selectedTaskName: String): MiniGame? =
         miniGames.value.find { it.value == selectedTaskName }
+
+    private fun yellowTicketTasks(): List<String> = buildList {
+        if (yellowTicketHeadhuntingPermit.value) add(YELLOW_TICKET_STORE_VALUE)
+        if (yellowTicketModuleDataBlock.value) add(YELLOW_TICKET_MODULE_TASK)
+    }
+
+    private fun buildTaskNames(): List<String> {
+        val selected = _state.value.selectedTaskName
+        return if (isYellowTicketStore(selected)) yellowTicketTasks() else listOf(buildTaskName())
+    }
 
     private fun buildTaskName(): String {
         val snapshot = _state.value
@@ -171,9 +203,11 @@ class MiniGameDelegate(
         if (isStrongholdProtocol(_state.value.selectedTaskName)) {
             return strongholdProtocolConfig.value.toTaskParams()
         }
-        val taskName = buildTaskName()
+        val taskNames = buildTaskNames()
         val params = buildJsonObject {
-            putJsonArray("task_names") { add(JsonPrimitive(taskName)) }
+            putJsonArray("task_names") { taskNames.forEach { add(JsonPrimitive(it)) } }
+            // 不带时 Core 只执行第一个匹配上的；带上后前一项失败即中止，寻访凭证买不成不会去买模组数据块
+            if (taskNames.size > 1) put("sequential", true)
             buildExtraParams()?.let { put("params", it) }
         }.toString()
         return MaaTaskParams(MaaTaskType.CUSTOM, params)
@@ -257,7 +291,11 @@ class MiniGameDelegate(
         }
 
         scope.launch {
-            awaitPendingStrongholdSave()
+            awaitPendingSave()
+            if (isYellowTicketStore(selectedTaskName) && yellowTicketTasks().isEmpty()) {
+                _state.update { it.copy(statusMessage = uiTextOf(R.string.mini_game_yellow_ticket_need_target)) }
+                return@launch
+            }
             val task = buildTaskParams()
             _state.update { it.copy(statusMessage = uiTextOf(R.string.toolbox_status_starting)) }
             val result = compositionService.startCopilot(listOf(task), clientType.value)
@@ -291,11 +329,11 @@ class MiniGameDelegate(
         }
     }
 
-    private suspend fun awaitPendingStrongholdSave() {
+    private suspend fun awaitPendingSave() {
         while (true) {
-            val save = pendingStrongholdSave ?: return
+            val save = pendingSave ?: return
             save.join()
-            if (pendingStrongholdSave === save) return
+            if (pendingSave === save) return
         }
     }
 

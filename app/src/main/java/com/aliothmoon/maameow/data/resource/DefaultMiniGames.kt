@@ -45,15 +45,11 @@ object DefaultMiniGames {
             "GreenTicket@Store@Begin",
             R.string.mini_game_tip_green_ticket_store
         ),
+        // 说明随勾选的商品变化，由面板给出
         DefaultMiniGameEntry(
             R.string.mini_game_name_yellow_ticket_store,
             "YellowTicket@Store@Begin",
-            R.string.mini_game_tip_yellow_ticket_store
-        ),
-        DefaultMiniGameEntry(
-            R.string.mini_game_name_yellow_ticket_module,
-            "YellowTicketModuleDataBlock@Store@Begin",
-            R.string.mini_game_tip_yellow_ticket_module
+            null
         ),
         DefaultMiniGameEntry(
             R.string.mini_game_name_red_ticket_store,

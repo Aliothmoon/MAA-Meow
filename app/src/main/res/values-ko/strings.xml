@@ -1424,10 +1424,10 @@
     <string name="mini_game_tip_ss_store">이벤트 상점 페이지에서 시작하세요\n구매 수량이 무제한인 아이템은 구매하지 않아요.</string>
     <string name="mini_game_name_green_ticket_store">자격증명서 상점</string>
     <string name="mini_game_tip_green_ticket_store">1단계는 전부 구매하고\n2단계는 헤드헌팅 허가증과 모집 허가증을 구매해요.</string>
-    <string name="mini_game_name_yellow_ticket_store">고급증명서 헤드헌팅 허가증</string>
-    <string name="mini_game_tip_yellow_ticket_store">최소 258장의 고급증명서를 가지고 있는지 확인해주세요.</string>
-    <string name="mini_game_name_yellow_ticket_module">고급증명서 모듈 데이터 칩</string>
-    <string name="mini_game_tip_yellow_ticket_module">1개당 고급증명서 20장이 필요해요.\n매월 최대 4개까지 살 수 있는 만큼 구매해요.</string>
+    <string name="mini_game_name_yellow_ticket_store">고급증명서 상점</string>
+    <string name="mini_game_tip_yellow_ticket_headhunting">헤드헌팅 허가증 구매를 위해 최소 258장의 고급증명서를 가지고 있는지 확인해주세요</string>
+    <string name="mini_game_tip_yellow_ticket_module">모듈 데이터 칩은 1개당 고급증명서 20장이 필요하며, 매월 최대 4개까지 살 수 있는 만큼 구매해요</string>
+    <string name="mini_game_yellow_ticket_need_target">교환할 물품을 하나 이상 선택해주세요</string>
     <string name="mini_game_name_red_ticket_store">구매증명서 상점</string>
     <string name="mini_game_tip_red_ticket_store">모듈 데이터 칩만 구매해요.\n매월 최대 4개까지 살 수 있는 만큼 구매해요.</string>
     <string name="mini_game_name_ra_store">생존 연산 상점</string>

@@ -289,6 +289,14 @@ data class AppSettings(
     @PrefKey(default = "")
     val eventShopBlacklistCustom: String = "",
 
+    /** 牛杂黄票商店兑换寻访凭证 */
+    @PrefKey(default = "true")
+    val yellowTicketHeadhuntingPermit: String = "true",
+
+    /** 牛杂黄票商店兑换模组数据块 */
+    @PrefKey(default = "false")
+    val yellowTicketModuleDataBlock: String = "false",
+
     /** 牛杂生息演算设置 JSON；空串表示从未保存，可接收旧任务链迁入 */
     @PrefKey(default = "")
     val reclamationConfig: String = "",

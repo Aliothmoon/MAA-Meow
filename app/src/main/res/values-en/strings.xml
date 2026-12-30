@@ -1385,10 +1385,10 @@
     <string name="mini_game_tip_ss_store">Please start from the event shop page.\nWon\'t buy items with unlimited purchase quantities.</string>
     <string name="mini_game_name_green_ticket_store">Green Ticket Store</string>
     <string name="mini_game_tip_green_ticket_store">Buy everything on the 1st floor.\nBuy Headhunting Permits and Recruitment Permits on the 2nd floor.</string>
-    <string name="mini_game_name_yellow_ticket_store">Yellow Ticket Headhunting Permit</string>
-    <string name="mini_game_tip_yellow_ticket_store">Please ensure you have at least 258 yellow tickets.</string>
-    <string name="mini_game_name_yellow_ticket_module">Yellow Ticket Module Data Block</string>
-    <string name="mini_game_tip_yellow_ticket_module">Each costs 20 yellow tickets.\nUp to 4 per month.\nBuys as many as you can afford.</string>
+    <string name="mini_game_name_yellow_ticket_store">Yellow Ticket Store</string>
+    <string name="mini_game_tip_yellow_ticket_headhunting">Ensure you have at least 258 yellow tickets for Headhunting Permits.</string>
+    <string name="mini_game_tip_yellow_ticket_module">Module Data Blocks cost 20 yellow tickets each, up to 4 per month. Buys as many as you can afford.</string>
+    <string name="mini_game_yellow_ticket_need_target">Please select at least one item to exchange.</string>
     <string name="mini_game_name_red_ticket_store">Red Ticket Store</string>
     <string name="mini_game_tip_red_ticket_store">Buys only Module Data Blocks.\nUp to 4 per month.\nBuys as many as you can afford.</string>
     <string name="mini_game_name_ra_store">Reclamation Algorithm Shop</string>

@@ -69,17 +69,25 @@ fun MiniGamePanel(
     val strongholdConfig by delegate.strongholdProtocolConfig.collectAsStateWithLifecycle()
     val strongholdPriority by delegate.strongholdPriority.collectAsStateWithLifecycle()
 
+    val yellowTicketHeadhunting by delegate.yellowTicketHeadhuntingPermit.collectAsStateWithLifecycle()
+    val yellowTicketModule by delegate.yellowTicketModuleDataBlock.collectAsStateWithLifecycle()
+
     val selected = state.selectedTaskName
     val currentGame = delegate.findGame(selected)
     val isReclamation = delegate.isReclamation(selected)
     val isStrongholdProtocol = delegate.isStrongholdProtocol(selected)
-    val tip = currentGame?.tip.asString().ifBlank { MiniGameTextRegistry.EMPTY_TIP.asString() }
+    val isYellowTicketStore = delegate.isYellowTicketStore(selected)
     val isUnsupported = currentGame?.isUnsupported == true
+    val tip = if (isYellowTicketStore && !isUnsupported) {
+        yellowTicketStoreTip(yellowTicketHeadhunting, yellowTicketModule)
+    } else {
+        currentGame?.tip.asString().ifBlank { MiniGameTextRegistry.EMPTY_TIP.asString() }
+    }
     val currentGameDisplay = currentGame?.display.asString()
     // 生息演算与卫戍协议的说明随设置展示；版本不支持时仍显示警告
     val showTip = tip.isNotBlank() && (isUnsupported || (!isReclamation && !isStrongholdProtocol))
     val hasSettings = delegate.isAutoRaisePotential(selected) || delegate.isEventShop(selected) ||
-            isReclamation || isStrongholdProtocol ||
+            isYellowTicketStore || isReclamation || isStrongholdProtocol ||
             delegate.isPixelPaint(selected) || delegate.isSecretFront(selected)
 
     val tabTitleTextStyle = MaterialTheme.typography.bodySmall.copy(
@@ -130,6 +138,24 @@ fun MiniGamePanel(
         // 活动商店：勾选或填写的商品不买
         if (delegate.isEventShop(selected)) {
             item { EventShopBlacklistSection(delegate) }
+        }
+
+        // 黄票商店：勾选要兑换的商品
+        if (isYellowTicketStore) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    CheckBoxWithLabel(
+                        checked = yellowTicketHeadhunting,
+                        onCheckedChange = delegate::onYellowTicketHeadhuntingPermitChanged,
+                        label = stringResource(R.string.panel_award_yellow_headhunting),
+                    )
+                    CheckBoxWithLabel(
+                        checked = yellowTicketModule,
+                        onCheckedChange = delegate::onYellowTicketModuleDataBlockChanged,
+                        label = stringResource(R.string.panel_award_yellow_module),
+                    )
+                }
+            }
         }
 
         // 生息演算设置，任务下发仍走底部「开始任务」
@@ -238,6 +264,16 @@ fun MiniGamePanel(
             }
         }
     }
+}
+
+@Composable
+private fun yellowTicketStoreTip(headhunting: Boolean, module: Boolean): String {
+    val tips = buildList {
+        if (headhunting) add(stringResource(R.string.mini_game_tip_yellow_ticket_headhunting))
+        if (module) add(stringResource(R.string.mini_game_tip_yellow_ticket_module))
+    }
+    return if (tips.isEmpty()) stringResource(R.string.mini_game_yellow_ticket_need_target)
+    else tips.joinToString("\n")
 }
 
 @Composable
