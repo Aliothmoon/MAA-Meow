@@ -17,7 +17,8 @@ object PermanentStages {
             createStage(
                 code = "CE",
                 openDays = StageOpenDays.RESOURCE_OPEN_DAYS["CE"]!!,
-                tipRes = R.string.panel_fight_stage_tip_ce
+                tipRes = R.string.panel_fight_stage_tip_ce,
+                weightedDrops = mapOf("4001" to 1)
             ),
 
             // 采购凭证 AP: 周一、四、六、日
@@ -35,10 +36,11 @@ object PermanentStages {
                 dropGroups = listOf(listOf("3301", "3302", "3303"))
             ),
 
-            // 作战记录 LS: 每天开放
+            // 作战记录 LS: 每天开放，各级记录按经验值折算
             createStage(
                 code = "LS",
-                tipRes = R.string.panel_fight_stage_tip_ls
+                tipRes = R.string.panel_fight_stage_tip_ls,
+                weightedDrops = mapOf("2001" to 200, "2002" to 400, "2003" to 1000, "2004" to 2000)
             ),
 
             // 碳素 SK: 周一、三、五、六
@@ -109,7 +111,8 @@ object PermanentStages {
         openDays: List<DayOfWeek> = emptyList(),
         category: StageCategory = StageCategory.fromCode(code),
         @StringRes tipRes: Int? = null,
-        dropGroups: List<List<String>> = emptyList()
+        dropGroups: List<List<String>> = emptyList(),
+        weightedDrops: Map<String, Int> = emptyMap()
     ): StageInfo {
         return StageInfo(
             stageId = code,
@@ -117,7 +120,8 @@ object PermanentStages {
             openDays = openDays,
             category = category,
             tipRes = tipRes,
-            dropGroups = dropGroups
+            dropGroups = dropGroups,
+            weightedDrops = weightedDrops
         )
     }
 }

@@ -17,7 +17,8 @@ data class MergedStageInfo(
     val orundumEfficiency: BigDecimal? = null,      // 每点理智的合成玉产出，仅搓玉关有
     val unmetCoreVersion: String? = null,           // Core 版本不够时的最低要求
     @StringRes val tipRes: Int? = null,             // 关卡提示信息
-    val dropGroups: List<List<String>> = emptyList() // 分组掉落物品 ID（技能书、芯片/芯片组等）
+    val dropGroups: List<List<String>> = emptyList(), // 分组掉落物品 ID（技能书、芯片/芯片组等）
+    val weightedDrops: Map<String, Int> = emptyMap() // 折算成一个总数的掉落，物品 ID → 权重
 ) {
     /**
      * 检查关卡在指定日期是否开放

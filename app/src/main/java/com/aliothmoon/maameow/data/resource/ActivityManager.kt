@@ -15,8 +15,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
+import java.math.RoundingMode
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.time.DayOfWeek
 import java.time.format.TextStyle
+import java.util.Locale
 
 /**
  * MAA 资源管理器
@@ -298,7 +302,8 @@ class ActivityManager(
                     openDays = stage.openDays,
                     activity = activity,
                     tipRes = stage.tipRes,
-                    dropGroups = stage.dropGroups
+                    dropGroups = stage.dropGroups,
+                    weightedDrops = stage.weightedDrops
                 )
             }
         }
@@ -472,8 +477,12 @@ class ActivityManager(
                 )
             }
 
-            // 4. 常规关卡提示
-            stageInfo.tipRes?.let { lines.add(context.getString(it)) }
+            // 4. 常规关卡提示，龙门币、经验关附折算库存
+            stageInfo.tipRes?.let { tipRes ->
+                val tip = context.getString(tipRes)
+                val total = weightedInventory(stageInfo.weightedDrops, inventory)
+                lines.add(if (total != null) "$tip ($inventoryLabel ${abbreviate(total)})" else tip)
+            }
 
             // 5. 分组库存（技能书、芯片等），格式同 WPF DropGroups，缺失项口径见 hasSyncedInventory
             if (stageInfo.dropGroups.any { group -> group.any { inventoryCount(it) != null } }) {
@@ -485,6 +494,29 @@ class ActivityManager(
         }
 
         return lines
+    }
+
+    /**
+     * 按权重折算库存，一项都没有时返回 null
+     * 不像分组库存那样补 0：龙门币单独识别，失败时 Core 照样报识别完成，补 0 会误报
+     */
+    private fun weightedInventory(weightedDrops: Map<String, Int>, inventory: Map<String, Int>): Long? =
+        weightedDrops
+            .mapNotNull { (itemId, weight) -> inventory[itemId]?.let { it.toLong() * weight } }
+            .takeIf { it.isNotEmpty() }
+            ?.sum()
+
+    /** 同 WPF FormatNumber(false)，满一万才缩写 */
+    private fun abbreviate(n: Long): String {
+        val (unit, suffix) = when {
+            n >= 1_000_000_000 -> 1e9 to "B"
+            n >= 1_000_000 -> 1e6 to "M"
+            n >= 10_000 -> 1e3 to "k"
+            else -> return n.toString()
+        }
+        val format = DecimalFormat("#.#", DecimalFormatSymbols(Locale.ROOT))
+        format.roundingMode = RoundingMode.HALF_UP
+        return format.format(n / unit) + suffix
     }
 
     private fun daysLeftLine(name: String, activity: StageActivityInfo): String =

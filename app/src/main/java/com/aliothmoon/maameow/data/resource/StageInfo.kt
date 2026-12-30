@@ -15,7 +15,8 @@ data class StageInfo(
     val openDays: List<DayOfWeek> = emptyList(),  // 开放日期（空表示每天开放）
     val category: StageCategory = StageCategory.OTHER,  // 关卡分类
     @StringRes val tipRes: Int? = null,  // 关卡提示信息（迁移自 WPF TipKey）
-    val dropGroups: List<List<String>> = emptyList()  // 芯片本掉落组 (迁移自 WPF DropGroups)
+    val dropGroups: List<List<String>> = emptyList(),  // 芯片本掉落组 (迁移自 WPF DropGroups)
+    val weightedDrops: Map<String, Int> = emptyMap()  // 折算成一个总数的掉落，物品 ID → 权重 (迁移自 WPF WeightedDrops)
 ) {
     /** UI 显示名，迁移自 WPF 以关卡代码为 key 的本地化项；没有映射的直接显示代码 */
     fun displayName(context: Context): String =

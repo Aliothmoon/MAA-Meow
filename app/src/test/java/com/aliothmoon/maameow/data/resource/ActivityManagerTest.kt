@@ -428,6 +428,50 @@ class ActivityManagerTest {
         assertEquals(listOf("CE: LMD"), tips)
     }
 
+    private fun weightedTips(inventory: Map<String, Int>, hasSynced: Boolean = true): List<String> {
+        every { tipsContext.getString(R.string.panel_fight_stage_tip_ce) } returns "CE: 龙门币"
+        every { tipsContext.getString(R.string.panel_fight_stage_tip_ls) } returns "LS: 经验"
+        val stages = PermanentStages.STAGES.filter { it.code == "CE" || it.code == "LS" }.associate {
+            it.code to MergedStageInfo(
+                code = it.code, displayName = it.code, tipRes = it.tipRes, weightedDrops = it.weightedDrops,
+            )
+        }
+        return tipsManager(stages).getStageTips(DayOfWeek.MONDAY, inventory, hasSynced)
+    }
+
+    /** 上游 v6.24.0-beta.2：作战记录按经验值折算汇总 */
+    @Test
+    fun weightedInventory_isConvertedAndAppendedToTip() {
+        assertEquals(
+            listOf("CE: 龙门币 (库存 9999)", "LS: 经验 (库存 3600)"),
+            weightedTips(mapOf("4001" to 9999, "2001" to 1, "2002" to 1, "2003" to 1, "2004" to 1)),
+        )
+        // 只识别到部分作战记录时按已有的算
+        assertEquals(
+            listOf("CE: 龙门币 (库存 0)", "LS: 经验 (库存 4000)"),
+            weightedTips(mapOf("4001" to 0, "2004" to 2)),
+        )
+    }
+
+    /** 龙门币单独识别，失败时 Core 照样报识别完成，补 0 会误报 */
+    @Test
+    fun weightedInventory_isHiddenWhenNothingRecognized_evenAfterSync() {
+        assertEquals(listOf("CE: 龙门币", "LS: 经验"), weightedTips(mapOf("3303" to 7)))
+    }
+
+    @Test
+    fun weightedInventory_isAbbreviatedFromTenThousand() {
+        assertEquals(
+            listOf("CE: 龙门币 (库存 10k)", "LS: 经验 (库存 12.3M)"),
+            weightedTips(mapOf("4001" to 10_000, "2004" to 6_125)),
+        )
+        // 权重相乘会超出 Int
+        assertEquals(
+            listOf("CE: 龙门币 (库存 999.9k)", "LS: 经验 (库存 4B)"),
+            weightedTips(mapOf("4001" to 999_900, "2004" to 2_000_000)),
+        )
+    }
+
     @Test
     fun dropGroupLine_joinsItemsWithAmpersandAndGroupsWithSlash() {
         val tips = tipsManager(
