@@ -20,6 +20,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -123,6 +126,47 @@ class WxPusherProviderTest {
         )) {
             val sender = provider { buildResponse(body = body) }
             assertTrue(sender.send("title", "body") is NotificationSendResult.Failed)
+        }
+    }
+
+    @Test
+    fun retriesConnectionFailuresBeforeTheBodyStarts() = runBlocking {
+        for (failure in listOf(UnknownHostException(), NoRouteToHostException(), ConnectException())) {
+            val attempts = AtomicInteger()
+            val sender = provider {
+                if (attempts.incrementAndGet() == 1) throw failure
+                buildResponse(body = """{"code":1000,"data":[{"code":1000}]}""")
+            }
+            assertEquals(NotificationSendResult.Success, sender.send("title", "body"))
+            assertEquals(2, attempts.get())
+        }
+    }
+
+    @Test
+    fun stopsAfterOneAdditionalCall() = runBlocking {
+        val attempts = AtomicInteger()
+        val sender = provider {
+            attempts.incrementAndGet()
+            throw ConnectException()
+        }
+        assertTrue(sender.send("title", "body") is NotificationSendResult.Transient)
+        assertEquals(2, attempts.get())
+    }
+
+    @Test
+    fun neverReplaysAfterBodyWriteOrAmbiguousFailure() = runBlocking {
+        for (writeBody in listOf(true, false)) {
+            val attempts = AtomicInteger()
+            val sender = provider { request ->
+                attempts.incrementAndGet()
+                if (writeBody) {
+                    checkNotNull(request.body).writeTo(Buffer())
+                    throw ConnectException()
+                }
+                throw IOException("unknown delivery state")
+            }
+            assertTrue(sender.send("title", "body") is NotificationSendResult.Transient)
+            assertEquals(1, attempts.get())
         }
     }
 

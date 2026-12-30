@@ -48,8 +48,16 @@ class MaaNotificationCenterExternalTest {
     }
 
     @Test
-    fun handover_isPushedAsTaskComplete() {
+    fun handover_isDistinctFromCompletion() {
         center.notifyHandoverRequired("title", "content")
-        verify { external.sendWithLogs("title", "content", NotificationKind.TASK_COMPLETE) }
+        verify { external.sendWithLogs("title", "content", NotificationKind.HANDOVER_REQUIRED) }
+    }
+
+    @Test
+    fun handover_respectsCompletionPreference() {
+        every { settings.sendOnComplete } returns MutableStateFlow(false)
+        center.notifyHandoverRequired("title", "content")
+        verify(exactly = 0) { external.sendWithLogs(any(), any(), any(), any()) }
+        verify(exactly = 0) { external.send(any(), any(), any()) }
     }
 }
