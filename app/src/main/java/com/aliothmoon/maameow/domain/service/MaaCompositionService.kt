@@ -112,7 +112,15 @@ class MaaCompositionService(
     val state: StateFlow<MaaExecutionState> = _state.asStateFlow()
 
     /** 停止发起方：用户操作 / 回调侧（掉线等）中止 / 到达运行时长上限 / 触发启动接管在跑的任务 */
-    enum class StopOrigin { USER, CALLBACK, RUN_DURATION_LIMIT, PREEMPTED }
+    enum class StopOrigin {
+        USER,
+        CALLBACK,
+        RUN_DURATION_LIMIT,
+        /** 被新一轮调度/启动强制接管，属于外部抢占 */
+        PREEMPTED,
+        /** 编排运行器主动中止自己拥有的步骤（切号失败、步骤超时等内部失败） */
+        ORCHESTRATION_ABORT,
+    }
 
     private val runDeadlineGuard = RunDeadlineGuard()
     private val runWakeLock = RunWakeLock(context)
@@ -1381,8 +1389,13 @@ class MaaCompositionService(
     suspend fun stop(origin: StopOrigin = StopOrigin.USER): StopResult {
         // 先记来源再切状态，TaskEndRegistry 在 STOPPING→IDLE 边沿读取
         lastStopOrigin = origin
-        if (origin == StopOrigin.PREEMPTED && OrchestrationExecution.isActive && OrchestrationExecution.skipRequested) {
-            preemptedErrors = OrchestrationExecution.errorTasks().ifEmpty { listOf("切号失败") }
+        val autoAbort = origin == StopOrigin.ORCHESTRATION_ABORT ||
+            (origin == StopOrigin.PREEMPTED && OrchestrationExecution.isActive && OrchestrationExecution.skipRequested)
+        if (autoAbort && OrchestrationExecution.isActive &&
+            (origin == StopOrigin.ORCHESTRATION_ABORT || OrchestrationExecution.skipRequested)
+        ) {
+            preemptedErrors = OrchestrationExecution.errorTasks()
+                .ifEmpty { listOf(if (OrchestrationExecution.skipRequested) "切号失败" else "执行超时") }
         } else {
             preemptedErrors = emptyList()
         }
@@ -1462,7 +1475,8 @@ class MaaCompositionService(
     private suspend fun finishStop(result: StopResult): StopResult {
         setRunState(MaaExecutionState.IDLE)
         val status = when {
-            lastStopOrigin == StopOrigin.PREEMPTED && preemptedErrors.isNotEmpty() -> "ERROR"
+            lastStopOrigin in setOf(StopOrigin.PREEMPTED, StopOrigin.ORCHESTRATION_ABORT) &&
+                preemptedErrors.isNotEmpty() -> "ERROR"
             result is StopResult.Success -> "STOPPED"
             else -> "STOP_FAILED"
         }

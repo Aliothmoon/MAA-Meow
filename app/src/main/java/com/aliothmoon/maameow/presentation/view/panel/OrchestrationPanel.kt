@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -18,7 +17,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,7 +39,8 @@ import com.aliothmoon.maameow.data.preferences.Orchestration
 import com.aliothmoon.maameow.domain.orchestration.OrchestrationExecution
 import com.aliothmoon.maameow.domain.orchestration.OrchestrationPhase
 import com.aliothmoon.maameow.domain.orchestration.OrchestrationRunState
-import com.aliothmoon.maameow.presentation.components.textFieldHeightCap
+import com.aliothmoon.maameow.presentation.components.AdaptiveTaskPromptDialog
+import com.aliothmoon.maameow.presentation.components.ITextField
 import com.aliothmoon.maameow.presentation.viewmodel.OrchestrationViewModel
 
 /**
@@ -81,12 +80,12 @@ fun OrchestrationPanel(viewModel: OrchestrationViewModel, modifier: Modifier = M
 
         if (showCreate) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
+                ITextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text(stringResource(R.string.orchestration_name_label)) },
+                    label = stringResource(R.string.orchestration_name_label),
                     singleLine = true,
-                    modifier = Modifier.weight(1f).textFieldHeightCap(),
+                    modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
@@ -180,36 +179,35 @@ fun OrchestrationPanel(viewModel: OrchestrationViewModel, modifier: Modifier = M
     }
 
     deleting?.let { orchestration ->
-        AlertDialog(
+        AdaptiveTaskPromptDialog(
+            visible = true,
+            title = stringResource(R.string.orchestration_delete_title),
+            message = stringResource(R.string.orchestration_delete_message, orchestration.name),
             onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.orchestration_delete_title)) },
-            text = { Text(stringResource(R.string.orchestration_delete_message, orchestration.name)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.delete(orchestration.id)
-                    deleting = null
-                }) { Text(stringResource(R.string.orchestration_delete)) }
+            onConfirm = {
+                viewModel.delete(orchestration.id)
+                deleting = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.orchestration_cancel)) }
-            },
+            confirmText = stringResource(R.string.orchestration_delete),
+            dismissText = stringResource(R.string.orchestration_cancel),
         )
     }
 
     addingStepFor?.let { orchestration ->
-        val existingIds = remember(orchestration.steps) { orchestration.steps.map { it.profileId }.toSet() }
-        val available = profiles.filterNot { it.id in existingIds }
-        AlertDialog(
+        // 允许重复添加同一配置档，例如「剿灭 → 公招 → 剿灭」
+        AdaptiveTaskPromptDialog(
+            visible = true,
+            title = stringResource(R.string.orchestration_add_step_title, orchestration.name),
             onDismissRequest = { addingStepFor = null },
-            title = { Text(stringResource(R.string.orchestration_add_step_title, orchestration.name)) },
-            text = {
+            onConfirm = { addingStepFor = null },
+            confirmText = stringResource(R.string.orchestration_close),
+            dismissText = null,
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (profiles.isEmpty()) {
                         Text(stringResource(R.string.orchestration_no_profiles))
-                    } else if (available.isEmpty()) {
-                        Text(stringResource(R.string.orchestration_all_added))
                     } else {
-                        available.forEach { profile ->
+                        profiles.forEach { profile ->
                             val wake = OrchestrationExecution.effectiveWakeUp(profile.chain)
                             val account = wake?.accountName?.trim().orEmpty()
                             val hint = when {
@@ -233,9 +231,6 @@ fun OrchestrationPanel(viewModel: OrchestrationViewModel, modifier: Modifier = M
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { addingStepFor = null }) { Text(stringResource(R.string.orchestration_close)) }
             },
         )
     }

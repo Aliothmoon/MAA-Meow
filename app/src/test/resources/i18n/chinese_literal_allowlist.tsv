@@ -206,10 +206,11 @@ domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「$
 domain/orchestration/OrchestrationRunner.kt	编排「${config.name}」：开始执行配置档「${profile.name}」（账号 ${maskAccount(account)}）
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」启动异常，跳过
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」启动被拒（${result.executionResult}），跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」切换配置档失败（可能已被删除），跳过
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」无核心任务，仅旁路任务完成
 domain/orchestration/OrchestrationRunner.kt	切号失败
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」$tasks，跳过该档，继续下一档
-domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行超时，忽略并继续下一档
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行超时，已停止该档，继续下一档
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」已手动停止
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行中出错（${tasks.ifEmpty { "未知任务" }}），跳过该档，继续下一档
 domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行完成
@@ -218,6 +219,7 @@ domain/orchestration/OrchestrationRunner.kt	编排「${config.name}」结束：�
 
 # 切号失败时写入运行记录 / 统计错误的诊断占位
 domain/service/MaaCompositionService.kt	切号失败
+domain/service/MaaCompositionService.kt	执行超时
 maa/callback/MaaCallbackDispatcher.kt	切号失败
 maa/callback/SubTaskHandler.kt	切号失败
 

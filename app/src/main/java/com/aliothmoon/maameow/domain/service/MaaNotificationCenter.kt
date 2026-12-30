@@ -55,7 +55,7 @@ class MaaNotificationCenter(
         val text = appContext.getString(
             when (origin) {
                 StopOrigin.USER, StopOrigin.PREEMPTED -> R.string.notification_event_task_stopped_text
-                StopOrigin.CALLBACK -> R.string.notification_event_task_aborted_text
+                StopOrigin.CALLBACK, StopOrigin.ORCHESTRATION_ABORT -> R.string.notification_event_task_aborted_text
                 StopOrigin.RUN_DURATION_LIMIT -> R.string.notification_event_task_time_limit_text
             }
         )

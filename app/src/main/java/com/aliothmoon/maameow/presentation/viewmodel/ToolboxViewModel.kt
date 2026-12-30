@@ -393,14 +393,22 @@ class ToolboxViewModel(
 
     // ==================== 仓库识别 ====================
 
+    /** 工具页选中的配置档可能不是当前活动档；识别必须用该档自己配置的客户端，不能沿用活动档 */
+    private fun clientTypeForProfile(profileId: String): String {
+        val profile = chainState.profiles.value.firstOrNull { it.id == profileId }
+        return profile?.let { TaskChainState.configuredClientType(it.chain) } ?: chainState.clientType
+    }
+
     private fun onStartDepot() {
         val profileId = selectedProfileId.value
+        val clientType = clientTypeForProfile(profileId)
         viewModelScope.launch {
             // 不 clear 持久化快照：识别失败时仍可看历史；成功 set 后自动刷新
             _statusMessage.value = uiTextOf(R.string.toolbox_status_starting_depot)
             handleStartResult(
                 compositionService.startCopilot(
                     listOf(MaaTaskParams(MaaTaskType.DEPOT, "{}")),
+                    clientType = clientType,
                     profileId = profileId,
                 )
             )
@@ -422,11 +430,13 @@ class ToolboxViewModel(
             return
         }
         val profileId = selectedProfileId.value
+        val clientType = clientTypeForProfile(profileId)
         viewModelScope.launch {
             _statusMessage.value = uiTextOf(R.string.toolbox_status_starting_oper_box)
             handleStartResult(
                 compositionService.startCopilot(
                     listOf(MaaTaskParams(MaaTaskType.OPER_BOX, "{}")),
+                    clientType = clientType,
                     profileId = profileId,
                 )
             )

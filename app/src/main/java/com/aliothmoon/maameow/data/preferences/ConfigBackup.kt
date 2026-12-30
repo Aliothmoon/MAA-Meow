@@ -14,5 +14,7 @@ data class ConfigBackup(
     val notificationSettings: NotificationSettings,
     val taskProfiles: List<TaskProfile>,
     val activeProfileId: String,
-    val scheduleStrategies: List<ScheduleStrategy>
+    val scheduleStrategies: List<ScheduleStrategy>,
+    /** null = 该字段加入前的旧备份，导入时保留本机现有编排 */
+    val orchestrations: List<Orchestration>? = null,
 )

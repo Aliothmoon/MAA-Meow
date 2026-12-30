@@ -122,8 +122,7 @@
         <!-- 定时任务闹钟接收器 -->
         <receiver
             android:name=".schedule.receiver.ScheduleReceiver"
-            android:exported="true"
-            tools:ignore="ExportedReceiver">
+            android:exported="false">
             <intent-filter>
                 <action android:name="${applicationId}.SCHEDULE_TRIGGER" />
             </intent-filter>

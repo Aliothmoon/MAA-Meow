@@ -7,6 +7,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -15,6 +16,9 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 @Serializable
@@ -110,6 +114,15 @@ class OrchestrationStore(private val context: Context) {
         }
     }
 
+    /** 配置备份恢复：整表替换并落盘，旧备份没有该字段时调用方不调用 */
+    suspend fun importOrchestrations(orchestrations: List<Orchestration>) {
+        isLoaded.first { it }
+        mutex.withLock {
+            _orchestrations.value = orchestrations
+            persistLocked()
+        }
+    }
+
     private fun mutate(block: (List<Orchestration>) -> List<Orchestration>) {
         scope.launch {
             mutex.withLock {
@@ -124,10 +137,16 @@ class OrchestrationStore(private val context: Context) {
             val text = json.encodeToString(ListSerializer(Orchestration.serializer()), _orchestrations.value)
             val tmp = File(context.filesDir, "orchestrations.json.tmp")
             tmp.writeText(text)
-            if (file.exists()) file.delete()
-            if (!tmp.renameTo(file)) {
-                file.writeText(text)
-                tmp.delete()
+            try {
+                Files.move(
+                    tmp.toPath(),
+                    file.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: AtomicMoveNotSupportedException) {
+                // 个别文件系统不支持原子 rename：退化为覆盖式 move，旧文件在新内容写成功后才会被替换
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
         }.onFailure { Timber.w(it, "OrchestrationStore: persist failed") }
     }

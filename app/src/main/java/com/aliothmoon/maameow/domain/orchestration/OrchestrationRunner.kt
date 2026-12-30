@@ -18,8 +18,10 @@ import com.aliothmoon.maameow.domain.usecase.TaskStartMode
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -28,6 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.text.SimpleDateFormat
@@ -78,9 +83,13 @@ object OrchestrationExecution {
 
     fun errorTasks(): List<String> = synchronized(errorTasks) { errorTasks.toList() }
 
+    /**
+     * 只认已启用的开始唤醒节点。
+     * 任务链分析会过滤掉禁用节点；若这里回退到禁用节点，运行器会误以为能切号，
+     * 实际 Core 不会收到切号任务，从而在旧账号上执行本档任务。
+     */
     fun effectiveWakeUp(chain: List<TaskChainNode>): WakeUpConfig? =
-        ((chain.firstOrNull { it.enabled && it.config is WakeUpConfig }
-            ?: chain.firstOrNull { it.config is WakeUpConfig })?.config as? WakeUpConfig)
+        chain.firstOrNull { it.enabled && it.config is WakeUpConfig }?.config as? WakeUpConfig
 }
 
 /** 编排一轮执行的结果，定时编排据此决定整体终局与日志 */
@@ -141,14 +150,35 @@ class OrchestrationRunner(
     @Volatile
     private var stopRequested = false
 
-    val isRunning: Boolean get() = job?.isActive == true || _state.value != OrchestrationRunState.Idle
+    /** 手动与定时共用同一把准入锁，保证同一时间只有一条编排在改共享状态 */
+    private val executionMutex = Mutex()
+
+    /** 手动 start 与定时接管的入口互斥；定时方等待接管期间不再放行新的手动编排 */
+    private val admissionLock = Any()
+    private var scheduledAdmissionPending = false
+
+    /** 当前步骤是否由本运行器成功启动并仍拥有在途 Core；停止/超时只允许动自己启动的任务 */
+    @Volatile
+    private var ownsCore = false
+
+    val isRunning: Boolean
+        get() = executionMutex.isLocked || job?.isActive == true || _state.value != OrchestrationRunState.Idle
 
     fun start(orchestrationId: String) {
-        if (isRunning) return
-        stopRequested = false
-        _events.value = emptyList()
-        job = scope.launch {
-            runOrchestration(orchestrationId)
+        synchronized(admissionLock) {
+            if (scheduledAdmissionPending || !executionMutex.tryLock()) return
+            stopRequested = false
+            _events.value = emptyList()
+            val newJob = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    runOrchestration(orchestrationId)
+                } finally {
+                    job = null
+                    executionMutex.unlock()
+                }
+            }
+            job = newJob
+            newJob.start()
         }
     }
 
@@ -156,9 +186,12 @@ class OrchestrationRunner(
         if (!isRunning) return
         stopRequested = true
         log("⏹ 已请求停止编排")
+        // 还在等待/校验/启动准备阶段时尚未拥有 Core；此时只置停止标记，
+        // 不能停掉用户或其他流程正在运行的任务。
+        if (!ownsCore) return
         scope.launch {
             runCatching {
-                if (!composition.state.value.isIdle) {
+                if (ownsCore && !composition.state.value.isIdle) {
                     composition.stop(MaaCompositionService.StopOrigin.USER)
                 }
             }.onFailure { Timber.w(it, "OrchestrationRunner: stop failed") }
@@ -181,14 +214,9 @@ class OrchestrationRunner(
         val config = store.orchestrations.value.firstOrNull { it.id == orchestrationId }
         if (config == null) {
             log("编排不存在或已删除")
-            job = null
             return
         }
-        try {
-            executeOrchestration(config, scheduledContext = null, scheduleLabel = null)
-        } finally {
-            job = null
-        }
+        executeOrchestration(config, scheduledContext = null, scheduleLabel = null)
     }
 
     /**
@@ -201,10 +229,55 @@ class OrchestrationRunner(
         startContext: TaskStartContext,
         scheduleLabel: String,
     ): OrchestrationRunSummary? {
-        val config = store.orchestrations.value.firstOrNull { it.id == orchestrationId } ?: return null
-        stopRequested = false
-        _events.value = emptyList()
-        return executeOrchestration(config, startContext, scheduleLabel)
+        // 定时（含强制接管）优先于仍在跑的手动编排：先取消并等待旧运行退出，
+        // 再通过共享准入锁独占执行，避免两轮同时切换配置档、改写共享状态。
+        synchronized(admissionLock) { scheduledAdmissionPending = true }
+        try {
+            cancelManualExecution()
+            return executionMutex.withLock {
+                synchronized(admissionLock) { scheduledAdmissionPending = false }
+                val config = store.orchestrations.value.firstOrNull { it.id == orchestrationId }
+                    ?: return@withLock null
+                stopRequested = false
+                _events.value = emptyList()
+                executeOrchestration(config, startContext, scheduleLabel)
+            }
+        } finally {
+            synchronized(admissionLock) { scheduledAdmissionPending = false }
+        }
+    }
+
+    private suspend fun cancelManualExecution() {
+        while (true) {
+            val current = job ?: return
+            if (!current.isActive) return
+            current.cancel(CancellationException("OrchestrationRunner: superseded by scheduled orchestration"))
+            current.join()
+            if (job == null) return
+        }
+    }
+
+    /**
+     * 停止本运行器拥有的 Core 并等它真正空闲。
+     * 只处理 STARTING/RUNNING；已经在 STOPPING 时等待收尾，不重复发起停止。
+     */
+    private suspend fun stopOwnedCoreAndWait(origin: MaaCompositionService.StopOrigin) {
+        if (!ownsCore) return
+        try {
+            val state = composition.state.value
+            if (state == MaaExecutionState.STARTING || state == MaaExecutionState.RUNNING) {
+                composition.stop(origin)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "OrchestrationRunner: stop owned core failed")
+        }
+        val idle = withTimeoutOrNull(WAIT_IDLE_TIMEOUT_MS) { composition.state.first { it.isIdle } }
+        if (idle == null) {
+            Timber.w("OrchestrationRunner: core did not become idle after stop, origin=%s", origin)
+        }
+        ownsCore = false
     }
 
     private suspend fun executeOrchestration(
@@ -224,6 +297,8 @@ class OrchestrationRunner(
         var lastStartFailure: ExecutionResult? = null
 
         try {
+            // 配置档列表尚未加载完成时读到的空列表不代表用户删光了配置档
+            chainState.isLoaded.first { it }
             log("开始编排「${config.name}」：共 ${config.steps.size} 档")
             if (config.steps.isEmpty()) {
                 log("编排里还没有配置档，跳过全部")
@@ -263,6 +338,7 @@ class OrchestrationRunner(
                     continue
                 }
                 // 3. 同一编排里客户端必须一致（切换客户端要重启游戏 / ADB 包名变更，视为无法切号）
+                // 第一档不与“当前活动配置档”比较：首档本来就要切到自己的客户端；只与前面实际启动过的档比较
                 val lastClientType = lastClientType()
                 if (lastClientType != null && lastClientType != wake.clientType) {
                     skipped++
@@ -272,17 +348,38 @@ class OrchestrationRunner(
 
                 // 4. 等上一档完全空闲
                 _state.value = (_state.value as OrchestrationRunState.Running).copy(phase = OrchestrationPhase.WAITING_IDLE)
-                val idle = withTimeoutOrNull(WAIT_IDLE_TIMEOUT_MS) { composition.state.first { it.isIdle } }
-                if (idle == null) {
+                val idle = withTimeoutOrNull(WAIT_IDLE_TIMEOUT_MS) {
+                    while (true) {
+                        if (stopRequested) return@withTimeoutOrNull false
+                        if (composition.state.value.isIdle) return@withTimeoutOrNull true
+                        delay(100L)
+                    }
+                    @Suppress("UNREACHABLE_CODE")
+                    true
+                }
+                if (stopRequested) break
+                if (idle != true) {
                     skipped++
                     log("[$ordinal/${config.steps.size}] 等待空闲超时，跳过「${profile.name}」")
                     continue
                 }
-                if (stopRequested) break
 
                 // 5. 切到该配置档（任务列表、回调归属、子任务都按当前档走），再启动
-                runCatching { chainState.switchProfile(profile.id) }
-                    .onFailure { Timber.w(it, "OrchestrationRunner: switchProfile failed") }
+                val switched = try {
+                    chainState.switchProfile(profile.id)
+                    chainState.profileId.value == profile.id
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "OrchestrationRunner: switchProfile failed")
+                    false
+                }
+                if (!switched) {
+                    skipped++
+                    log("[$ordinal/${config.steps.size}] 「${profile.name}」切换配置档失败（可能已被删除），跳过")
+                    continue
+                }
+                if (stopRequested) break
                 OrchestrationExecution.resetStep()
 
                 _state.value = (_state.value as OrchestrationRunState.Running).copy(phase = OrchestrationPhase.STARTING)
@@ -334,6 +431,7 @@ class OrchestrationRunner(
                     }
 
                     StartTaskChainUseCase.Result.Success -> {
+                        ownsCore = true
                         startedAny = true
                         firstCoreStarted = true
                         lastClientTypeValue = wake.clientType
@@ -341,36 +439,55 @@ class OrchestrationRunner(
                         runCatching { chainState.flush() }
                         _state.value = (_state.value as OrchestrationRunState.Running).copy(phase = OrchestrationPhase.RUNNING)
 
+                        // 启动准备期间（可能还在等热更新/元数据）用户按了停止：
+                        // 此时 ownsCore 已置位，立即停掉刚启动的 Core，不再进入正常的等待计时。
+                        if (stopRequested) {
+                            log("[$ordinal/${config.steps.size}] 「${profile.name}」已手动停止")
+                            stopOwnedCoreAndWait(MaaCompositionService.StopOrigin.USER)
+                            break
+                        }
+
                         val terminal = awaitStepEnd(timeoutMs = MAX_STEP_MS)
-                        if (terminal == StepWaitResult.SkipRequested) {
+                        if (stopRequested || OrchestrationExecution.currentStepEndedByUser) {
+                            log("[$ordinal/${config.steps.size}] 「${profile.name}」已手动停止")
+                            stopOwnedCoreAndWait(MaaCompositionService.StopOrigin.USER)
+                        } else if (terminal == StepWaitResult.SkipRequested) {
                             failed++
                             val tasks = OrchestrationExecution.errorTasks().joinToString("、").ifEmpty { "切号失败" }
                             log("[$ordinal/${config.steps.size}] 「${profile.name}」$tasks，跳过该档，继续下一档")
-                            runCatching { if (!composition.state.value.isIdle) composition.stop(MaaCompositionService.StopOrigin.PREEMPTED) }
-                            withTimeoutOrNull(WAIT_IDLE_TIMEOUT_MS) { composition.state.first { it.isIdle } }
+                            stopOwnedCoreAndWait(MaaCompositionService.StopOrigin.ORCHESTRATION_ABORT)
                         } else if (terminal == StepWaitResult.Timeout) {
                             skipped++
-                            log("[$ordinal/${config.steps.size}] 「${profile.name}」执行超时，忽略并继续下一档")
-                        } else if (stopRequested || OrchestrationExecution.currentStepEndedByUser) {
-                            log("[$ordinal/${config.steps.size}] 「${profile.name}」已手动停止")
+                            log("[$ordinal/${config.steps.size}] 「${profile.name}」执行超时，已停止该档，继续下一档")
+                            stopOwnedCoreAndWait(MaaCompositionService.StopOrigin.ORCHESTRATION_ABORT)
                         } else if (OrchestrationExecution.currentStepHadError) {
                             failed++
                             val tasks = OrchestrationExecution.errorTasks().joinToString("、")
                             log("[$ordinal/${config.steps.size}] 「${profile.name}」执行中出错（${tasks.ifEmpty { "未知任务" }}），跳过该档，继续下一档")
+                            ownsCore = false
                         } else {
                             completed++
                             log("[$ordinal/${config.steps.size}] 「${profile.name}」执行完成")
+                            ownsCore = false
                         }
                     }
                 }
                 if (stopRequested) break
             }
         } catch (e: CancellationException) {
+            // 两轮编排互斥接管：被取消的一方若已拥有 Core，必须停掉并等空闲后再退出，
+            // 否则新一轮切档时旧 Core 还在写共享状态。
+            if (ownsCore) {
+                withContext(NonCancellable) {
+                    stopOwnedCoreAndWait(MaaCompositionService.StopOrigin.PREEMPTED)
+                }
+            }
             throw e
         } catch (e: Exception) {
             Timber.w(e, "OrchestrationRunner: unexpected")
             log("编排执行出现异常：${e.message}")
         } finally {
+            ownsCore = false
             OrchestrationExecution.isActive = false
             OrchestrationExecution.resetStep()
             _state.value = OrchestrationRunState.Idle
@@ -413,8 +530,8 @@ class OrchestrationRunner(
     private var lastClientTypeValue: String? = null
 
     private fun lastClientType(): String? {
-        // 以本编排上一档实际启动成功的客户端为准；没有则取系统记住的最近使用客户端
-        return lastClientTypeValue ?: chainState.clientType
+        // 只以本编排中前面实际启动成功的档为准；首档不继承系统最近使用客户端
+        return lastClientTypeValue
     }
 
     private fun markClientTypeUsed(clientType: String) {

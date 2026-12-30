@@ -232,4 +232,21 @@ class TaskEndRegistryTest {
         coVerify(exactly = 1) { composition.stopVirtualDisplay() }
         assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), pendingSeen)
     }
+
+    /** 编排内部失败（切号失败/超时）不得被当成手动停止吞掉整条编排结束后的清理动作 */
+    @Test
+    fun orchestrationAbortDuringHold_dispatchesAbortedOnlyAfterRelease() = runTest(dispatcher) {
+        registry.beginOrchestrationHold()
+        registry.armOnce { pendingSeen.add(it) }
+        drive(MaaExecutionState.RUNNING)
+        stopOrigin = MaaCompositionService.StopOrigin.ORCHESTRATION_ABORT
+        drive(MaaExecutionState.STOPPING, MaaExecutionState.IDLE)
+        assertEquals(emptyList<TaskEndRegistry.Reason>(), emitted)
+        assertEquals(emptyList<TaskEndRegistry.Reason>(), pendingSeen)
+
+        registry.endOrchestrationHold()
+        delay(400)
+        assertEquals(listOf(TaskEndRegistry.Reason.ABORTED), emitted)
+        assertEquals(listOf(TaskEndRegistry.Reason.ABORTED), pendingSeen)
+    }
 }
