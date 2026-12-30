@@ -176,4 +176,60 @@ class TaskEndRegistryTest {
         drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
         coVerify(exactly = 0) { composition.stopVirtualDisplay() }
     }
+
+    @Test
+    fun orchestrationHold_defersTaskEndUntilReleasedOnce() = runTest(dispatcher) {
+        registry.beginOrchestrationHold()
+        registry.armOnce { pendingSeen.add(it) }
+        drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
+        assertEquals(emptyList<TaskEndRegistry.Reason>(), emitted)
+        assertEquals(emptyList<TaskEndRegistry.Reason>(), pendingSeen)
+
+        registry.endOrchestrationHold()
+        delay(400)
+        assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), emitted)
+        assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), pendingSeen)
+    }
+
+    @Test
+    fun nestedOrchestrationHolds_emitOnlyAfterOuterReleases() = runTest(dispatcher) {
+        registry.beginOrchestrationHold()
+        registry.beginOrchestrationHold()
+        drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
+        registry.endOrchestrationHold()
+        delay(400)
+        assertEquals(emptyList<TaskEndRegistry.Reason>(), emitted)
+
+        registry.endOrchestrationHold()
+        delay(400)
+        assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), emitted)
+    }
+
+    @Test
+    fun armDuringHoldWithoutStateEdge_runsAfterRelease() = runTest(dispatcher) {
+        registry.beginOrchestrationHold()
+        registry.armOnce { pendingSeen.add(it) }
+        delay(200)
+        assertEquals(emptyList<TaskEndRegistry.Reason>(), pendingSeen)
+
+        registry.endOrchestrationHold()
+        delay(400)
+        assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), pendingSeen)
+        assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), emitted)
+    }
+
+    @Test
+    fun closeGameOn_naturalEndDuringHold_closesOnlyOnRelease() = runTest(dispatcher) {
+        val held = TaskEndRegistry(composition, scope, closeGameOnEnd = { true }).apply { start() }
+        scope.launch { held.taskEnded.collect { emitted.add(it) } }
+        held.beginOrchestrationHold()
+        held.armOnce { pendingSeen.add(it) }
+        drive(MaaExecutionState.RUNNING, MaaExecutionState.IDLE)
+        coVerify(exactly = 0) { composition.stopVirtualDisplay() }
+
+        held.endOrchestrationHold()
+        delay(400)
+        coVerify(exactly = 1) { composition.stopVirtualDisplay() }
+        assertEquals(listOf(TaskEndRegistry.Reason.NATURAL), pendingSeen)
+    }
 }

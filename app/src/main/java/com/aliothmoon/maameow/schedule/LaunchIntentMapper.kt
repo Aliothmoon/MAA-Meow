@@ -27,6 +27,7 @@ object LaunchIntentMapper {
         profileId = strategy.profileId,
         displayName = strategy.name,
         scheduledTimeMs = scheduledTimeMs,
+        orchestrationId = strategy.orchestrationId,
         forceStart = strategy.forceStart,
         autoScreenSaver = strategy.autoScreenSaver,
         hardwareScreenOff = strategy.hardwareScreenOff,

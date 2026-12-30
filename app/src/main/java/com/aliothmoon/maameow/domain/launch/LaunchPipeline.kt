@@ -2,8 +2,10 @@ package com.aliothmoon.maameow.domain.launch
 
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.OrchestrationStore
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationRunner
 import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
@@ -54,6 +56,8 @@ class LaunchPipeline(
     private val triggerLogger: ScheduleTriggerLogger,
     private val scheduleRepository: ScheduleStrategyRepository,
     private val startTaskChain: StartTaskChainUseCase,
+    private val orchestrationStore: OrchestrationStore,
+    private val orchestrationRunner: OrchestrationRunner,
     private val countdownUI: CountdownUI,
     private val screenSaver: ScreenSaverController,
     private val screenPower: ScreenPowerController,
@@ -218,27 +222,50 @@ class LaunchPipeline(
                 compositionService.stopVirtualDisplay()
             }
 
-            log.append(uiTextOf(R.string.schedule_log_wait_profile))
-            chainState.isLoaded.first { it }
-            if (chainState.profileId.value != request.profileId) {
-                // 目标配置可能已删，取不到名字退回 ID
-                val profileName = chainState.profiles.value
-                    .find { it.id == request.profileId }?.name ?: request.profileId
-                log.append(uiTextOf(R.string.schedule_log_switch_profile, profileName))
-                chainState.switchProfile(request.profileId)
-            }
-            if (chainState.profileId.value != request.profileId) {
-                terminalResult = ExecutionResult.FAILED_VALIDATION
-                terminalMessage = uiTextOf(R.string.schedule_log_profile_missing)
-                return
-            }
-            val enabled = chainState.chain.value.filter { it.enabled }
-            // 与链同时取，倒计时期间切换配置不串
-            val profileRunDurationLimit = chainState.activeRunDurationLimitMinutes
-            if (enabled.isEmpty()) {
-                terminalResult = ExecutionResult.FAILED_VALIDATION
-                terminalMessage = uiTextOf(R.string.schedule_log_empty_chain)
-                return
+            val isOrchestration = request.orchestrationId.isNotEmpty()
+            val enabled: List<com.aliothmoon.maameow.data.model.TaskChainNode>
+            var profileRunDurationLimit: Int? = null
+            if (isOrchestration) {
+                // 编排会自行逐档切配置；先确认配置加载完并且目标还存在、不是空编排
+                log.append(uiTextOf(R.string.schedule_log_wait_orchestration))
+                chainState.isLoaded.first { it }
+                orchestrationStore.isLoaded.first { it }
+                val orchestration = orchestrationStore.orchestrations.value
+                    .firstOrNull { it.id == request.orchestrationId }
+                if (orchestration == null) {
+                    terminalResult = ExecutionResult.FAILED_VALIDATION
+                    terminalMessage = uiTextOf(R.string.schedule_log_orchestration_missing)
+                    return
+                }
+                if (orchestration.steps.isEmpty()) {
+                    terminalResult = ExecutionResult.FAILED_VALIDATION
+                    terminalMessage = uiTextOf(R.string.schedule_log_orchestration_empty)
+                    return
+                }
+                enabled = emptyList()
+            } else {
+                log.append(uiTextOf(R.string.schedule_log_wait_profile))
+                chainState.isLoaded.first { it }
+                if (chainState.profileId.value != request.profileId) {
+                    // 目标配置可能已删，取不到名字退回 ID
+                    val profileName = chainState.profiles.value
+                        .find { it.id == request.profileId }?.name ?: request.profileId
+                    log.append(uiTextOf(R.string.schedule_log_switch_profile, profileName))
+                    chainState.switchProfile(request.profileId)
+                }
+                if (chainState.profileId.value != request.profileId) {
+                    terminalResult = ExecutionResult.FAILED_VALIDATION
+                    terminalMessage = uiTextOf(R.string.schedule_log_profile_missing)
+                    return
+                }
+                enabled = chainState.chain.value.filter { it.enabled }
+                // 与链同时取，倒计时期间切换配置不串
+                profileRunDurationLimit = chainState.activeRunDurationLimitMinutes
+                if (enabled.isEmpty()) {
+                    terminalResult = ExecutionResult.FAILED_VALIDATION
+                    terminalMessage = uiTextOf(R.string.schedule_log_empty_chain)
+                    return
+                }
             }
 
             // 前台无倒计时；后台 Dialog 倒计时，控制层需用户曾手动启动
@@ -351,14 +378,68 @@ class LaunchPipeline(
 
             setPhase(request, LaunchSession.Phase.Preparing, presentation)
             setPhase(request, LaunchSession.Phase.Starting, presentation)
-            log.append(uiTextOf(R.string.schedule_log_starting_tasks, enabled.size))
+            if (isOrchestration) {
+                val orchestration = orchestrationStore.orchestrations.value
+                    .firstOrNull { it.id == request.orchestrationId }
+                log.append(
+                    uiTextOf(
+                        R.string.schedule_log_starting_orchestration,
+                        orchestration?.name ?: request.displayName,
+                        orchestration?.steps?.size ?: 0,
+                    ),
+                )
+            } else {
+                log.append(uiTextOf(R.string.schedule_log_starting_tasks, enabled.size))
+            }
 
             val launchSource = when (request.source) {
                 LaunchSource.Schedule -> RunLaunchSource.SCHEDULE
                 LaunchSource.External -> RunLaunchSource.EXTERNAL
             }
             val coldWake = if (request.source == LaunchSource.Schedule) !beforeWake.screenOn else null
-            when (
+            if (isOrchestration) {
+                // 外层保持：编排内部每档结束都会先被 runner 的保持挡住，真正收尾在本轮 finalize 之后统一触发
+                taskEndRegistry.beginOrchestrationHold()
+                outcome.orchestrationHold = true
+                val summary = orchestrationRunner.runScheduled(
+                    orchestrationId = request.orchestrationId,
+                    startContext = TaskStartContext(
+                        mode = TaskStartMode.SCHEDULED,
+                        profileId = "",
+                        launchSource = launchSource,
+                        coldWake = coldWake,
+                        trigger = request.trigger?.copy(unlock = runUnlock),
+                    ),
+                    scheduleLabel = request.displayName,
+                )
+                if (summary == null) {
+                    terminalResult = ExecutionResult.FAILED_VALIDATION
+                    terminalMessage = uiTextOf(R.string.schedule_log_orchestration_missing)
+                    log.append(uiTextOf(R.string.schedule_log_start_failed, terminalMessage))
+                } else {
+                    log.append(
+                        uiTextOf(
+                            R.string.schedule_log_orchestration_summary,
+                            summary.completed,
+                            summary.skipped,
+                            summary.failed,
+                        ),
+                    )
+                    if (summary.startedAny) {
+                        // 多档编排：只要至少一档成功启动，整体就算已启动，任务结束动作在整条编排完成后执行
+                        terminalResult = ExecutionResult.STARTED
+                        terminalMessage = null
+                    } else {
+                        terminalResult = summary.lastStartFailure ?: ExecutionResult.FAILED_START
+                        terminalMessage = uiTextOf(
+                            R.string.schedule_log_orchestration_no_start,
+                            summary.skipped,
+                            summary.failed,
+                        )
+                        log.append(uiTextOf(R.string.schedule_log_start_failed, terminalMessage))
+                    }
+                }
+            } else when (
                 val result = startTaskChain(
                     chain = enabled,
                     profileRunDurationLimitMinutes = profileRunDurationLimit,
@@ -470,6 +551,11 @@ class LaunchPipeline(
                 taskEndRegistry.armOnce { reason ->
                     onTaskEnd(reason, closeGame, autoSleep, screenSaverEngaged, exitApp)
                 }
+            }
+            // 必须最后释放：让整条编排只补发一次结束事件，且此次收尾动作已登记
+            if (outcome.orchestrationHold) {
+                outcome.orchestrationHold = false
+                taskEndRegistry.endOrchestrationHold()
             }
         }
     }
@@ -613,6 +699,9 @@ class LaunchPipeline(
 
     private class RunOutcome {
         var backgroundRun = false
+
+        /** 本次定时目标是编排：finalize 结束时释放整条编排的结束事件保持 */
+        var orchestrationHold = false
 
         /** 启动采样：熄屏或锁屏 */
         var tookOverIdleDevice = false

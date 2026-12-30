@@ -13,7 +13,8 @@ enum class PanelTab(@param:StringRes val labelRes: Int) {
     TASKS(R.string.panel_tab_tasks),
     AUTO_BATTLE(R.string.panel_tab_auto_battle),
     TOOLS(R.string.panel_tab_tools),
-    LOG(R.string.panel_tab_log);
+    LOG(R.string.panel_tab_log),
+    ORCHESTRATION(R.string.panel_tab_orchestration);
 }
 
 @Stable

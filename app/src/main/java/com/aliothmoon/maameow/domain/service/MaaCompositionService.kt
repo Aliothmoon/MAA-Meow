@@ -15,6 +15,7 @@ import com.aliothmoon.maameow.data.core.CoreMountPlanner
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.TaskChainState
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationExecution
 import com.aliothmoon.maameow.domain.models.RemoteBackend
 import com.aliothmoon.maameow.domain.models.RunDurationLimit
 import com.aliothmoon.maameow.domain.models.RunMode
@@ -123,6 +124,10 @@ class MaaCompositionService(
     @Volatile
     var lastStopOrigin: StopOrigin = StopOrigin.USER
         private set
+
+    /** 编排因某档出错而主动中止该档时，待写入统计的出错任务（在 stop() 时刻快照，避免被下一档 reset 清掉） */
+    @Volatile
+    private var preemptedErrors: List<String> = emptyList()
 
     private val defaultResolution = DefaultDisplayConfig.Resolution(
         DefaultDisplayConfig.WIDTH, DefaultDisplayConfig.HEIGHT, DefaultDisplayConfig.DPI
@@ -405,10 +410,12 @@ class MaaCompositionService(
                 telemetry.onGameProcessGone(cause?.kind)
                 // 游戏没了剩下的任务链也是白跑，整轮中止
                 if (_state.value == MaaExecutionState.RUNNING) {
-                    notificationCenter.notifySubTaskFailure(
-                        context.getString(GameExitOemHints.notificationResFor(cause)),
-                        sendExternal = true,
-                    )
+                    if (!OrchestrationExecution.isActive) {
+                        notificationCenter.notifySubTaskFailure(
+                            context.getString(GameExitOemHints.notificationResFor(cause)),
+                            sendExternal = true,
+                        )
+                    }
                     requestStopFromCallback()
                 }
             }
@@ -419,7 +426,7 @@ class MaaCompositionService(
                 Timber.w("App watchdog detected display drift: %s", packageName)
                 val message = context.getString(R.string.runlog_game_left_virtual_display, packageName)
                 sessionLogger.appendAndWait(message, LogLevel.WARNING)
-                notificationCenter.notifySubTaskFailure(message)
+                if (!OrchestrationExecution.isActive) notificationCenter.notifySubTaskFailure(message)
             }
         }
     }
@@ -488,11 +495,13 @@ class MaaCompositionService(
     // 抄作业 / 工具箱 / 小游戏不受运行时长上限约束
     suspend fun startCopilot(
         tasks: List<MaaTaskParams>,
-        clientType: String = taskChainState.clientType
+        clientType: String = taskChainState.clientType,
+        profileId: String? = null,
     ): StartResult = executeStart(
         kind = RunKind.AUX,
         tasks = tasks,
         clientType = clientType,
+        profileId = profileId,
         startMessage = context.getString(R.string.runlog_copilot_start),
         successMessage = context.getString(R.string.runlog_copilot_started),
     )
@@ -509,7 +518,7 @@ class MaaCompositionService(
         setRunState(MaaExecutionState.ERROR)
         sessionLogger.appendAndWait(message, LogLevel.ERROR)
         sessionLogger.endSessionAndWait(sessionStatus)
-        notificationCenter.notifyStartFailed(message)
+        if (!OrchestrationExecution.isActive) notificationCenter.notifyStartFailed(message)
         return result
     }
 
@@ -539,7 +548,7 @@ class MaaCompositionService(
         sessionLogger.endSessionAndWait(sessionStatus)
         // 前置失败未进 STARTING；先 beginRun 刷新 token，否则 notifyStartFailed 会因旧 run 已 claim 结果而被吞
         liveCoordinator.beginRun()
-        notificationCenter.notifyStartFailed(message)
+        if (!OrchestrationExecution.isActive) notificationCenter.notifyStartFailed(message)
         return result
     }
 
@@ -1372,6 +1381,12 @@ class MaaCompositionService(
     suspend fun stop(origin: StopOrigin = StopOrigin.USER): StopResult {
         // 先记来源再切状态，TaskEndRegistry 在 STOPPING→IDLE 边沿读取
         lastStopOrigin = origin
+        if (origin == StopOrigin.PREEMPTED && OrchestrationExecution.isActive && OrchestrationExecution.skipRequested) {
+            preemptedErrors = OrchestrationExecution.errorTasks().ifEmpty { listOf("切号失败") }
+        } else {
+            preemptedErrors = emptyList()
+        }
+        if (origin == StopOrigin.USER && OrchestrationExecution.isActive) OrchestrationExecution.noteUserStop()
         telemetry.onStopRequested(origin)
         setRunState(MaaExecutionState.STOPPING)
         return performStop()
@@ -1444,9 +1459,13 @@ class MaaCompositionService(
         }
     }
 
-    private fun finishStop(result: StopResult): StopResult {
+    private suspend fun finishStop(result: StopResult): StopResult {
         setRunState(MaaExecutionState.IDLE)
-        val status = if (result is StopResult.Success) "STOPPED" else "STOP_FAILED"
+        val status = when {
+            lastStopOrigin == StopOrigin.PREEMPTED && preemptedErrors.isNotEmpty() -> "ERROR"
+            result is StopResult.Success -> "STOPPED"
+            else -> "STOP_FAILED"
+        }
         sessionLogger.append(
             context.getString(R.string.runlog_task_stopped, status),
             if (result is StopResult.Success) LogLevel.INFO else LogLevel.ERROR

@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.LabSettingsManager
+import com.aliothmoon.maameow.data.preferences.Orchestration
+import com.aliothmoon.maameow.data.preferences.OrchestrationStore
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.data.preferences.UnlockGestureStore
 import com.aliothmoon.maameow.domain.models.LabFeatures
@@ -36,6 +38,7 @@ import java.time.format.DateTimeFormatter
 data class ScheduleListUiState(
     val strategies: List<ScheduleStrategy> = emptyList(),
     val profiles: List<TaskProfile> = emptyList(),
+    val orchestrations: List<Orchestration> = emptyList(),
     val isLoading: Boolean = false,
     /** 系统是否允许精确闹钟，未允许时暂停注册 */
     val exactAlarmAllowed: Boolean = true,
@@ -50,6 +53,7 @@ class ScheduleListViewModel(
     private val app: Application,
     private val repository: ScheduleStrategyRepository,
     private val taskChainState: TaskChainState,
+    private val orchestrationStore: OrchestrationStore,
     private val alarmManager: ScheduleAlarmManager,
     private val permissionManager: PermissionManager,
     appSettingsManager: AppSettingsManager,
@@ -105,6 +109,11 @@ class ScheduleListViewModel(
         viewModelScope.launch {
             taskChainState.profiles.collect { profiles ->
                 _state.update { it.copy(profiles = profiles) }
+            }
+        }
+        viewModelScope.launch {
+            orchestrationStore.orchestrations.collect { orchestrations ->
+                _state.update { it.copy(orchestrations = orchestrations) }
             }
         }
         viewModelScope.launch {

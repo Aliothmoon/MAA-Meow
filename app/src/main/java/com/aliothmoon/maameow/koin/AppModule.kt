@@ -1,4 +1,6 @@
 package com.aliothmoon.maameow.koin
+import com.aliothmoon.maameow.data.preferences.OrchestrationStore
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationRunner
 
 import android.app.KeyguardManager
 import android.content.Context
@@ -271,6 +273,8 @@ val appModule = module {
             triggerLogger = get(),
             scheduleRepository = get(),
             startTaskChain = get(),
+            orchestrationStore = get(),
+            orchestrationRunner = get(),
             countdownUI = get(),
             screenSaver = get(),
             screenPower = get(),
@@ -400,6 +404,8 @@ val appModule = module {
     singleOf(::CopilotOperatorMatching)
     single { PlanSideTaskRunner(androidContext(), get(), get()) }
     singleOf(::TaskChainStatusTracker)
+    single { OrchestrationStore(androidContext()) }
+    singleOf(::OrchestrationRunner)
     singleOf(::FightDropsRefresher)
     singleOf(::TaskChainHandler)
     singleOf(::SubTaskHandler)
@@ -410,7 +416,32 @@ val appModule = module {
     singleOf(::TelemetryController) { bind<RunTelemetry>() }
     // 调用时才取 OverlayController：它依赖 MaaCompositionService，构造期取会成环
     single<ForegroundScreenGate> { ForegroundScreenGate { get<OverlayController>().awaitPanelCleared() } }
-    singleOf(::MaaCompositionService)
+    single {
+        MaaCompositionService(
+            androidContext(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+            get(),
+        )
+    }
     single<MaaExecutionStateHolder> { get<MaaCompositionService>() }
     single<CoreFilesGate> { get<MaaCompositionService>() }
     single { GameMuteCoordinator(get(), RemoteGameAudioAdapter) }

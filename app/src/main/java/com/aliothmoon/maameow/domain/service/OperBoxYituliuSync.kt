@@ -53,9 +53,9 @@ class OperBoxYituliuSync(
     private val mutex = Mutex()
 
     /** 发起时定下配置档，拉取中途切换不影响归属 */
-    suspend fun sync(): Result {
+    suspend fun sync(profileIdOverride: String? = null): Result {
         taskChainState.isLoaded.first { it }
-        val profileId = taskChainState.profileId.value
+        val profileId = profileIdOverride?.takeIf { it.isNotEmpty() } ?: taskChainState.profileId.value
         val (token, perProfile) = tokens.resolve(profileId)
         if (token.isEmpty()) {
             if (!perProfile) return failed(R.string.oper_box_yituliu_token_empty)

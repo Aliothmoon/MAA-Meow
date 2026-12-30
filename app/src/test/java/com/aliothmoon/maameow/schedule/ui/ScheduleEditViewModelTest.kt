@@ -8,6 +8,9 @@ import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.model.WakeUpConfig
 import com.aliothmoon.maameow.data.permission.PermissionState
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.Orchestration
+import com.aliothmoon.maameow.data.preferences.OrchestrationStep
+import com.aliothmoon.maameow.data.preferences.OrchestrationStore
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.manager.PermissionManager
@@ -21,6 +24,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,6 +78,8 @@ class ScheduleEditViewModelTest {
     private val profilesLoaded = MutableStateFlow(false)
     private val strategiesLoaded = MutableStateFlow(false)
     private val storedStrategies = MutableStateFlow(listOf(strategy))
+    private val orchestrationsLoaded = MutableStateFlow(true)
+    private val storedOrchestrations = MutableStateFlow(emptyList<Orchestration>())
     private val activeProfileId = MutableStateFlow(profiles.last().id)
     private val repository = mockk<ScheduleStrategyRepository> {
         every { isLoaded } returns strategiesLoaded
@@ -84,6 +90,10 @@ class ScheduleEditViewModelTest {
         every { profiles } returns MutableStateFlow(this@ScheduleEditViewModelTest.profiles)
         every { profileId } returns activeProfileId
         every { chain } returns activeChain
+    }
+    private val orchestrationStore = mockk<OrchestrationStore> {
+        every { isLoaded } returns orchestrationsLoaded
+        every { orchestrations } returns storedOrchestrations
     }
     private val alarms = mockk<ScheduleAlarmManager>(relaxed = true)
     private val permissions = mockk<PermissionManager>(relaxed = true) {
@@ -99,7 +109,7 @@ class ScheduleEditViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
-        viewModel = ScheduleEditViewModel(repository, taskChainState, alarms, permissions, settings)
+        viewModel = ScheduleEditViewModel(repository, taskChainState, orchestrationStore, alarms, permissions, settings)
         viewModelStore.put("editor", viewModel)
     }
 
@@ -331,5 +341,80 @@ class ScheduleEditViewModelTest {
 
         assertFalse(viewModel.state.value.confirmNoGameLaunch)
         coVerify(exactly = 1) { repository.update(any()) }
+    }
+
+    @Test
+    fun existingOrchestrationStrategyRestoresOrchestrationTarget() = runTest(dispatcher) {
+        val orchestration = Orchestration(
+            id = "orch-1",
+            name = "日常编排",
+            steps = listOf(OrchestrationStep(profileId = "profile-1")),
+        )
+        storedOrchestrations.value = listOf(orchestration)
+        val saved = strategy.copy(profileId = "", orchestrationId = "orch-1")
+        storedStrategies.value = listOf(saved)
+        strategiesLoaded.value = true
+        profilesLoaded.value = true
+
+        viewModel.loadStrategy(context, saved.id)
+        runCurrent()
+
+        assertFalse(viewModel.state.value.isLoading)
+        assertEquals(ScheduleTargetType.ORCHESTRATION, viewModel.state.value.targetType)
+        assertEquals("orch-1", viewModel.state.value.selectedOrchestrationId)
+        assertEquals(listOf(orchestration), viewModel.state.value.orchestrations)
+    }
+
+    @Test
+    fun newStrategyCanSelectAndSaveOrchestration() = runTest(dispatcher) {
+        every { context.getString(R.string.schedule_default_name, 1) } returns "策略1"
+        storedStrategies.value = emptyList()
+        profilesLoaded.value = true
+        strategiesLoaded.value = true
+        storedOrchestrations.value = listOf(
+            Orchestration(
+                id = "orch-1",
+                name = "日常编排",
+                steps = listOf(OrchestrationStep(profileId = "profile-2")),
+            ),
+        )
+        val saved = slot<ScheduleStrategy>()
+        coEvery { repository.add(capture(saved)) } returns Unit
+        viewModel.loadStrategy(context, null)
+        runCurrent()
+
+        viewModel.onSelectTargetType(ScheduleTargetType.ORCHESTRATION)
+        viewModel.onSelectOrchestration("orch-1")
+        viewModel.onToggleDay(DayOfWeek.MONDAY)
+        viewModel.onAddTime(LocalTime.of(8, 0))
+        viewModel.onSave(context)
+        runCurrent()
+
+        assertTrue(viewModel.state.value.saveSuccess)
+        assertEquals("", saved.captured.profileId)
+        assertEquals("orch-1", saved.captured.orchestrationId)
+        assertEquals("策略1", saved.captured.name)
+    }
+
+    @Test
+    fun emptyOrchestrationCannotBeSavedAndShowsError() = runTest(dispatcher) {
+        every { context.getString(R.string.schedule_default_name, 1) } returns "策略1"
+        every { context.getString(R.string.schedule_error_orchestration_empty) } returns "empty"
+        storedStrategies.value = emptyList()
+        profilesLoaded.value = true
+        strategiesLoaded.value = true
+        storedOrchestrations.value = listOf(Orchestration(id = "orch-empty", name = "空编排"))
+        viewModel.loadStrategy(context, null)
+        runCurrent()
+
+        viewModel.onSelectTargetType(ScheduleTargetType.ORCHESTRATION)
+        viewModel.onSelectOrchestration("orch-empty")
+        viewModel.onSave(context)
+        runCurrent()
+
+        assertFalse(viewModel.state.value.saveSuccess)
+        assertTrue(viewModel.state.value.errorMessage != null)
+        coVerify(exactly = 0) { repository.add(any()) }
+        coVerify(exactly = 0) { repository.update(any()) }
     }
 }

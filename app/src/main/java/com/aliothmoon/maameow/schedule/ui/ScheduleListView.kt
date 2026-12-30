@@ -238,10 +238,16 @@ fun ScheduleListView(
                 }
             } else {
                 items(state.strategies, key = { it.id }) { strategy ->
-                    val profileName = state.profiles.find { it.id == strategy.profileId }?.name
+                    val targetName = if (strategy.orchestrationId.isNotBlank()) {
+                        state.orchestrations.find { it.id == strategy.orchestrationId }?.let { orchestration ->
+                            stringResource(R.string.schedule_orchestration_label, orchestration.name)
+                        } ?: stringResource(R.string.schedule_orchestration_missing_label)
+                    } else {
+                        state.profiles.find { it.id == strategy.profileId }?.name
+                    }
                     StrategyCard(
                         strategy = strategy,
-                        profileName = profileName,
+                        profileName = targetName,
                         nextTrigger = viewModel.getNextTriggerTime(strategy),
                         onToggleEnabled = { viewModel.onToggleEnabled(strategy.id, it) },
                         onClick = { navController.navigate("schedule_edit/${strategy.id}") },

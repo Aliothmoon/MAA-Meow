@@ -72,9 +72,13 @@ fun DepotRecognitionPanel(
     modifier: Modifier = Modifier,
     viewModel: ToolboxViewModel = koinInject(),
     itemHelper: ItemHelper = koinInject(),
-    iconLoader: ItemIconLoader = koinInject()
+    iconLoader: ItemIconLoader = koinInject(),
+    /** 为空时跟随当前使用中的配置档；小工具页传入当前选中的配置档 */
+    profileId: String? = null,
 ) {
-    val snapshot by viewModel.depotRepository.snapshot.collectAsStateWithLifecycle()
+    val activeSnapshot by viewModel.depotRepository.snapshot.collectAsStateWithLifecycle()
+    val snapshots by viewModel.depotRepository.snapshots.collectAsStateWithLifecycle()
+    val snapshot = if (profileId == null) activeSnapshot else snapshots[profileId] ?: DepotSnapshot()
     val itemMap by itemHelper.items.collectAsStateWithLifecycle()
     var onlyChanged by rememberSaveable { mutableStateOf(false) }
     val delta = remember(snapshot) { snapshot.delta() }
@@ -160,12 +164,12 @@ fun DepotRecognitionPanel(
                 }
                 ExportFormatRow(
                     label = stringResource(R.string.panel_depot_format_penguin),
-                    onCopy = { doCopy(viewModel.exportDepotArkPlanner(), copyPenguinToast) },
+                    onCopy = { doCopy(viewModel.exportDepotArkPlanner(profileId), copyPenguinToast) },
                     onExportFile = exporter?.let {
                         {
                             it.export(
                                 "depot_penguin",
-                                viewModel.exportDepotArkPlanner(),
+                                viewModel.exportDepotArkPlanner(profileId),
                                 ToolboxExportFileType.JSON
                             )
                         }
@@ -173,12 +177,12 @@ fun DepotRecognitionPanel(
                 )
                 ExportFormatRow(
                     label = stringResource(R.string.panel_depot_format_toolbox),
-                    onCopy = { doCopy(viewModel.exportDepotLolicon(), copyToolboxToast) },
+                    onCopy = { doCopy(viewModel.exportDepotLolicon(profileId), copyToolboxToast) },
                     onExportFile = exporter?.let {
                         {
                             it.export(
                                 "depot_arktools",
-                                viewModel.exportDepotLolicon(),
+                                viewModel.exportDepotLolicon(profileId),
                                 ToolboxExportFileType.JSON
                             )
                         }

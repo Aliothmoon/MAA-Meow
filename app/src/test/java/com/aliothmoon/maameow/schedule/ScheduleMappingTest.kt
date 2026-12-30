@@ -135,6 +135,14 @@ class ScheduleMappingTest {
     }
 
     @Test
+    fun orchestrationTarget_isCarriedIntoRequest() {
+        val s = strategy().copy(profileId = "", orchestrationId = "orch-1")
+        val request = LaunchIntentMapper.fromStrategy(s, scheduledTimeMs = 1L)
+        assertEquals("", request.profileId)
+        assertEquals("orch-1", request.orchestrationId)
+    }
+
+    @Test
     fun strategyFlags_areCarriedIntoRequest() {
         val s = strategy().copy(
             forceStart = true,
