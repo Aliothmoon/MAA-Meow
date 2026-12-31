@@ -100,6 +100,7 @@ class ConfigBackupManager(
         internal fun AppSettings.sanitized() = copy(
             mirrorChyanCdk = "",
             mirrorChyanCdkExpiresAt = "0",
+            githubProxy = "",
             wakeCredential = "",
             yituliuOpenApiToken = "",
             yituliuTokenPerProfile = "false",
@@ -153,6 +154,7 @@ class ConfigBackupManager(
 internal fun AppSettings.withLocalCredentials(local: AppSettings) = copy(
     mirrorChyanCdk = local.mirrorChyanCdk,
     mirrorChyanCdkExpiresAt = local.mirrorChyanCdkExpiresAt,
+    githubProxy = local.githubProxy,
     wakeUnlockType = local.wakeUnlockType,
     wakeCredential = local.wakeCredential,
     yituliuOpenApiToken = local.yituliuOpenApiToken,

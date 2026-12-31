@@ -27,6 +27,10 @@ data class AppSettings(
     @PrefKey(default = "")
     val mirrorChyanCdk: String = "",
 
+    /** GitHub 反代加速域名（gh-proxy 类），空表示不启用；纯域名自动补 https://，仅支持 HTTPS */
+    @PrefKey(default = "")
+    val githubProxy: String = "",
+
     /** Mirror酱 CDK 到期时间（Unix 秒），0 未知，1 已过期但时间未知 */
     @PrefKey(default = "0")
     val mirrorChyanCdkExpiresAt: String = "0",
