@@ -1586,6 +1586,7 @@
     <string name="panel_depot_preset_group_activity">当前活动</string>
     <string name="panel_depot_preset_activity_skip_conflict">已开启「%1$s」，导入的计划在活动期间不会执行</string>
     <string name="panel_depot_clear_plans">清空</string>
+    <string name="panel_depot_clear_plans_again">再点清空\n不可撤销</string>
     <string name="panel_depot_clear_plans_confirm">确认要清空全部 %1$d 条计划吗？此操作不可撤销</string>
     <string name="panel_depot_group_task_behavior">任务行为</string>
     <string name="panel_depot_group_stage_battle">关卡与战斗</string>
