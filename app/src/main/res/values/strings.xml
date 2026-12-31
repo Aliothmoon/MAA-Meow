@@ -1217,6 +1217,8 @@
     <string name="panel_infrast_drones_chip">制造站-芯片组</string>
     <string name="panel_infrast_dorm_threshold_title">宿舍心情阈值</string>
     <string name="panel_infrast_dorm_threshold_tip">若启用自定义换班，该字段仅针对 autofill 和使用工员编组的房间有效</string>
+    <string name="panel_infrast_game_reminder_title">游戏内基建提醒设置</string>
+    <string name="panel_infrast_game_reminder_tip">MAA 通过基建右上角的待办事项收取制造站产物和贸易站订单，请在游戏内 ｢设置 - 提醒 - 游戏内提醒｣ 中确认：\n需要开启：｢制造站收获提示｣ ｢贸易站交付统计｣，关闭后不会自动收取\n建议关闭：｢基建退出提示｣ ｢基建待办事项-轮换休整提示｣</string>
     <string name="panel_infrast_facilities_title">基建设施</string>
     <string name="panel_infrast_facilities_tip">勾选需要换班的设施\n设施顺序代表换班优先级</string>
     <string name="panel_infrast_facility_drag_reorder">拖动排序</string>

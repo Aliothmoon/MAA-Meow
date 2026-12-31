@@ -201,6 +201,9 @@ fun InfrastConfigPanel(
                                 }
                             }
                             item {
+                                GameReminderSection()
+                            }
+                            item {
                                 FacilitiesSection(config, onConfigChange)
                             }
                         }
@@ -915,6 +918,33 @@ private fun DormThresholdSection(
             onValueChangeFinished = { onConfigChange(config.copy(dormThreshold = dragValue.toInt())) },
             valueRange = 0f..100f,
             modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * 游戏内基建提醒设置说明
+ */
+@Composable
+private fun GameReminderSection() {
+    var tipExpanded by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.panel_infrast_game_reminder_title),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            ExpandableTipIcon(
+                expanded = tipExpanded, onExpandedChange = { tipExpanded = it })
+        }
+        ExpandableTipContent(
+            visible = tipExpanded,
+            tipText = stringResource(R.string.panel_infrast_game_reminder_tip)
         )
     }
 }

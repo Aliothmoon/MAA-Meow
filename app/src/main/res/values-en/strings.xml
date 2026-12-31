@@ -1162,6 +1162,8 @@
     <string name="panel_infrast_drones_chip">Chip Packs</string>
     <string name="panel_infrast_dorm_threshold_title">Dorm Mood Threshold</string>
     <string name="panel_infrast_dorm_threshold_tip">When custom shift switching is enabled, this field only applies to autofill and rooms that use worker groups.</string>
+    <string name="panel_infrast_game_reminder_title">In-game base notifications</string>
+    <string name="panel_infrast_game_reminder_tip">MAA collects Factory products and Trading Post orders through the to-do list in the top-right corner of the Base. Check the game\'s ｢Settings - Notifications - In-Game Notifications｣ (names may differ slightly):\nKeep on: ｢Factory Collection Notice｣ ｢Trading Post Delivery Summary｣. MAA cannot collect these when they are off.\nBetter off: ｢Base Exit Confirmation｣ ｢Base To-Do - Rotation &amp; Rest Notice｣</string>
     <string name="panel_infrast_facilities_title">Facilities</string>
     <string name="panel_infrast_facilities_tip">Check the facilities that should be swapped.\nThe order of facilities represents shift priority.</string>
     <string name="panel_infrast_facility_drag_reorder">Drag to reorder</string>

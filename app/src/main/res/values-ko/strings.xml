@@ -1201,6 +1201,8 @@
     <string name="panel_infrast_drones_chip">제조소-칩</string>
     <string name="panel_infrast_dorm_threshold_title">숙소 컨디션 임계값</string>
     <string name="panel_infrast_dorm_threshold_tip">커스텀 교대를 활성화한 경우, 이 항목은 autofill 및 오퍼레이터 그룹을 사용하는 방에만 적용됩니다</string>
+    <string name="panel_infrast_game_reminder_title">게임 내 기반시설 알림 설정</string>
+    <string name="panel_infrast_game_reminder_tip">MAA는 기반시설 우측 상단의 할 일 목록을 통해 제조소 생산품과 무역소 주문을 수령합니다. 게임 내 ｢설정 - 알림 - 게임 내 알림｣ 에서 확인하세요 (항목명은 게임과 조금 다를 수 있습니다):\n켜짐 유지: ｢제조소 수확 알림｣ ｢무역소 납품 통계｣, 끄면 자동으로 수령하지 않습니다\n끄기 권장: ｢기반시설 나가기 알림｣ ｢기반시설 할 일-교대 및 휴식 알림｣</string>
     <string name="panel_infrast_facilities_title">교대 시설</string>
     <string name="panel_infrast_facilities_tip">교대할 시설을 체크하세요\n시설 순서가 교대 우선순위입니다</string>
     <string name="panel_infrast_facility_drag_reorder">드래그하여 순서 변경</string>

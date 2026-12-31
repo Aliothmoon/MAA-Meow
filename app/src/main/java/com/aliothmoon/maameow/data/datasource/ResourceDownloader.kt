@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import timber.log.Timber
 import java.io.BufferedOutputStream
@@ -44,6 +45,8 @@ class ResourceDownloader(
 
             httpClient.rawClient().newCall(request).useCancellable { response ->
                 if (!response.isSuccessful) {
+                    // 只记主机名，链接路径和参数可能带凭据
+                    Timber.w("下载文件失败: HTTP %d host=%s", response.code, response.request.url.host)
                     response.close()
                     return@useCancellable Result.failure(
                         LocalizedException(
@@ -74,7 +77,7 @@ class ResourceDownloader(
         } catch (e: Exception) {
             // 断连抛的 IOException 不是网络错误
             currentCoroutineContext().ensureActive()
-            Timber.e(e, "下载文件失败")
+            Timber.e(e, "下载文件失败: host=%s", url.toHttpUrlOrNull()?.host)
             tempFile?.delete()
             Result.failure(LocalizedException(formatDownloadError(e), e))
         }
