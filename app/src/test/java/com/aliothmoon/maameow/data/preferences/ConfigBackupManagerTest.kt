@@ -22,6 +22,7 @@ class ConfigBackupManagerTest {
             includeLogDetails = "true",
             enabledProviders = "smtp,custom_webhook",
             serverChanSendKey = "SCU-key",
+            wxPusherSpt = "SPT_example",
             discordBotToken = "discord-token",
             discordUserId = "discord-user-id",
             discordWebhookUrl = "https://discord.example/webhook",
@@ -68,6 +69,7 @@ class ConfigBackupManagerTest {
         assertEquals(
             setOf(
                 "serverChanSendKey",
+                "wxPusherSpt",
                 "discordBotToken",
                 "discordWebhookUrl",
                 "smtpPassword",

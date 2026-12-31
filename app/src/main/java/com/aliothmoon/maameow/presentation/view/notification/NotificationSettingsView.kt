@@ -36,6 +36,7 @@ import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager.EventNotificationLevel
 import com.aliothmoon.maameow.domain.notification.LiveBackend
 import com.aliothmoon.maameow.domain.service.MaaEventNotifier
+import com.aliothmoon.maameow.presentation.components.CollapsibleSecretField
 import com.aliothmoon.maameow.presentation.components.ITextField
 import com.aliothmoon.maameow.presentation.components.ListItemDivider
 import com.aliothmoon.maameow.presentation.components.SectionHeader
@@ -52,6 +53,7 @@ import org.koin.compose.koinInject
 
 private val PROVIDERS: List<Pair<String, Int>> = listOf(
     "ServerChan" to R.string.notification_provider_server_chan,
+    "WxPusher" to R.string.notification_provider_wxpusher,
     "Telegram" to R.string.notification_provider_telegram,
     "Discord" to R.string.notification_provider_discord,
     "DingTalk" to R.string.notification_provider_ding_talk,
@@ -373,6 +375,21 @@ private fun ProviderConfig(
     val contentColor = MaterialTheme.colorScheme.onSurface
 
     when (id) {
+        "WxPusher" -> {
+            CollapsibleSecretField(
+                title = stringResource(R.string.notification_label_wxpusher_spt),
+                value = settings.wxPusherSpt,
+                onValueChange = { viewModel.updateSettings { copy(wxPusherSpt = it.trim()) } },
+                placeholder = "SPT_…",
+                footer = {
+                    Text(
+                        text = stringResource(R.string.notification_wxpusher_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                },
+            )
+        }
+
         "ServerChan" -> {
             ITextField(
                 value = settings.serverChanSendKey,

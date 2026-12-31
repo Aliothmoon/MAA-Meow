@@ -52,6 +52,7 @@ import com.aliothmoon.maameow.data.notification.provider.QmsgV3Provider
 import com.aliothmoon.maameow.data.notification.provider.ServerChanProvider
 import com.aliothmoon.maameow.data.notification.provider.SmtpProvider
 import com.aliothmoon.maameow.data.notification.provider.TelegramProvider
+import com.aliothmoon.maameow.data.notification.provider.WxPusherProvider
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
 import com.aliothmoon.maameow.data.preferences.LabSettingsManager
 import com.aliothmoon.maameow.data.preferences.ConfigBackupManager
@@ -359,6 +360,10 @@ val appModule = module {
     // 外部通知
     singleOf(::NotificationSettingsManager)
     single { ServerChanProvider(get(), get()) } bind NotificationProvider::class
+    single {
+        val context = androidContext()
+        WxPusherProvider(get(), get()) { context.getString(it) }
+    } bind NotificationProvider::class
     single { TelegramProvider(get(), get()) } bind NotificationProvider::class
     single { DiscordProvider(get(), get()) } bind NotificationProvider::class
     single { DingTalkProvider(get(), get()) } bind NotificationProvider::class

@@ -91,7 +91,7 @@ class MaaNotificationCenter(
     /** 同 WPF 按任务完成外推 */
     fun notifyHandoverRequired(title: String, content: String) {
         eventNotifier.notifyEvent(title, content)
-        pushExternal(settings.sendOnComplete, title, content, NotificationKind.TASK_COMPLETE, withLogs = true)
+        pushExternal(settings.sendOnComplete, title, content, NotificationKind.HANDOVER_REQUIRED, withLogs = true)
     }
 
     fun notifyRecruitSpecialTag(tag: String) {
