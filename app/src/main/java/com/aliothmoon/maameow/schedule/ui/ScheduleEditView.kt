@@ -509,23 +509,25 @@ fun ScheduleEditView(
                 SectionHeader(stringResource(R.string.schedule_section_task_config))
             }
             item(key = "profile") {
-                if (state.profiles.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.schedule_no_profiles),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        state.profiles.forEach { profile ->
+                        ScheduleTargetType.entries.forEach { type ->
                             FilterChip(
-                                selected = profile.id == state.selectedProfileId,
-                                onClick = { viewModel.onSelectProfile(profile.id) },
-                                label = { Text(profile.name) },
+                                selected = state.targetType == type,
+                                onClick = { viewModel.onSelectTargetType(type) },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (type) {
+                                                ScheduleTargetType.PROFILE -> R.string.schedule_target_profile
+                                                ScheduleTargetType.ORCHESTRATION -> R.string.schedule_target_orchestration
+                                            }
+                                        )
+                                    )
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary
@@ -533,18 +535,85 @@ fun ScheduleEditView(
                             )
                         }
                     }
-                    // 显示选中 Profile 的已启用任务摘要
-                    val selectedProfile = state.profiles.find { it.id == state.selectedProfileId }
-                    val enabledTasks = selectedProfile?.chain
-                        ?.filter { it.enabled }
-                        ?.joinToString("、") { it.name }
-                    if (!enabledTasks.isNullOrEmpty()) {
+
+                    if (state.targetType == ScheduleTargetType.ORCHESTRATION) {
+                        if (state.orchestrations.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.schedule_no_orchestrations),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                state.orchestrations.forEach { orchestration ->
+                                    FilterChip(
+                                        selected = orchestration.id == state.selectedOrchestrationId,
+                                        onClick = { viewModel.onSelectOrchestration(orchestration.id) },
+                                        label = { Text(orchestration.name) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    )
+                                }
+                            }
+                            val selected = state.orchestrations.find { it.id == state.selectedOrchestrationId }
+                            if (selected != null) {
+                                val stepNames = selected.steps.map { step ->
+                                    state.profiles.find { it.id == step.profileId }?.name ?: step.profileId
+                                }
+                                Text(
+                                    text = if (stepNames.isEmpty()) {
+                                        stringResource(R.string.schedule_orchestration_empty)
+                                    } else {
+                                        stringResource(
+                                            R.string.schedule_orchestration_steps,
+                                            stepNames.joinToString(" → ")
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else if (state.profiles.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.schedule_enabled_tasks, enabledTasks),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(R.string.schedule_no_profiles),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = MaaDesignTokens.Spacing.sm)
                         )
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            state.profiles.forEach { profile ->
+                                FilterChip(
+                                    selected = profile.id == state.selectedProfileId,
+                                    onClick = { viewModel.onSelectProfile(profile.id) },
+                                    label = { Text(profile.name) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                )
+                            }
+                        }
+                        // 显示选中 Profile 的已启用任务摘要
+                        val selectedProfile = state.profiles.find { it.id == state.selectedProfileId }
+                        val enabledTasks = selectedProfile?.chain
+                            ?.filter { it.enabled }
+                            ?.joinToString("、") { it.name }
+                        if (!enabledTasks.isNullOrEmpty()) {
+                            Text(
+                                text = stringResource(R.string.schedule_enabled_tasks, enabledTasks),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

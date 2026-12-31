@@ -158,6 +158,7 @@ import com.aliothmoon.maameow.presentation.state.PreviewPointerSlots
 import com.aliothmoon.maameow.presentation.view.panel.AutoBattlePanel
 import com.aliothmoon.maameow.presentation.view.panel.LocalToolboxFileExporter
 import com.aliothmoon.maameow.presentation.view.panel.LogPanel
+import com.aliothmoon.maameow.presentation.view.panel.OrchestrationPanel
 import com.aliothmoon.maameow.presentation.view.panel.PanelHeader
 import com.aliothmoon.maameow.presentation.view.panel.PanelTab
 import com.aliothmoon.maameow.presentation.view.panel.TaskListDetailLayout
@@ -167,6 +168,7 @@ import com.aliothmoon.maameow.presentation.viewmodel.BackgroundTaskViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.CopilotViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxTab
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxViewModel
+import com.aliothmoon.maameow.presentation.viewmodel.OrchestrationViewModel
 import com.aliothmoon.maameow.theme.LocalReduceMotion
 import com.aliothmoon.maameow.theme.MaaMotion
 import com.aliothmoon.maameow.theme.MaaThemeAlphas
@@ -197,6 +199,7 @@ fun BackgroundTaskView(
     isActivePage: () -> Boolean = { true },
     copilotViewModel: CopilotViewModel = koinInject(),
     toolboxViewModel: ToolboxViewModel = koinInject(),
+    orchestrationViewModel: OrchestrationViewModel = koinInject(),
     compositionService: MaaCompositionService = koinInject(),
     dispatcher: UnifiedStateDispatcher = koinInject(),
     screenSaverManager: ScreenSaverOverlayManager = koinInject(),
@@ -565,7 +568,8 @@ fun BackgroundTaskView(
                         toolboxViewModel.gachaDisclaimerAccepted.collectAsStateWithLifecycle()
                         val toolsHidesStartBar = toolboxTab == ToolboxTab.GACHA && !gachaDisclaimerOk
                         fun hidesBar(tab: PanelTab) = (tab == PanelTab.TOOLS && toolsHidesStartBar) ||
-                                (tab == PanelTab.AUTO_BATTLE && autoBattleSearchOpen)
+                                (tab == PanelTab.AUTO_BATTLE && autoBattleSearchOpen) ||
+                                tab == PanelTab.ORCHESTRATION
                         val showStartBar = !hidesBar(state.current)
                         val isGachaActions = state.current == PanelTab.TOOLS &&
                                 toolboxTab == ToolboxTab.GACHA && gachaDisclaimerOk
@@ -666,6 +670,7 @@ fun BackgroundTaskView(
                                                             PanelTab.TASKS, PanelTab.LOG -> viewModel.onStopTasks()
                                                             PanelTab.AUTO_BATTLE -> copilotViewModel.onStop()
                                                             PanelTab.TOOLS -> toolboxViewModel.onStop()
+                                                            PanelTab.ORCHESTRATION -> Unit
                                                         }
                                                     },
                                                     enabled = maaState == MaaExecutionState.RUNNING,
@@ -844,6 +849,11 @@ fun BackgroundTaskView(
                                                     onExportLogs = { showLogExportSheet = true },
                                                 )
                                             }
+
+                                            4 -> OrchestrationPanel(
+                                                viewModel = orchestrationViewModel,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
                                         }
                                     }
                                 }

@@ -48,6 +48,7 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxExportFormatter
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxExportLabels
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
+import com.aliothmoon.maameow.data.repository.OperBoxSnapshot
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.domain.service.ToolboxExportFileType
 import com.aliothmoon.maameow.presentation.LocalFloatingWindowContext
@@ -65,8 +66,12 @@ fun OperBoxPanel(
     modifier: Modifier = Modifier,
     viewModel: ToolboxViewModel = koinInject(),
     resourceDataManager: ResourceDataManager = koinInject(),
+    /** 为空时跟随当前使用中的配置档；小工具页传入当前选中的配置档 */
+    profileId: String? = null,
 ) {
-    val snapshot by viewModel.operBoxRepository.snapshot.collectAsStateWithLifecycle()
+    val activeSnapshot by viewModel.operBoxRepository.snapshot.collectAsStateWithLifecycle()
+    val snapshots by viewModel.operBoxRepository.snapshots.collectAsStateWithLifecycle()
+    val snapshot = if (profileId == null) activeSnapshot else snapshots[profileId] ?: OperBoxSnapshot()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val resolvedStatusMessage = statusMessage.asString()
     val clipboard = LocalClipboard.current
@@ -181,7 +186,7 @@ fun OperBoxPanel(
                         TextButton(
                             onClick = {
                                 scope.launch {
-                                    val text = viewModel.exportOperBox()
+                                    val text = viewModel.exportOperBox(profileId)
                                     val entry = ClipData.newPlainText("label", text).toClipEntry()
                                     clipboard.setClipEntry(entry)
                                 }
@@ -221,16 +226,16 @@ fun OperBoxPanel(
                 if (fileExporter != null) {
                     MaaAnimatedVisibility(visible = exportExpanded) {
                         val exportFormats = listOf(
-                            Triple("JSON", ToolboxExportFileType.JSON, viewModel::exportOperBox),
+                            Triple("JSON", ToolboxExportFileType.JSON) { viewModel.exportOperBox(profileId) },
                             Triple("Markdown", ToolboxExportFileType.MARKDOWN) {
                                 OperBoxExportFormatter.toMarkdown(
-                                    viewModel.exportOperBoxList(),
+                                    viewModel.exportOperBoxList(profileId),
                                     exportLabels,
                                 )
                             },
                             Triple("CSV", ToolboxExportFileType.CSV) {
                                 OperBoxExportFormatter.toCsv(
-                                    viewModel.exportOperBoxList(),
+                                    viewModel.exportOperBoxList(profileId),
                                     exportLabels,
                                 )
                             },

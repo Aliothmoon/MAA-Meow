@@ -5,9 +5,14 @@ import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.TaskChainNode
 import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.Orchestration
+import com.aliothmoon.maameow.data.preferences.OrchestrationStep
+import com.aliothmoon.maameow.data.preferences.OrchestrationStore
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.models.UnlockCredential
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationRunSummary
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationRunner
 import com.aliothmoon.maameow.domain.service.DeviceShutdown
 import com.aliothmoon.maameow.domain.service.MaaCompositionService
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
@@ -23,6 +28,7 @@ import com.aliothmoon.maameow.domain.service.WakeCredentialSource
 import com.aliothmoon.maameow.domain.service.WakeUnlockEngine
 import com.aliothmoon.maameow.domain.state.MaaExecutionState
 import com.aliothmoon.maameow.domain.usecase.TaskStartContext
+import com.aliothmoon.maameow.domain.usecase.TaskStartMode
 import com.aliothmoon.maameow.schedule.data.ScheduleStrategyRepository
 import com.aliothmoon.maameow.schedule.model.ExecutionResult
 import com.aliothmoon.maameow.schedule.service.ScheduleTriggerLogger
@@ -73,6 +79,8 @@ class LaunchPipelineTest {
     private lateinit var logSession: ScheduleTriggerLogger.Session
     private lateinit var repository: ScheduleStrategyRepository
     private lateinit var startTaskChain: StartTaskChainUseCase
+    private lateinit var orchestrationStore: OrchestrationStore
+    private lateinit var orchestrationRunner: OrchestrationRunner
     private lateinit var screenSaver: ScreenSaverController
     private lateinit var taskEndRegistry: TaskEndRegistry
     private lateinit var deviceShutdown: DeviceShutdown
@@ -127,6 +135,8 @@ class LaunchPipelineTest {
     private val wakeCred = MutableStateFlow("")
     private val compositionState = MutableStateFlow(MaaExecutionState.IDLE)
     private val closeAppOnTaskEnd = MutableStateFlow(false)
+    private val orchestrationLoaded = MutableStateFlow(true)
+    private val orchestrationList = MutableStateFlow(emptyList<Orchestration>())
 
     @Volatile
     private var shutdownArmed = false
@@ -274,6 +284,12 @@ class LaunchPipelineTest {
             recorded.add(secondArg())
         }
 
+        orchestrationStore = mockk {
+            every { isLoaded } returns orchestrationLoaded
+            every { orchestrations } returns orchestrationList
+        }
+        orchestrationRunner = mockk(relaxed = true)
+
         startTaskChain = mockk(relaxed = true)
         coEvery {
             startTaskChain.invoke(
@@ -319,6 +335,8 @@ class LaunchPipelineTest {
         triggerLogger = logger,
         scheduleRepository = repository,
         startTaskChain = startTaskChain,
+        orchestrationStore = orchestrationStore,
+        orchestrationRunner = orchestrationRunner,
         countdownUI = countdown,
         screenSaver = screenSaver,
         screenPower = screenPower,
@@ -366,10 +384,12 @@ class LaunchPipelineTest {
         silent: Boolean = false,
         exitApp: Boolean = false,
         trigger: RunTrigger? = null,
+        orchestrationId: String = "",
     ) = LaunchRequest(
         requestId = id,
         source = LaunchSource.Schedule,
-        profileId = "profile-1",
+        profileId = if (orchestrationId.isEmpty()) "profile-1" else "",
+        orchestrationId = orchestrationId,
         displayName = "Test",
         scheduledTimeMs = 1_000L,
         forceStart = force,
@@ -2004,5 +2024,74 @@ class LaunchPipelineTest {
     private companion object {
         const val SETTLE_MS = 5_000L
         const val GESTURE_JSON = """{"screenWidth":1080,"screenHeight":2220,"rotation":0,"steps":[]}"""
+    }
+
+    @Test
+    fun scheduleOrchestration_runsRunnerInsteadOfSingleProfile() = runTest(dispatcher) {
+        orchestrationList.value = listOf(
+            Orchestration(
+                id = "orch-1",
+                name = "Routine",
+                steps = listOf(OrchestrationStep(profileId = "profile-1")),
+            ),
+        )
+        val contextSlot = slot<TaskStartContext>()
+        coEvery {
+            orchestrationRunner.runScheduled(
+                orchestrationId = "orch-1",
+                startContext = capture(contextSlot),
+                scheduleLabel = "Test",
+            )
+        } returns OrchestrationRunSummary(completed = 2, skipped = 0, failed = 0, startedAny = true)
+
+        pipeline().execute(scheduleRequest(orchestrationId = "orch-1")).join()
+
+        assertEquals(listOf(ExecutionResult.STARTED), recorded.toList())
+        assertEquals(0, startCalls.get())
+        assertEquals(TaskStartMode.SCHEDULED, contextSlot.captured.mode)
+        assertEquals("", contextSlot.captured.profileId)
+        assertEquals(RunLaunchSource.SCHEDULE, contextSlot.captured.launchSource)
+        verify { logSession.append(uiTextOf(R.string.schedule_log_orchestration_summary, 2, 0, 0)) }
+    }
+
+    @Test
+    fun scheduleOrchestration_noStepStarted_reportsStartFailure() = runTest(dispatcher) {
+        orchestrationList.value = listOf(
+            Orchestration(
+                id = "orch-1",
+                name = "Routine",
+                steps = listOf(OrchestrationStep(profileId = "profile-1")),
+            ),
+        )
+        coEvery {
+            orchestrationRunner.runScheduled(
+                orchestrationId = any(),
+                startContext = any(),
+                scheduleLabel = any(),
+            )
+        } returns OrchestrationRunSummary(
+            completed = 0,
+            skipped = 1,
+            failed = 1,
+            startedAny = false,
+            lastStartFailure = ExecutionResult.FAILED_START,
+        )
+
+        pipeline().execute(scheduleRequest(orchestrationId = "orch-1")).join()
+
+        assertEquals(listOf(ExecutionResult.FAILED_START), recorded.toList())
+        assertEquals(0, startCalls.get())
+        verify(exactly = 1) {
+            notificationCenter.notifyLaunchNotStarted("Test", ExecutionResult.FAILED_START, any())
+        }
+    }
+
+    @Test
+    fun scheduleOrchestration_missing_doesNotRun() = runTest(dispatcher) {
+        pipeline().execute(scheduleRequest(orchestrationId = "missing")).join()
+
+        assertEquals(listOf(ExecutionResult.FAILED_VALIDATION), recorded.toList())
+        coVerify(exactly = 0) { orchestrationRunner.runScheduled(any(), any(), any()) }
+        assertEquals(0, startCalls.get())
     }
 }

@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
+import com.aliothmoon.maameow.data.preferences.Orchestration
+import com.aliothmoon.maameow.data.preferences.OrchestrationStore
 import com.aliothmoon.maameow.data.preferences.TaskChainState
 import com.aliothmoon.maameow.domain.models.RunMode
 import com.aliothmoon.maameow.domain.usecase.launchesGame
@@ -48,6 +50,9 @@ data class ScheduleEditUiState(
     // 通用
     val profiles: List<TaskProfile> = emptyList(),
     val selectedProfileId: String? = null,
+    val orchestrations: List<Orchestration> = emptyList(),
+    val targetType: ScheduleTargetType = ScheduleTargetType.PROFILE,
+    val selectedOrchestrationId: String? = null,
     val forceStart: Boolean = false,
     val autoScreenSaver: Boolean = false,
     val hardwareScreenOff: Boolean = false,
@@ -65,6 +70,12 @@ data class ScheduleEditUiState(
     val errorMessage: UiText? = null
 )
 
+/** 定时任务启动的目标：单个配置档，或按顺序切换配置档的编排 */
+enum class ScheduleTargetType {
+    PROFILE,
+    ORCHESTRATION,
+}
+
 /** 「任务结束后关闭游戏」当前实际会不会生效 */
 enum class CloseGameEffect {
     ForegroundInactive,
@@ -76,6 +87,7 @@ enum class CloseGameEffect {
 class ScheduleEditViewModel(
     private val repository: ScheduleStrategyRepository,
     private val taskChainState: TaskChainState,
+    private val orchestrationStore: OrchestrationStore,
     private val scheduleAlarmManager: ScheduleAlarmManager,
     private val permissionManager: PermissionManager,
     appSettings: AppSettingsManager,
@@ -112,7 +124,9 @@ class ScheduleEditViewModel(
         viewModelScope.launch {
             taskChainState.isLoaded.first { it }
             repository.isLoaded.first { it }
+            orchestrationStore.isLoaded.first { it }
             val profiles = taskChainState.profiles.value
+            val orchestrations = orchestrationStore.orchestrations.value
 
             if (id != null) {
                 // 编辑用已加载快照，避免主线程重复解析整份策略
@@ -134,6 +148,13 @@ class ScheduleEditViewModel(
                         intervalHours = (totalMinutes % (24 * 60)) / 60,
                         profiles = profiles,
                         selectedProfileId = strategy.profileId,
+                        orchestrations = orchestrations,
+                        targetType = if (strategy.orchestrationId.isNotBlank()) {
+                            ScheduleTargetType.ORCHESTRATION
+                        } else {
+                            ScheduleTargetType.PROFILE
+                        },
+                        selectedOrchestrationId = strategy.orchestrationId.ifBlank { null },
                         forceStart = strategy.forceStart,
                         autoScreenSaver = strategy.autoScreenSaver,
                         hardwareScreenOff = strategy.hardwareScreenOff,
@@ -157,6 +178,8 @@ class ScheduleEditViewModel(
                 name = defaultName,
                 profiles = profiles,
                 selectedProfileId = taskChainState.profileId.value.ifEmpty { profiles.firstOrNull()?.id },
+                orchestrations = orchestrations,
+                targetType = ScheduleTargetType.PROFILE,
             )
         }
     }
@@ -183,6 +206,14 @@ class ScheduleEditViewModel(
 
     fun onSelectProfile(profileId: String) {
         _state.update { it.copy(selectedProfileId = profileId) }
+    }
+
+    fun onSelectTargetType(type: ScheduleTargetType) {
+        _state.update { it.copy(targetType = type) }
+    }
+
+    fun onSelectOrchestration(orchestrationId: String) {
+        _state.update { it.copy(selectedOrchestrationId = orchestrationId) }
     }
 
     fun onToggleAllDays() {
@@ -282,7 +313,18 @@ class ScheduleEditViewModel(
             _state.update { it.copy(errorMessage = uiTextOf(R.string.schedule_error_name_required)) }
             return
         }
-        if (current.selectedProfileId == null) {
+        val useOrchestration = current.targetType == ScheduleTargetType.ORCHESTRATION
+        if (useOrchestration) {
+            val selected = current.orchestrations.find { it.id == current.selectedOrchestrationId }
+            if (selected == null) {
+                _state.update { it.copy(errorMessage = uiTextOf(R.string.schedule_error_orchestration_required)) }
+                return
+            }
+            if (selected.steps.isEmpty()) {
+                _state.update { it.copy(errorMessage = uiTextOf(R.string.schedule_error_orchestration_empty)) }
+                return
+            }
+        } else if (current.selectedProfileId == null) {
             _state.update { it.copy(errorMessage = uiTextOf(R.string.schedule_error_profile_required)) }
             return
         }
@@ -311,7 +353,15 @@ class ScheduleEditViewModel(
             }
         }
 
-        if (!noGameLaunchConfirmed && mayMissGameLaunch(current.selectedProfileId)) {
+        val targetMayMissGameLaunch = if (useOrchestration) {
+            current.orchestrations
+                .find { it.id == current.selectedOrchestrationId }
+                ?.steps
+                ?.any { mayMissGameLaunch(it.profileId) } == true
+        } else {
+            mayMissGameLaunch(current.selectedProfileId.orEmpty())
+        }
+        if (!noGameLaunchConfirmed && targetMayMissGameLaunch) {
             _state.update { it.copy(confirmNoGameLaunch = true, errorMessage = null) }
             return
         }
@@ -324,6 +374,12 @@ class ScheduleEditViewModel(
                     current.intervalDays * 24 * 60 + current.intervalHours * 60
                 } else null
 
+                val targetProfileId = if (useOrchestration) "" else current.selectedProfileId.orEmpty()
+                val targetOrchestrationId = if (useOrchestration) {
+                    current.selectedOrchestrationId.orEmpty()
+                } else {
+                    ""
+                }
                 val strategy = existingStrategy?.copy(
                     name = current.name.trim(),
                     scheduleType = current.scheduleType,
@@ -331,7 +387,8 @@ class ScheduleEditViewModel(
                     executionTimes = current.executionTimes,
                     startTimeMs = current.startTimeMs,
                     intervalMinutes = intervalMinutes,
-                    profileId = current.selectedProfileId,
+                    profileId = targetProfileId,
+                    orchestrationId = targetOrchestrationId,
                     forceStart = current.forceStart,
                     autoScreenSaver = current.autoScreenSaver,
                     hardwareScreenOff = current.hardwareScreenOff,
@@ -349,7 +406,8 @@ class ScheduleEditViewModel(
                     executionTimes = current.executionTimes,
                     startTimeMs = current.startTimeMs,
                     intervalMinutes = intervalMinutes,
-                    profileId = current.selectedProfileId,
+                    profileId = targetProfileId,
+                    orchestrationId = targetOrchestrationId,
                     forceStart = current.forceStart,
                     autoScreenSaver = current.autoScreenSaver,
                     hardwareScreenOff = current.hardwareScreenOff,

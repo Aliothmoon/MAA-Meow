@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.presentation.LocalInputFocusManager
 
@@ -68,7 +69,7 @@ fun PanelHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(40.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PanelTab.entries.forEach { tab ->
@@ -155,22 +156,25 @@ private fun EvenTabRow(
                     .padding(top = 4.dp, bottom = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                TabLabel(tab, selectedTab == tab)
+                TabLabel(tab, selectedTab == tab, compact = PanelTab.entries.size > 4)
             }
         }
     }
 }
 
 @Composable
-private fun TabLabel(tab: PanelTab, selected: Boolean, modifier: Modifier = Modifier) {
+private fun TabLabel(tab: PanelTab, selected: Boolean, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val base = MaterialTheme.typography.bodyMedium
     Text(
         text = stringResource(tab.labelRes),
-        style = MaterialTheme.typography.bodyMedium,
+        style = if (compact) base.copy(fontSize = 12.sp, letterSpacing = 0.sp) else base,
         color = if (selected)
             MaterialTheme.colorScheme.primary
         else
             MaterialTheme.colorScheme.onSurfaceVariant,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        maxLines = 1,
+        softWrap = false,
         modifier = modifier,
     )
 }

@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.BuildConfig
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.domain.models.NotificationImage
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationExecution
 import com.aliothmoon.maameow.domain.service.CoreReportRequest
 import com.aliothmoon.maameow.domain.service.GameDataReporter
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
@@ -110,10 +111,23 @@ class MaaCallbackDispatcher(
             screenshot = notificationCenter.captureCompletionScreenshot()
             stateHolder.reportRunState(MaaExecutionState.IDLE)
         }
+        // 编排因某档出错主动中止（PREEMPTED）时按出错收尾，而不是「用户手动停止」
+        val orchestrationAborted = stopping && OrchestrationExecution.isActive && OrchestrationExecution.skipRequested
+        val extraErrors = if (orchestrationAborted) OrchestrationExecution.errorTasks().ifEmpty { listOf("切号失败") } else emptyList()
         // 不依赖 details：全部完成的收尾（清运行时登记、写总结、发通知）
         // 不该因为这一条回调的 JSON 解析失败而被整个跳过
-        taskChainHandler.onAllTasksCompleted(asStopped = stopping, screenshot = screenshot)
-        sessionLogger.endSession(if (stopping) "STOPPED" else "COMPLETED")
+        taskChainHandler.onAllTasksCompleted(
+            asStopped = stopping && !orchestrationAborted,
+            screenshot = screenshot,
+            extraErrors = extraErrors,
+        )
+        sessionLogger.endSession(
+            when {
+                orchestrationAborted -> "ERROR"
+                stopping -> "STOPPED"
+                else -> "COMPLETED"
+            }
+        )
     }
 
     private fun handleTaskChainError(details: JSONObject?) {

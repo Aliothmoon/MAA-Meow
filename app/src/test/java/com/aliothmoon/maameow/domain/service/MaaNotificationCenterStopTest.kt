@@ -64,6 +64,13 @@ class MaaNotificationCenterStopTest {
     }
 
     @Test
+    fun orchestrationAbort_saysAborted() {
+        val session = published(StopOrigin.ORCHESTRATION_ABORT)
+        assertEquals("aborted", session.text)
+        assertEquals(120, session.timeoutSec)
+    }
+
+    @Test
     fun durationLimit_saysLimitReached() {
         assertEquals("limit", published(StopOrigin.RUN_DURATION_LIMIT).text)
     }

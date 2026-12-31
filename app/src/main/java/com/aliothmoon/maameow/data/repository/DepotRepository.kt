@@ -46,6 +46,9 @@ class DepotRepository(
 
     val snapshot: StateFlow<DepotSnapshot> get() = shards.snapshot
 
+    /** 所有配置档的仓库快照，供小工具按配置档切换展示 */
+    val snapshots: StateFlow<Map<String, DepotSnapshot>> get() = shards.all
+
     val isLoaded: StateFlow<Boolean> get() = shards.isLoaded
 
     fun start() = shards.start()

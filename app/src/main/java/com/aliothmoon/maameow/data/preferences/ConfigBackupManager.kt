@@ -31,6 +31,7 @@ class ConfigBackupManager(
     private val taskChainState: TaskChainState,
     private val scheduleStrategyRepository: ScheduleStrategyRepository,
     private val scheduleAlarmManager: ScheduleAlarmManager,
+    private val orchestrationStore: OrchestrationStore,
 ) {
     private val json = Json(JsonUtils.common) {
         prettyPrint = true
@@ -40,6 +41,7 @@ class ConfigBackupManager(
         // 等待异步数据加载完成，避免导出空数据
         taskChainState.isLoaded.first { it }
         scheduleStrategyRepository.isLoaded.first { it }
+        orchestrationStore.isLoaded.first { it }
 
         val backup = ConfigBackup(
             version = CURRENT_VERSION,
@@ -50,6 +52,7 @@ class ConfigBackupManager(
             taskProfiles = taskChainState.profiles.value.map { it.sanitized() },
             activeProfileId = taskChainState.profileId.value,
             scheduleStrategies = scheduleStrategyRepository.strategies.value,
+            orchestrations = orchestrationStore.orchestrations.value,
         )
         outputStream.bufferedWriter().use { writer ->
             writer.write(json.encodeToString(ConfigBackup.serializer(), backup))
@@ -64,6 +67,7 @@ class ConfigBackupManager(
     suspend fun importFrom(inputStream: InputStream) = withContext(Dispatchers.IO) {
         val content = inputStream.use { it.readTextAtMost(MAX_IMPORT_BYTES) }
         val backup = json.decodeFromString(ConfigBackup.serializer(), content)
+        orchestrationStore.isLoaded.first { it }
         if (backup.version > CURRENT_VERSION) {
             throw LocalizedException(
                 uiTextOf(R.string.settings_import_unsupported_version, backup.version, CURRENT_VERSION)
@@ -78,6 +82,7 @@ class ConfigBackupManager(
         )
         notificationSettingsManager.updateSettings(backup.notificationSettings.reapplyWebhookPresetIfBlank())
         taskChainState.importProfiles(backup.taskProfiles, backup.activeProfileId)
+        backup.orchestrations?.let { orchestrationStore.importOrchestrations(it) }
 
         // 先取消旧闹钟，再导入并重新注册
         val oldStrategies = scheduleStrategyRepository.strategies.value

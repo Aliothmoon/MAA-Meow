@@ -9,6 +9,7 @@ import com.aliothmoon.maameow.data.model.LogItem
 import com.aliothmoon.maameow.data.model.LogKind
 import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.data.preferences.TaskChainState
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationExecution
 import com.aliothmoon.maameow.domain.models.NotificationImage
 import com.aliothmoon.maameow.domain.service.AchievementReporter
 import com.aliothmoon.maameow.domain.service.FightDropsRefresher
@@ -155,7 +156,11 @@ class TaskChainHandler(
             "${str("TaskError")}$taskName"
         }
         appendMarked(message, LogLevel.ERROR, LogKind.TASK_FAILED, taskName)
-        notificationCenter.notifyTaskError(taskName)
+        if (OrchestrationExecution.isActive) {
+            OrchestrationExecution.noteTaskError(taskName)
+        } else {
+            notificationCenter.notifyTaskError(taskName)
+        }
         callbackScope.launch {
             achievementRepository.report {
                 event = AchievementEvents.TASK_CHAIN_ERROR
@@ -256,11 +261,14 @@ class TaskChainHandler(
      * AllTasksCompleted (3): 所有任务完成
      * 附带任务总耗时和理智恢复时间信息
      */
-    fun onAllTasksCompleted(asStopped: Boolean = false, screenshot: NotificationImage? = null) {
-        // 名单挂在 statusTracker 上，clearSessionScopedState 会清掉，先取快照
-        val failedTaskNames = failedTaskNames()
+    fun onAllTasksCompleted(
+        asStopped: Boolean = false,
+        screenshot: NotificationImage? = null,
+        extraErrors: List<String> = emptyList(),
+    ) {
+        // 名单挂在 statusTracker 上，clearSessionScopedState 会清掉，先取快照（附上编排侧记录的错误，如切号失败）
+        val failedTaskNames = (failedTaskNames() + extraErrors).distinct()
         clearSessionScopedState()
-
         // 手动停止本就不是「全部完成」，标题不跟着改，出错清单另起一段给出
         val hasTaskErrors = failedTaskNames.isNotEmpty()
         val titledWithErrors = hasTaskErrors && !asStopped
@@ -307,7 +315,7 @@ class TaskChainHandler(
                 LogKind.SUMMARY,
             )
         }
-        if (!asStopped) {
+        if (!asStopped && !OrchestrationExecution.isActive) {
             // 出错任务名已在标题里，通知正文不再重复清单
             notificationCenter.notifyAllTasksCompleted(message, hasTaskErrors, screenshot)
         }

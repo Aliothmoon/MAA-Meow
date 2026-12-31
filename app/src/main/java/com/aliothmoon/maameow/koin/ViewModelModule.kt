@@ -10,6 +10,7 @@ import com.aliothmoon.maameow.presentation.viewmodel.ExpandedControlPanelViewMod
 import com.aliothmoon.maameow.presentation.viewmodel.HomeViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.LogHistoryViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.NotificationSettingsViewModel
+import com.aliothmoon.maameow.presentation.viewmodel.OrchestrationViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.SettingsViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.TaskOverrideEditorViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxViewModel
@@ -54,4 +55,5 @@ val floatingWindowModule = module {
     singleOf(::CopilotViewModel)
     singleOf(::CopilotSearchViewModel)
     singleOf(::ToolboxViewModel)
+    singleOf(::OrchestrationViewModel)
 }

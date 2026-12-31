@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.aliothmoon.maameow.R
 import com.aliothmoon.maameow.data.achievement.AchievementIds
 import com.aliothmoon.maameow.data.achievement.AchievementRepository
+import com.aliothmoon.maameow.data.model.TaskProfile
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxExportFormatter
 import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
 import com.aliothmoon.maameow.data.preferences.AppSettingsManager
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -125,6 +127,22 @@ class ToolboxViewModel(
             SharingStarted.WhileSubscribed(5_000),
             ToolboxTab.visibleFor(appSettingsManager.runMode.value),
         )
+
+    /** 小工具里手动选择的配置档；未选择时跟随当前配置档 */
+    private val selectedToolboxProfileId = MutableStateFlow<String?>(null)
+
+    val profiles: StateFlow<List<TaskProfile>> = chainState.profiles
+
+    /** 仓库/干员识别当前查看的配置档：手动选的优先，失效或未选时回到当前配置档 */
+    val selectedProfileId: StateFlow<String> = combine(
+        chainState.profiles, chainState.profileId, selectedToolboxProfileId
+    ) { profiles, activeId, selectedId ->
+        selectedId?.takeIf { id -> profiles.any { it.id == id } } ?: activeId
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), chainState.profileId.value)
+
+    fun onProfileSelect(profileId: String) {
+        selectedToolboxProfileId.value = profileId
+    }
 
     private val _statusMessage = MutableStateFlow<UiText>(UiText.Empty)
     val statusMessage: StateFlow<UiText> = _statusMessage.asStateFlow()
@@ -375,12 +393,24 @@ class ToolboxViewModel(
 
     // ==================== 仓库识别 ====================
 
+    /** 工具页选中的配置档可能不是当前活动档；识别必须用该档自己配置的客户端，不能沿用活动档 */
+    private fun clientTypeForProfile(profileId: String): String {
+        val profile = chainState.profiles.value.firstOrNull { it.id == profileId }
+        return profile?.let { TaskChainState.configuredClientType(it.chain) } ?: chainState.clientType
+    }
+
     private fun onStartDepot() {
+        val profileId = selectedProfileId.value
+        val clientType = clientTypeForProfile(profileId)
         viewModelScope.launch {
             // 不 clear 持久化快照：识别失败时仍可看历史；成功 set 后自动刷新
             _statusMessage.value = uiTextOf(R.string.toolbox_status_starting_depot)
             handleStartResult(
-                compositionService.startCopilot(listOf(MaaTaskParams(MaaTaskType.DEPOT, "{}")))
+                compositionService.startCopilot(
+                    listOf(MaaTaskParams(MaaTaskType.DEPOT, "{}")),
+                    clientType = clientType,
+                    profileId = profileId,
+                )
             )
         }
     }
@@ -392,42 +422,50 @@ class ToolboxViewModel(
 
     private fun onStartOperBox() {
         if (useYituliuOperBox()) {
+            val profileId = selectedProfileId.value
             viewModelScope.launch {
                 _statusMessage.value = uiTextOf(R.string.oper_box_yituliu_fetching)
-                _statusMessage.value = operBoxYituliuSync.sync().message
+                _statusMessage.value = operBoxYituliuSync.sync(profileId).message
             }
             return
         }
+        val profileId = selectedProfileId.value
+        val clientType = clientTypeForProfile(profileId)
         viewModelScope.launch {
             _statusMessage.value = uiTextOf(R.string.toolbox_status_starting_oper_box)
             handleStartResult(
-                compositionService.startCopilot(listOf(MaaTaskParams(MaaTaskType.OPER_BOX, "{}")))
+                compositionService.startCopilot(
+                    listOf(MaaTaskParams(MaaTaskType.OPER_BOX, "{}")),
+                    clientType = clientType,
+                    profileId = profileId,
+                )
             )
         }
     }
 
     // ==================== 导出（与屏幕同源：Repository 快照）====================
 
-    fun exportDepotArkPlanner(): String {
-        val items = depotRepository.snapshot.value.toSortedItems(itemHelper.items.value)
+    fun exportDepotArkPlanner(profileId: String? = null): String {
+        val items = depotRepository.snapshotOf(profileId).toSortedItems(itemHelper.items.value)
         val itemsJson = items.joinToString(",") { """{"id":"${it.id}","have":${it.count}}""" }
         return """{"@type":"@penguin-statistics/depot","items":[$itemsJson]}"""
     }
 
-    fun exportDepotLolicon(): String {
-        val items = depotRepository.snapshot.value.toSortedItems(itemHelper.items.value)
+    fun exportDepotLolicon(profileId: String? = null): String {
+        val items = depotRepository.snapshotOf(profileId).toSortedItems(itemHelper.items.value)
         return "{${items.joinToString(",") { "\"${it.id}\":${it.count}" }}}"
     }
 
     /** 干员识别导出列表：owned + notOwned（全部可用干员）。 */
-    fun exportOperBoxList(): List<OperBoxOperator> {
-        val snap = operBoxRepository.snapshot.value
+    fun exportOperBoxList(profileId: String? = null): List<OperBoxOperator> {
+        val snap = operBoxRepository.snapshotOf(profileId)
         if (!snap.hasSynced) return emptyList()
         return snap.owned + snap.notOwned
     }
 
     /** 干员识别导出为 JSON（剪贴板与 .json 文件共用）。 */
-    fun exportOperBox(): String = OperBoxExportFormatter.toJson(exportOperBoxList())
+    fun exportOperBox(profileId: String? = null): String =
+        OperBoxExportFormatter.toJson(exportOperBoxList(profileId))
 
     private fun handleStartResult(
         result: MaaCompositionService.StartResult,

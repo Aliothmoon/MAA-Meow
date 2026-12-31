@@ -192,6 +192,37 @@ data/model/activity/StageActivityInfo.kt	资源收集
 
 # 持久化数据的默认名，存盘后不随语言变
 
+# 编排运行日志（仅诊断 / 运行记录）
+domain/orchestration/OrchestrationRunner.kt	⏹ 已请求停止编排
+domain/orchestration/OrchestrationRunner.kt	编排不存在或已删除
+domain/orchestration/OrchestrationRunner.kt	开始编排「${config.name}」：共 ${config.steps.size} 档
+domain/orchestration/OrchestrationRunner.kt	编排里还没有配置档，跳过全部
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 配置档已被删除，跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」未填写账号，跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」客户端 ${wake.clientType} 不支持自动切换账号，跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」客户端 ${wake.clientType} 与上一档 $lastClientType 不同，无法自动切换账号，跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 等待空闲超时，跳过「${profile.name}」
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」账号 ${maskAccount(account)} 开始执行
+domain/orchestration/OrchestrationRunner.kt	编排「${config.name}」：开始执行配置档「${profile.name}」（账号 ${maskAccount(account)}）
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」启动异常，跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」启动被拒（${result.executionResult}），跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」切换配置档失败（可能已被删除），跳过
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」无核心任务，仅旁路任务完成
+domain/orchestration/OrchestrationRunner.kt	切号失败
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」$tasks，跳过该档，继续下一档
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行超时，已停止该档，继续下一档
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」已手动停止
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行中出错（${tasks.ifEmpty { "未知任务" }}），跳过该档，继续下一档
+domain/orchestration/OrchestrationRunner.kt	[$ordinal/${config.steps.size}] 「${profile.name}」执行完成
+domain/orchestration/OrchestrationRunner.kt	编排执行出现异常：${e.message}
+domain/orchestration/OrchestrationRunner.kt	编排「${config.name}」结束：完成 $completed，跳过 $skipped，出错 $failed
+
+# 切号失败时写入运行记录 / 统计错误的诊断占位
+domain/service/MaaCompositionService.kt	切号失败
+domain/service/MaaCompositionService.kt	执行超时
+maa/callback/MaaCallbackDispatcher.kt	切号失败
+maa/callback/SubTaskHandler.kt	切号失败
+
 # 仅诊断，或 UI 层已按错误码 / 异常类型映射为资源串
 data/api/MirrorChyanApiClient.kt	数据为空
 data/api/MirrorChyanApiClient.kt	更新服务不可用

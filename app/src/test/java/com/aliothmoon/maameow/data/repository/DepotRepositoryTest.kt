@@ -473,4 +473,17 @@ class DepotRepositoryTest {
         const val PROFILE_B = "profile-b"
         const val AWAIT_TIMEOUT_MS = 5_000L
     }
+
+    @Test
+    fun snapshots_exposesEveryProfileSeparately() {
+        repository.set(listOf(DepotItem("30011", 100)))
+        repository.set(listOf(DepotItem("30011", 80)), PROFILE_B)
+
+        val all = repository.snapshots.value
+        assertEquals(100, all[PROFILE_A]!!.items["30011"])
+        assertEquals(80, all[PROFILE_B]!!.items["30011"])
+        // 当前活跃档的快照不受非活跃档写入影响
+        assertEquals(100, repository.snapshot.value.items["30011"])
+    }
+
 }

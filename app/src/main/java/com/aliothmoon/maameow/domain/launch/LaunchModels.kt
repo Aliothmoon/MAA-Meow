@@ -16,6 +16,8 @@ data class LaunchRequest(
     val profileId: String,
     val displayName: String,
     val scheduledTimeMs: Long,
+    /** 非空时由 LaunchPipeline 按编排顺序执行各配置档 */
+    val orchestrationId: String = "",
     val forceStart: Boolean = false,
     /** 运行期间屏保；仅后台且待机接管时生效 */
     val autoScreenSaver: Boolean = false,

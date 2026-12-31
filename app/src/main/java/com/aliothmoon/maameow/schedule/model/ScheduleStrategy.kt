@@ -65,8 +65,10 @@ data class ScheduleStrategy(
     val startTimeMs: Long? = null,
     /** [INTERVAL] 执行间隔（分钟） */
     val intervalMinutes: Int? = null,
-    /** 关联的任务配置 Profile ID */
-    val profileId: String,
+    /** 关联的任务配置 Profile ID；使用编排时为空 */
+    val profileId: String = "",
+    /** 关联的配置档编排 ID；非空时按编排顺序执行 */
+    val orchestrationId: String = "",
     /** 有任务在跑时强制停再启 */
     val forceStart: Boolean = false,
     /** 运行期间屏保；仅后台，在用时不盖 */

@@ -3,6 +3,7 @@ package com.aliothmoon.maameow.presentation.view.panel
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,6 +53,8 @@ fun ToolboxPanel(
 ) {
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val visibleTabs by viewModel.visibleTabs.collectAsStateWithLifecycle()
+    val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val selectedProfileId by viewModel.selectedProfileId.collectAsStateWithLifecycle()
     val inputFocus = LocalInputFocusManager.current
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -111,6 +116,29 @@ fun ToolboxPanel(
             }
         }
 
+        // 仓库/干员识别页原有的子 Tab 下方：可切换要查看和识别的配置档
+        if (currentTab == ToolboxTab.DEPOT || currentTab == ToolboxTab.OPER_BOX) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = TabPanelHorizontalInset),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                profiles.forEach { profile ->
+                    FilterChip(
+                        selected = profile.id == selectedProfileId,
+                        onClick = { viewModel.onProfileSelect(profile.id) },
+                        label = {
+                            Text(text = profile.name, maxLines = 1)
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                    )
+                }
+            }
+        }
+
         // 子面板常驻，点击滑过去；关手势免得和外层页签抢横滑
         val pagerState = rememberPagerState(
             initialPage = visibleTabs.indexOf(currentTab).coerceAtLeast(0),
@@ -150,8 +178,14 @@ fun ToolboxPanel(
 
                     ToolboxTab.GACHA -> GachaPanel(viewModel = viewModel, modifier = Modifier.fillMaxSize())
                     ToolboxTab.RECRUIT_CALC -> RecruitCalcPanel(modifier = Modifier.fillMaxSize())
-                    ToolboxTab.DEPOT -> DepotRecognitionPanel(modifier = Modifier.fillMaxSize())
-                    ToolboxTab.OPER_BOX -> OperBoxPanel(modifier = Modifier.fillMaxSize())
+                    ToolboxTab.DEPOT -> DepotRecognitionPanel(
+                        modifier = Modifier.fillMaxSize(),
+                        profileId = selectedProfileId,
+                    )
+                    ToolboxTab.OPER_BOX -> OperBoxPanel(
+                        modifier = Modifier.fillMaxSize(),
+                        profileId = selectedProfileId,
+                    )
                 }
             }
         }

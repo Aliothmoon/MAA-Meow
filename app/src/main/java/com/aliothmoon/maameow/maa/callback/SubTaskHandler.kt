@@ -25,6 +25,7 @@ import com.aliothmoon.maameow.data.repository.delta
 import com.aliothmoon.maameow.data.resource.ActivityManager
 import com.aliothmoon.maameow.data.resource.ResourceDataManager
 import com.aliothmoon.maameow.data.resource.ServerTimezone
+import com.aliothmoon.maameow.domain.orchestration.OrchestrationExecution
 import com.aliothmoon.maameow.domain.service.MaaNotificationCenter
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import com.aliothmoon.maameow.utils.i18n.formatToolboxSyncTime
@@ -236,8 +237,21 @@ class SubTaskHandler(
                 reportSubTaskError(subtask)
             }
 
+            "AccountSwitchTask" -> {
+                reportSubTaskError(subtask)
+                if (OrchestrationExecution.isActive) {
+                    // 编排里切号失败不等待 Core 反复重试：记下错误并让 Runner 结束本档、继续下一档
+                    OrchestrationExecution.noteTaskError("切号失败")
+                    OrchestrationExecution.requestSkip()
+                }
+            }
+
             "ProcessTask" -> {
                 val preTask = details.getString("pre_task").orEmpty()
+                if (OrchestrationExecution.isActive && preTask.startsWith("SwitchAccount@")) {
+                    OrchestrationExecution.noteTaskError("切号失败")
+                    OrchestrationExecution.requestSkip()
+                }
                 // 匹配列表引用了未定义任务，说明资源与 core 不匹配，按资源损坏处理
                 if (details.getString("what") == "UnknownTask") {
                     stopForBrokenResource(str("UnknownTaskInChain", detailNames(details, "tasks")))

@@ -38,11 +38,18 @@ class OperBoxRepositoryTest {
         repository = OperBoxRepository(store, fakeChainState())
     }
 
-    private fun fakeChainState(): TaskChainState = mockk {
+    private fun fakeChainState(
+        profilesFlow: MutableStateFlow<List<com.aliothmoon.maameow.data.model.TaskProfile>>? = null,
+    ): TaskChainState = mockk {
         every { this@mockk.profileId } returns this@OperBoxRepositoryTest.activeProfileId
         every { isLoaded } returns MutableStateFlow(true)
         every { profileListRecreated } returns false
         every { this@mockk.profileDeleted } returns this@OperBoxRepositoryTest.profileDeleted
+        if (profilesFlow != null) every { this@mockk.profiles } returns profilesFlow
+    }
+
+    private fun mockProfiles(ids: List<String>) = ids.map { pid ->
+        mockk<com.aliothmoon.maameow.data.model.TaskProfile> { every { id } returns pid }
     }
 
     private suspend fun rawShardOf(profileId: String): String? =
@@ -191,4 +198,20 @@ class OperBoxRepositoryTest {
         const val PROFILE_B = "profile-b"
         const val AWAIT_TIMEOUT_MS = 5_000L
     }
+
+    @Test
+    fun snapshots_exposesEveryProfileSeparately() {
+        val target = OperBoxRepository(
+            store,
+            fakeChainState(MutableStateFlow(mockProfiles(listOf(PROFILE_A, PROFILE_B)))),
+        )
+        target.set(sampleOwned(), emptyList())
+        target.set(sampleNotOwned().map { it.copy(own = true) }, emptyList(), PROFILE_B)
+
+        val all = target.snapshots.value
+        assertEquals(sampleOwned(), all[PROFILE_A]!!.owned)
+        assertEquals(listOf("char_1001_amiya2"), all[PROFILE_B]!!.owned.map { it.id })
+        assertFalse(all[PROFILE_A]!!.owned.first().id == "char_1001_amiya2")
+    }
+
 }

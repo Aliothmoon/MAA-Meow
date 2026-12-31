@@ -44,6 +44,9 @@ class OperBoxRepository(
 
     val snapshot: StateFlow<OperBoxSnapshot> get() = shards.snapshot
 
+    /** 所有配置档的干员识别快照，供小工具按配置档切换展示 */
+    val snapshots: StateFlow<Map<String, OperBoxSnapshot>> get() = shards.all
+
     fun snapshotOf(profileId: String?): OperBoxSnapshot =
         if (profileId.isNullOrEmpty()) snapshot.value
         else shards.all.value[profileId] ?: OperBoxSnapshot()

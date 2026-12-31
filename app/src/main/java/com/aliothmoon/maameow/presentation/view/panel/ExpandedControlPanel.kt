@@ -41,6 +41,7 @@ import com.aliothmoon.maameow.presentation.state.UiEffect
 import com.aliothmoon.maameow.presentation.viewmodel.CopilotViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.ExpandedControlPanelViewModel
 import com.aliothmoon.maameow.presentation.viewmodel.ToolboxViewModel
+import com.aliothmoon.maameow.presentation.viewmodel.OrchestrationViewModel
 import com.aliothmoon.maameow.utils.i18n.resolve
 import org.koin.compose.koinInject
 
@@ -55,6 +56,7 @@ fun ExpandedControlPanel(
     viewModel: ExpandedControlPanelViewModel = viewModel(),
     copilotViewModel: CopilotViewModel = viewModel(),
     toolboxViewModel: ToolboxViewModel = koinInject(),
+    orchestrationViewModel: OrchestrationViewModel = koinInject(),
     service: MaaCompositionService = koinInject(),
     appSettings: AppSettingsManager = koinInject(),
 ) {
@@ -211,6 +213,11 @@ fun ExpandedControlPanel(
                                 onClearLogs = { viewModel.onClearLogs() },
                             )
                         }
+
+                        4 -> OrchestrationPanel(
+                            viewModel = orchestrationViewModel,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
 
