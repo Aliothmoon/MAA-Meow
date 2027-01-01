@@ -348,7 +348,7 @@ class ExpandedControlPanelViewModel(
                 Timber.i("=== Task JSON List (%d tasks) ===", plan.params.size)
                 plan.params.forEachIndexed { index, params ->
                     Timber.i("[%d] Type: %s", index, params.type.value)
-                    Timber.i("    Params: %s", params.params)
+                    Timber.i("    Params: %s", params.paramsForSessionLog())
                 }
                 Timber.i("=== End Task JSON List ===")
 
@@ -359,11 +359,12 @@ class ExpandedControlPanelViewModel(
                     preflightLogs = plan.logs,
                     fallbacks = plan.fallbacks,
                     profileId = plan.profileId,
+                    onSessionStarted = { sideTaskRunner.awaitRecruitDependency(plan) },
                 )
                 val message = application.formatStartResult(result)
                 if (result is MaaCompositionService.StartResult.Success) {
                     // 晚于 startSession 发出，拉取日志才有会话接住
-                    sideTaskRunner.launch(plan.sideTasks)
+                    sideTaskRunner.launch(plan.backgroundSideTasks)
                     achievementReporter.reportTaskStarted(
                         taskCount = plan.params.size,
                         launchesGame = plan.launchesGame,

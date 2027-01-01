@@ -249,19 +249,18 @@ data class RecruitConfig(
         )
     }
 
-    override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> =
-        toTaskParams(
-            ctx,
-            if (smartRecruit) {
-                ctx.operBoxRepository.snapshotOf(ctx.profileId).owned
-                    .asSequence()
-                    .filter { it.own }
-                    .associate { it.id to it.potential }
-            }
-            else {
-                null
-            },
-        )
+    override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> {
+        if (!smartRecruit) return toTaskParams(ctx, null)
+
+        fun currentParams(): MaaTaskParams {
+            val owned = ctx.operBoxRepository.snapshotOf(ctx.profileId).owned
+                .asSequence()
+                .filter { it.own }
+                .associate { it.id to it.potential }
+            return toTaskParams(ctx, owned).single()
+        }
+        return listOf(currentParams().copy(paramsAtAppend = { currentParams().params }))
+    }
 
     /**
      * 新入口：显式传入干员箱（干员 ID -> 当前潜能）。box 为 null 时与原逻辑完全一致。
@@ -306,6 +305,7 @@ data class RecruitConfig(
                 if (level3PermitReserveEnabled) level3PermitReserve.coerceIn(LEVEL3_PERMIT_RESERVE_MIN, LEVEL3_PERMIT_RESERVE_MAX) else 0,
             )
             put("extra_tags_mode", selectExtraTags.toIntOrNull() ?: 0)
+            if (smartRecruit) put("use_latest_recruit_box", true)
             if (smartRecruit && !recruitBox.isNullOrEmpty()) {
                 put("recruit_box", buildJsonObject {
                     recruitBox.forEach { (operId, potential) -> put(operId, potential) }

@@ -1045,8 +1045,9 @@ class MaaCompositionService(
         taskChainStatusTracker.clear()
         // 不清 dropsRefresher：stage 已在 Analyze 完成，会话结束/下次 Analyze 再清
         val setParamsErrorsBefore = setParamsErrors.current
-        tasks.forEach { t ->
-            sessionLogger.appendToFileOnly("[TaskParams] ${t.type.value}: ${t.params}")
+        tasks.forEach { queued ->
+            val t = queued.resolveForAppend()
+            sessionLogger.appendToFileOnly("[TaskParams] ${t.type.value}: ${t.paramsForSessionLog()}")
             val taskId = appendTask(maa, t.type.value, t.params)
             if (taskId > 0) {
                 taskChainStatusTracker.register(taskId, t.type.value, t.slot, t.logName)

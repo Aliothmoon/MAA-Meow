@@ -105,6 +105,7 @@ class FightRecruitReportParamsTest {
             ).single().params,
         ).jsonObject
         assertNull(json["recruit_box"])
+        assertNull(json["use_latest_recruit_box"])
     }
 
     @Test
@@ -117,6 +118,29 @@ class FightRecruitReportParamsTest {
             ).single().params,
         ).jsonObject
         assertNull(json["recruit_box"])
+    }
+
+    @Test
+    fun recruit_refreshesAfterScanWithoutLoggingRoster() {
+        val repo = mockk<OperBoxRepository>()
+        val operator = OperBoxOperator("char_private", "甲", 6, 0, 1, 3, true)
+        every { repo.snapshotOf("profile-1") } returnsMany listOf(
+            OperBoxSnapshot(), OperBoxSnapshot(owned = listOf(operator)),
+            OperBoxSnapshot(owned = listOf(operator.copy(potential = 5))),
+        )
+        val task = RecruitConfig().toTaskParams(
+            testTaskParamContext(operBoxRepository = repo, profileId = "profile-1"),
+        ).single()
+        val initial = Json.parseToJsonElement(task.params).jsonObject
+        assertNull(initial["recruit_box"])
+        assertTrue(initial["use_latest_recruit_box"]!!.jsonPrimitive.boolean)
+        for (potential in listOf(3, 5)) {
+            val fresh = task.resolveForAppend()
+            val actual = Json.parseToJsonElement(fresh.params).jsonObject
+            assertEquals(potential.toString(), actual["recruit_box"]!!.jsonObject["char_private"]!!.jsonPrimitive.content)
+            assertEquals(actual - "recruit_box", Json.parseToJsonElement(fresh.paramsForSessionLog()).jsonObject)
+        }
+        assertNull(RecruitConfig(smartRecruit = false).toTaskParams(testTaskParamContext()).single().paramsAtAppend)
     }
 
     @Test

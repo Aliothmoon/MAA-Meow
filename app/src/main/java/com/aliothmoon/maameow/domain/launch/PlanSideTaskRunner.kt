@@ -6,6 +6,7 @@ import com.aliothmoon.maameow.data.model.LogLevel
 import com.aliothmoon.maameow.domain.models.PlanSideTask
 import com.aliothmoon.maameow.domain.service.MaaSessionLogger
 import com.aliothmoon.maameow.domain.service.OperBoxYituliuSync
+import com.aliothmoon.maameow.domain.usecase.TaskChainPlan
 import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.resolve
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
@@ -51,9 +52,13 @@ class PlanSideTaskRunner(
         return outcome
     }
 
-    private suspend fun run(task: PlanSideTask): Outcome = try {
+    suspend fun awaitRecruitDependency(plan: TaskChainPlan) {
+        if (plan.awaitOperBoxSync) run(PlanSideTask.OPER_BOX_YITULIU, plan.profileId)
+    }
+
+    private suspend fun run(task: PlanSideTask, profileId: String? = null): Outcome = try {
         when (task) {
-            PlanSideTask.OPER_BOX_YITULIU -> runOperBoxYituliu()
+            PlanSideTask.OPER_BOX_YITULIU -> runOperBoxYituliu(profileId)
         }
     } catch (e: Exception) {
         // scope 没挂异常处理器，漏出去会崩进程
@@ -61,10 +66,10 @@ class PlanSideTaskRunner(
         Outcome(false, uiTextOf(R.string.oper_box_yituliu_internal_error))
     }
 
-    private suspend fun runOperBoxYituliu(): Outcome {
+    private suspend fun runOperBoxYituliu(profileId: String?): Outcome {
         // 用 appendAndWait 而非 append：没有会话时入队的日志没人排空
         sessionLogger.appendAndWait(appContext.getString(R.string.oper_box_yituliu_fetching))
-        return when (val result = operBoxYituliuSync.sync()) {
+        return when (val result = operBoxYituliuSync.sync(profileId)) {
             is OperBoxYituliuSync.Result.Success -> {
                 val message = result.message
                 sessionLogger.appendAndWait(message.resolve(appContext), LogLevel.SUCCESS)

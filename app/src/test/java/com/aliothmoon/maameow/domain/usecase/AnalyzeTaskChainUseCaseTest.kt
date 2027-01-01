@@ -7,6 +7,7 @@ import com.aliothmoon.maameow.data.model.DepotMaintainConfig
 import com.aliothmoon.maameow.data.model.FightConfig
 import com.aliothmoon.maameow.data.model.InfrastConfig
 import com.aliothmoon.maameow.data.model.LogLevel
+import com.aliothmoon.maameow.data.model.RecruitConfig
 import com.aliothmoon.maameow.data.model.RoguelikeConfig
 import com.aliothmoon.maameow.data.model.RoguelikeStartingOper
 import com.aliothmoon.maameow.data.model.TaskChainNode
@@ -369,6 +370,18 @@ class AnalyzeTaskChainUseCaseTest {
             listOf(MaaTaskType.DEPOT, MaaTaskType.AWARD, MaaTaskType.DEPOT),
             ready.plan.params.map { it.type },
         )
+    }
+
+    @Test
+    fun onlyRecruitAfterYituliuUpdateUsesTheNewSnapshot() = runBlocking {
+        operBoxViaYituliu.value = true
+        val recruit = TaskChainNode(name = "Recruit", enabled = true, config = RecruitConfig())
+        val update = TaskChainNode(name = "Update", enabled = true, config = UserDataUpdateConfig(updateDepot = false))
+        val result = useCase(listOf(recruit, update, recruit.copy(id = "later")))
+        val plan = (result as AnalyzeTaskChainResult.Ready).plan
+        assertTrue(plan.awaitOperBoxSync)
+        assertTrue(plan.backgroundSideTasks.isEmpty())
+        assertEquals(listOf(false, true), plan.params.map { it.paramsAtAppend != null })
     }
 
     @Test

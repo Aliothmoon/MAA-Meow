@@ -34,6 +34,7 @@ internal object TaskParamSummary {
     private fun collect(obj: JsonObject, prefix: String, depth: Int, into: MutableMap<String, String>) {
         for ((key, value) in obj) {
             if (into.size >= MAX_ENTRIES) return
+            if (key == "recruit_box") continue
             val path = prefix + key
             when (value) {
                 is JsonNull -> Unit

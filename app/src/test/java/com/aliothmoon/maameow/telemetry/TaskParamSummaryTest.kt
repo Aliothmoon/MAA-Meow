@@ -8,6 +8,13 @@ import org.junit.Test
 class TaskParamSummaryTest {
 
     @Test
+    fun recruitBoxIsExcludedFromSpanOptions() {
+        assertEquals(mapOf("times" to "4"), TaskParamSummary.summarize(
+            """{"recruit_box":{"char_private":5},"times":4}"""
+        ))
+    }
+
+    @Test
     fun `布尔与数值报原值，枚举类字符串报原值`() {
         assertEquals(
             mapOf(

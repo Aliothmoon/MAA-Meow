@@ -94,6 +94,7 @@ class StartTaskChainUseCase(
             coldWake = context.coldWake,
             trigger = context.trigger,
         ) {
+            sideTaskRunner.awaitRecruitDependency(plan)
             if (scheduleLabel != null) {
                 sessionLogger.appendAndWait(
                     appContext.getString(
@@ -107,7 +108,7 @@ class StartTaskChainUseCase(
         return when (startResult) {
             is MaaCompositionService.StartResult.Success -> {
                 // 晚于 startSession 发出，拉取日志才有会话接住
-                sideTaskRunner.launch(plan.sideTasks)
+                sideTaskRunner.launch(plan.backgroundSideTasks)
                 achievements.reportTaskStarted(
                     taskCount = plan.params.size,
                     launchesGame = plan.launchesGame,

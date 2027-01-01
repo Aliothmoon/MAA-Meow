@@ -12,6 +12,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import com.aliothmoon.maameow.domain.usecase.TaskChainPlan
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -31,6 +34,27 @@ class PlanSideTaskRunnerTest {
 
     private fun TestScope.runner() =
         PlanSideTaskRunner(context, sync, sessionLogger, backgroundScope)
+
+    @Test
+    fun waitsForTheCapturedProfilesSyncBeforeReturningToAppend() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val saved = CompletableDeferred<Unit>()
+        coEvery { sync.sync("profile-a") } coAnswers {
+            entered.complete(Unit)
+            saved.await()
+            OperBoxYituliuSync.Result.Success(1, 0)
+        }
+        val plan = mockk<TaskChainPlan> {
+            every { awaitOperBoxSync } returns true
+            every { profileId } returns "profile-a"
+        }
+        val pending = async { runner().awaitRecruitDependency(plan) }
+        entered.await()
+        assertFalse(pending.isCompleted)
+        saved.complete(Unit)
+        pending.await()
+        coVerify(exactly = 1) { sync.sync("profile-a") }
+    }
 
     @Test
     fun successIsLoggedAndReported() = runTest {

@@ -95,6 +95,7 @@ class AnalyzeTaskChainUseCase(
         val log = CollectingPreflightLogSink()
         val fallbacks = mutableMapOf<TaskSlot, TaskFallbackChain>()
         val sideTasks = mutableListOf<PlanSideTask>()
+        val recruitSlotsAfterSync = mutableSetOf<TaskSlot>()
 
         val serverDayOfWeek = ServerTimezone.getYjDayOfWeek(clientType)
         val expanded = runNodes.flatMap { node ->
@@ -124,10 +125,19 @@ class AnalyzeTaskChainUseCase(
             ctx.fallbacks.forEach { (index, candidates) ->
                 fallbacks[TaskSlot(node.id, index)] = candidates
             }
+            if (PlanSideTask.OPER_BOX_YITULIU in sideTasks) {
+                expandedNode.filter { it.paramsAtAppend != null }.mapNotNullTo(recruitSlotsAfterSync) { it.slot }
+            }
             sideTasks += ctx.sideTasks
             expandedNode
         }
-        val params = dropAdjacentDuplicateDepot(expanded)
+        val awaitOperBoxSync = recruitSlotsAfterSync.isNotEmpty()
+        val params = dropAdjacentDuplicateDepot(expanded).map { task ->
+            // 提前等待旁路后，排在更新节点前的公招仍用更新前的快照。
+            if (awaitOperBoxSync && task.paramsAtAppend != null && task.slot !in recruitSlotsAfterSync) {
+                task.copy(paramsAtAppend = null)
+            } else task
+        }
         val logs = log.entries
 
         // 只剩旁路任务也算可执行，由启动侧走不起 Core 的轻量路径
@@ -149,6 +159,7 @@ class AnalyzeTaskChainUseCase(
                 fallbacks = fallbacks,
                 // 开了两个同类节点会攒出两份，并发进去只有一份能拿到锁
                 sideTasks = sideTasks.distinct(),
+                awaitOperBoxSync = awaitOperBoxSync,
                 profileId = runProfileId,
             )
         )
@@ -197,7 +208,11 @@ data class TaskChainPlan(
     val fallbacks: Map<TaskSlot, TaskFallbackChain> = emptyMap(),
     val sideTasks: List<PlanSideTask> = emptyList(),
     val profileId: String? = null,
-)
+    val awaitOperBoxSync: Boolean = false,
+) {
+    val backgroundSideTasks: List<PlanSideTask>
+        get() = if (awaitOperBoxSync) sideTasks - PlanSideTask.OPER_BOX_YITULIU else sideTasks
+}
 
 enum class AnalyzeTaskChainFailureReason {
     NO_TASK_SELECTED,
