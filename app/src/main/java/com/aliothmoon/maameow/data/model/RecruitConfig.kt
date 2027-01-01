@@ -45,6 +45,12 @@ data class RecruitConfig(
     val selectExtraTags: String = "0",
 
     /**
+     * 智能公招：结合当前配置档干员箱，组合优先能出未拥有干员的；选词时再在最终组合内
+     * 优先收窄到未拥有（其次是高星、同星低潜）的候选。没有干员箱数据时自动退回原逻辑。
+     */
+    val smartRecruit: Boolean = true,
+
+    /**
      * 高优先级Tag列表
      * 对应 WPF: AutoRecruitFirstList (Level3FirstList in JSON)
      * 可选Tag: ["近战位", "远程位", "先锋干员", "近卫干员", "狙击干员",
@@ -244,6 +250,23 @@ data class RecruitConfig(
     }
 
     override fun toTaskParams(ctx: TaskParamContext): List<MaaTaskParams> {
+        if (!smartRecruit) return toTaskParams(ctx, null)
+
+        fun currentParams(): MaaTaskParams {
+            val owned = ctx.operBoxRepository.snapshotOf(ctx.profileId).owned
+                .asSequence()
+                .filter { it.own }
+                .associate { it.id to it.potential }
+            return toTaskParams(ctx, owned).single()
+        }
+        return listOf(currentParams().copy(paramsAtAppend = { currentParams().params }))
+    }
+
+    /**
+     * 新入口：显式传入干员箱（干员 ID -> 当前潜能）。box 为 null 时与原逻辑完全一致。
+     * 保留原 toTaskParams(ctx) 签名作为兼容包装。
+     */
+    fun toTaskParams(ctx: TaskParamContext, recruitBox: Map<String, Int>?): List<MaaTaskParams> {
         // 构建 select 和 confirm 列表
         val selectList = buildList {
             // if (chooseLevel3) add(3)
@@ -282,6 +305,12 @@ data class RecruitConfig(
                 if (level3PermitReserveEnabled) level3PermitReserve.coerceIn(LEVEL3_PERMIT_RESERVE_MIN, LEVEL3_PERMIT_RESERVE_MAX) else 0,
             )
             put("extra_tags_mode", selectExtraTags.toIntOrNull() ?: 0)
+            if (smartRecruit) put("use_latest_recruit_box", true)
+            if (smartRecruit && !recruitBox.isNullOrEmpty()) {
+                put("recruit_box", buildJsonObject {
+                    recruitBox.forEach { (operId, potential) -> put(operId, potential) }
+                })
+            }
             if (autoRecruitFirstList.isNotEmpty()) {
                 put("first_tags", buildJsonArray {
                     autoRecruitFirstList.forEach {

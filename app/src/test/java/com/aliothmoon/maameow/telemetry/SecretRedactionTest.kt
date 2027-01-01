@@ -11,6 +11,19 @@ import org.junit.Test
 
 class SecretRedactionTest {
 
+    @Test
+    fun stripsRosterFromPlainNestedAndTruncatedLogCopies() {
+        val nested = """{"message":"{\"recruit_box\":{\"char_test\":5},\"stage\":1}"}"""
+        val raw = """core | {"recruit_box":{"char_test":5},"status":"ok"}"""
+        for (entry in listOf(nested, raw, raw.replace(",", ",\n"))) {
+            val safe = redact(entry)
+            assertFalse(safe.contains("char_test"))
+            assertFalse(safe.contains("recruit_box"))
+            assertTrue(safe.contains("stage") || safe.contains("status"))
+        }
+        assertFalse(redact("cut | \"char_test\":5}").contains("char_test"))
+    }
+
     private fun redact(text: String, vararg secrets: String) =
         SecretRedaction.redact(text, SecretRedaction.redactable(secrets.toList()))
 

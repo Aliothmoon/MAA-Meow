@@ -12,6 +12,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import com.aliothmoon.maameow.domain.usecase.TaskChainPlan
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -31,6 +34,48 @@ class PlanSideTaskRunnerTest {
 
     private fun TestScope.runner() =
         PlanSideTaskRunner(context, sync, sessionLogger, backgroundScope)
+
+    @Test
+    fun waitsForTheCapturedProfilesSyncBeforeReturningToAppend() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val saved = CompletableDeferred<Unit>()
+        coEvery { sync.sync("profile-a") } coAnswers {
+            entered.complete(Unit)
+            saved.await()
+            OperBoxYituliuSync.Result.Success(1, 0)
+        }
+        val plan = mockk<TaskChainPlan> {
+            every { awaitOperBoxSync } returns true
+            every { profileId } returns "profile-a"
+        }
+        val pending = async { runner().awaitRecruitDependency(plan) }
+        entered.await()
+        assertFalse(pending.isCompleted)
+        saved.complete(Unit)
+        pending.await()
+        coVerify(exactly = 1) { sync.sync("profile-a") }
+    }
+
+    @Test
+    fun busyOrFailedDependencyPreventsAppend() = runTest {
+        val plan = mockk<TaskChainPlan> {
+            every { awaitOperBoxSync } returns true
+            every { profileId } returns "profile-a"
+        }
+        for (reason in listOf(R.string.oper_box_yituliu_busy, R.string.oper_box_yituliu_internal_error)) {
+            coEvery { sync.sync("profile-a") } returns OperBoxYituliuSync.Result.Failed(uiTextOf(reason))
+            val error = runCatching { runner().awaitRecruitDependency(plan) }.exceptionOrNull()
+            assertTrue(error is PlanSideTaskRunner.RecruitSyncFailure)
+        }
+        coEvery { sync.sync("profile-a") } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val timeout = runCatching { runner().awaitRecruitDependency(plan) }.exceptionOrNull()
+        assertTrue(timeout is PlanSideTaskRunner.RecruitSyncFailure)
+        val cancelled = kotlinx.coroutines.CancellationException("user")
+        coEvery { sync.sync("profile-a") } throws cancelled
+        val error = runCatching { runner().awaitRecruitDependency(plan) }.exceptionOrNull()
+        assertTrue(error is kotlinx.coroutines.CancellationException)
+        assertEquals(cancelled.message, error?.message)
+    }
 
     @Test
     fun successIsLoggedAndReported() = runTest {

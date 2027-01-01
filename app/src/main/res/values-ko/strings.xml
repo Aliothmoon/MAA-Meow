@@ -455,6 +455,7 @@
     <string name="oper_box_yituliu_network_error">네트워크 오류가 발생했습니다. 나중에 다시 시도해 주세요</string>
     <string name="oper_box_yituliu_local_data_missing">로컬 오퍼레이터 데이터가 로드되지 않았습니다. 먼저 서비스에 한 번 연결해 주세요</string>
     <string name="oper_box_yituliu_busy">가져오는 중입니다. 잠시 기다려 주세요</string>
+    <string name="oper_box_yituliu_timeout">오퍼레이터 목록 동기화 시간이 초과되어 모집을 시작하지 않았습니다.</string>
     <string name="runlog_oper_box_yituliu_failed">Yituliu 오퍼레이터 데이터 가져오기 실패: %1$s</string>
     <string name="report_http_failed">보고 실패, 펭귄 물류 업로드 중단</string>
     <string name="settings_tasks_override_title">MAA 작업 재정의</string>
@@ -1613,6 +1614,8 @@
     <string name="panel_recruit_level3_preference_tip">★3 오퍼레이터만 매칭될 때 선호 태그를 최대한 많이 선택합니다</string>
     <string name="panel_recruit_selected_count">%1$d개 선택됨</string>
     <string name="panel_recruit_refresh_level3">★3 태그 자동 새로고침</string>
+    <string name="panel_recruit_smart_recruit">오퍼레이터 박스 기반 스마트 공개모집</string>
+    <string name="panel_recruit_smart_recruit_tip">현재 프로필의 오퍼레이터 박스를 사용합니다. 고급/특급 태그 보호는 그대로 유지한 뒤 미보유 오퍼레이터가 나올 수 있는 조합을 우선합니다. 선택된 조합 안에서는 미보유 고성급 후보를 우선하고, 다음으로 고성급·낮은 잠재능력을 고려합니다. 박스 데이터가 없으면 기존 로직을 사용합니다.</string>
     <string name="panel_recruit_force_refresh">모집없이 태그 새로고침 반복 시도</string>
     <string name="panel_recruit_preserve_tag_enabled">지정 태그 보류</string>
     <string name="panel_recruit_preserve_tag_enabled_tip">선택한 태그 중 하나라도 인식되면 해당 모집을 건너뛰고 슬롯을 유지합니다. 비워 두면 어떤 태그도 보류하지 않습니다.</string>

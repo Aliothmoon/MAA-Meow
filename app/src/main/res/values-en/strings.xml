@@ -194,6 +194,7 @@
     <string name="oper_box_yituliu_network_error">Network error, try again later</string>
     <string name="oper_box_yituliu_local_data_missing">Local operator data is not loaded; connect the service once</string>
     <string name="oper_box_yituliu_busy">Already fetching, please wait</string>
+    <string name="oper_box_yituliu_timeout">Roster sync timed out. Recruitment did not start.</string>
     <string name="runlog_oper_box_yituliu_failed">Failed to fetch operator data from Yituliu: %1$s</string>
     <string name="report_http_failed">Failed to report, abort upload to Penguin Statistics</string>
     <string name="settings_tasks_override_title">MAA Task Override</string>
@@ -1577,6 +1578,8 @@
     <string name="panel_recruit_level3_preference_tip">When only 3★ operators can be matched, as many preferred tags as possible will be selected</string>
     <string name="panel_recruit_selected_count">%1$d selected</string>
     <string name="panel_recruit_refresh_level3">Auto-refresh 3★ Tags</string>
+    <string name="panel_recruit_smart_recruit">Smart recruitment with operator box</string>
+    <string name="panel_recruit_smart_recruit_tip">Uses the recognized operator box of the current profile: top/senior tag protection stays first, then combinations that can yield unowned operators. Within the selected combination, tags are narrowed toward unowned high-rarity candidates first, then high rarity and low potential. Falls back to the original logic without box data.</string>
     <string name="panel_recruit_force_refresh">Continue trying to refresh Tags without recruitment permit</string>
     <string name="panel_recruit_preserve_tag_enabled">Preserve selected tags</string>
     <string name="panel_recruit_preserve_tag_enabled_tip">Skip the recruitment and keep the slot when any selected tag is identified. Leave it empty to preserve none.</string>

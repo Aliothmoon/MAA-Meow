@@ -739,10 +739,11 @@ class BackgroundTaskViewModel(
             preflightLogs = plan.logs,
             fallbacks = plan.fallbacks,
             profileId = plan.profileId,
+            onSessionStarted = { sideTaskRunner.awaitRecruitDependency(plan) },
         )
         if (result is MaaCompositionService.StartResult.Success) {
             // 晚于 startSession 发出，拉取日志才有会话接住
-            sideTaskRunner.launch(plan.sideTasks)
+            sideTaskRunner.launch(plan.backgroundSideTasks)
             achievementReporter.reportTaskStarted(
                 taskCount = plan.params.size,
                 launchesGame = plan.launchesGame,

@@ -1045,8 +1045,9 @@ class MaaCompositionService(
         taskChainStatusTracker.clear()
         // 不清 dropsRefresher：stage 已在 Analyze 完成，会话结束/下次 Analyze 再清
         val setParamsErrorsBefore = setParamsErrors.current
-        tasks.forEach { t ->
-            sessionLogger.appendToFileOnly("[TaskParams] ${t.type.value}: ${t.params}")
+        tasks.forEach { queued ->
+            val t = queued.resolveForAppend()
+            sessionLogger.appendToFileOnly("[TaskParams] ${t.type.value}: ${t.paramsForSessionLog()}")
             val taskId = appendTask(maa, t.type.value, t.params)
             if (taskId > 0) {
                 taskChainStatusTracker.register(taskId, t.type.value, t.slot, t.logName)
@@ -1197,7 +1198,19 @@ class MaaCompositionService(
         // 使用启动瞬间捕获的配置档钉住记账目标，缺省时退回当前活跃档（如工具箱/抄作业）
         subTaskHandler.beginSession(profileId?.takeIf { it.isNotEmpty() } ?: taskChainState.profileId.value)
         toolboxResultCollector.onSessionStart()
-        onSessionStarted?.invoke()
+        startEndedByDeath.set(false)
+        startUnbindMark = RemoteServiceManager.explicitUnbindCount
+        try {
+            onSessionStarted?.invoke()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) {
+                telemetry.onStartFailed("CANCELLED")
+                sessionLogger.endSessionAndWait("CANCELLED")
+            }
+            throw e
+        } catch (e: com.aliothmoon.maameow.domain.launch.PlanSideTaskRunner.RecruitSyncFailure) {
+            return rejectStart(e.message.orEmpty(), "RECRUIT_SYNC_FAILED", StartResult.StartError)
+        }
         sessionLogger.appendAndWait(startMessage, LogLevel.INFO)
         preflightLogs.forEach { (text, level) ->
             sessionLogger.appendAndWait(text.resolve(context), level)
@@ -1222,9 +1235,6 @@ class MaaCompositionService(
         logColorOsPermissionMonitorStatus(ColorOsPermissionMonitorProbe.detect())
 
         return withContext(Dispatchers.IO) {
-            // 上一轮的标记不能吞掉这一轮的失败上报
-            startEndedByDeath.set(false)
-            startUnbindMark = RemoteServiceManager.explicitUnbindCount
             checkPreconditions(mode, clientType)?.let { return@withContext it }
 
             var enteredStarting = false
