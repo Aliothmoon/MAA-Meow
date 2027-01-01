@@ -1633,6 +1633,8 @@
     <string name="panel_recruit_level3_preference_tip">当只能匹配 3 星干员时，会尽可能多地选择倾向的 Tag</string>
     <string name="panel_recruit_selected_count">已选 %1$d 个</string>
     <string name="panel_recruit_refresh_level3">自动刷新3星Tags</string>
+    <string name="panel_recruit_smart_recruit">结合干员箱智能公招</string>
+    <string name="panel_recruit_smart_recruit_tip">开启后按当前配置档已识别的干员箱选词条：高资/资深保护不变，其次优先能出未拥有干员的组合；取定组合后优先收窄到未拥有的高星候选，没有再按高星、低潜选择。没有干员箱数据时按原逻辑执行。</string>
     <string name="panel_recruit_force_refresh">无招聘许可时继续尝试刷新 Tags</string>
     <string name="panel_recruit_preserve_tag_enabled">保留指定词条</string>
     <string name="panel_recruit_preserve_tag_enabled_tip">识别到任一已选词条时跳过该次招募并保留该栏位；留空时不保留任何词条。</string>

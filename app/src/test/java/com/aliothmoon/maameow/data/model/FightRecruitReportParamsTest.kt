@@ -2,6 +2,11 @@ package com.aliothmoon.maameow.data.model
 
 import com.aliothmoon.maameow.domain.models.DropTarget
 import com.aliothmoon.maameow.domain.models.ReportOptions
+import com.aliothmoon.maameow.data.model.toolbox.OperBoxOperator
+import com.aliothmoon.maameow.data.repository.OperBoxRepository
+import com.aliothmoon.maameow.data.repository.OperBoxSnapshot
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
@@ -67,6 +72,62 @@ class FightRecruitReportParamsTest {
         assertEquals("9", json["penguin_id"]!!.jsonPrimitive.content)
         assertNull(json["yituliu_id"])
         assertEquals("US", json["server"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun recruit_smartEnabled_includesOnlyOwnedOperatorsWithPotential() {
+        val repo = mockk<OperBoxRepository>()
+        every { repo.snapshotOf("profile-1") } returns OperBoxSnapshot(
+            owned = listOf(
+                OperBoxOperator("char_a", "甲", 6, 0, 1, 1, true),
+                OperBoxOperator("char_b", "乙", 5, 0, 1, 3, true),
+                OperBoxOperator("char_c", "丙", 4, 0, 1, 2, false),
+            ),
+        )
+        val json = Json.parseToJsonElement(
+            RecruitConfig().toTaskParams(
+                testTaskParamContext(operBoxRepository = repo, profileId = "profile-1"),
+            ).single().params,
+        ).jsonObject
+
+        val box = json["recruit_box"]!!.jsonObject
+        assertEquals(setOf("char_a", "char_b"), box.keys)
+        assertEquals("1", box["char_a"]!!.jsonPrimitive.content)
+        assertEquals("3", box["char_b"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun recruit_smartDisabled_omitsBoxEvenWhenAvailable() {
+        val json = Json.parseToJsonElement(
+            RecruitConfig(smartRecruit = false).toTaskParams(
+                testTaskParamContext(),
+                mapOf("char_a" to 1),
+            ).single().params,
+        ).jsonObject
+        assertNull(json["recruit_box"])
+    }
+
+    @Test
+    fun recruit_noBoxData_keepsLegacyParamsWithoutNewField() {
+        val repo = mockk<OperBoxRepository>()
+        every { repo.snapshotOf(any()) } returns OperBoxSnapshot()
+        val json = Json.parseToJsonElement(
+            RecruitConfig().toTaskParams(
+                testTaskParamContext(operBoxRepository = repo, profileId = "profile-1"),
+            ).single().params,
+        ).jsonObject
+        assertNull(json["recruit_box"])
+    }
+
+    @Test
+    fun recruit_explicitBoxOverload_emitsRecruitBox() {
+        val json = Json.parseToJsonElement(
+            RecruitConfig().toTaskParams(
+                testTaskParamContext(),
+                mapOf("char_a" to 2),
+            ).single().params,
+        ).jsonObject
+        assertEquals("2", json["recruit_box"]!!.jsonObject["char_a"]!!.jsonPrimitive.content)
     }
 
     @Test

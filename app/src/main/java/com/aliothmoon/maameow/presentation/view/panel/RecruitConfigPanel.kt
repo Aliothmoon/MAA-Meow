@@ -147,6 +147,9 @@ fun RecruitConfigPanel(
                     }
 
                     else -> {
+                        item(key = "smart_recruit", contentType = "checkbox") {
+                            SmartRecruitSection(config, onConfigChange)
+                        }
                         item(key = "select_strategy", contentType = "strategy") {
                             SelectExtraTagsSection(config, onConfigChange)
                         }
@@ -440,6 +443,44 @@ private fun RefreshLevel3Section(
         Text(
             text = stringResource(R.string.panel_recruit_refresh_level3),
             style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+/**
+ * 智能公招：按当前配置档干员箱优先未拥有/高星/低潜
+ */
+@Composable
+private fun SmartRecruitSection(
+    config: RecruitConfig,
+    onConfigChange: (RecruitConfig) -> Unit
+) {
+    var tipExpanded by remember { mutableStateOf(false) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Checkbox(
+                checked = config.smartRecruit,
+                onCheckedChange = { onConfigChange(config.copy(smartRecruit = it)) },
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = stringResource(R.string.panel_recruit_smart_recruit),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            ExpandableTipIcon(
+                expanded = tipExpanded,
+                onExpandedChange = { tipExpanded = it }
+            )
+        }
+        ExpandableTipContent(
+            visible = tipExpanded,
+            tipText = stringResource(R.string.panel_recruit_smart_recruit_tip)
         )
     }
 }
