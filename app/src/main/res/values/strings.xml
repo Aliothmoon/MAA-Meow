@@ -455,6 +455,7 @@
     <string name="oper_box_yituliu_network_error">网络错误，请稍后重试</string>
     <string name="oper_box_yituliu_local_data_missing">本地干员数据未装载，请先连接一次服务</string>
     <string name="oper_box_yituliu_busy">正在拉取，请稍候</string>
+    <string name="oper_box_yituliu_timeout">同步干员名单超时，本次公招未启动</string>
     <string name="runlog_oper_box_yituliu_failed">从一图流获取干员数据失败：%1$s</string>
     <string name="report_http_failed">上报失败，放弃上传企鹅物流</string>
     <string name="settings_tasks_override_title">MAA 任务覆盖</string>

@@ -194,6 +194,7 @@
     <string name="oper_box_yituliu_network_error">Network error, try again later</string>
     <string name="oper_box_yituliu_local_data_missing">Local operator data is not loaded; connect the service once</string>
     <string name="oper_box_yituliu_busy">Already fetching, please wait</string>
+    <string name="oper_box_yituliu_timeout">Roster sync timed out. Recruitment did not start.</string>
     <string name="runlog_oper_box_yituliu_failed">Failed to fetch operator data from Yituliu: %1$s</string>
     <string name="report_http_failed">Failed to report, abort upload to Penguin Statistics</string>
     <string name="settings_tasks_override_title">MAA Task Override</string>

@@ -11,6 +11,8 @@ import com.aliothmoon.maameow.utils.i18n.UiText
 import com.aliothmoon.maameow.utils.i18n.resolve
 import com.aliothmoon.maameow.utils.i18n.uiTextOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -53,13 +55,21 @@ class PlanSideTaskRunner(
     }
 
     suspend fun awaitRecruitDependency(plan: TaskChainPlan) {
-        if (plan.awaitOperBoxSync) run(PlanSideTask.OPER_BOX_YITULIU, plan.profileId)
+        if (!plan.awaitOperBoxSync) return
+        val outcome = withTimeoutOrNull(60_000L) {
+            run(PlanSideTask.OPER_BOX_YITULIU, plan.profileId)
+        } ?: throw RecruitSyncFailure(appContext.getString(R.string.oper_box_yituliu_timeout))
+        if (!outcome.ok) throw RecruitSyncFailure(outcome.message.resolve(appContext))
     }
+
+    internal class RecruitSyncFailure(message: String) : Exception(message)
 
     private suspend fun run(task: PlanSideTask, profileId: String? = null): Outcome = try {
         when (task) {
             PlanSideTask.OPER_BOX_YITULIU -> runOperBoxYituliu(profileId)
         }
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Exception) {
         // scope 没挂异常处理器，漏出去会崩进程
         Timber.e(e, "Side task failed: %s", task)

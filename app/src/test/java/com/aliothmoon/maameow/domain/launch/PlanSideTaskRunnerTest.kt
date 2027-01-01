@@ -57,6 +57,27 @@ class PlanSideTaskRunnerTest {
     }
 
     @Test
+    fun busyOrFailedDependencyPreventsAppend() = runTest {
+        val plan = mockk<TaskChainPlan> {
+            every { awaitOperBoxSync } returns true
+            every { profileId } returns "profile-a"
+        }
+        for (reason in listOf(R.string.oper_box_yituliu_busy, R.string.oper_box_yituliu_internal_error)) {
+            coEvery { sync.sync("profile-a") } returns OperBoxYituliuSync.Result.Failed(uiTextOf(reason))
+            val error = runCatching { runner().awaitRecruitDependency(plan) }.exceptionOrNull()
+            assertTrue(error is PlanSideTaskRunner.RecruitSyncFailure)
+        }
+        coEvery { sync.sync("profile-a") } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val timeout = runCatching { runner().awaitRecruitDependency(plan) }.exceptionOrNull()
+        assertTrue(timeout is PlanSideTaskRunner.RecruitSyncFailure)
+        val cancelled = kotlinx.coroutines.CancellationException("user")
+        coEvery { sync.sync("profile-a") } throws cancelled
+        val error = runCatching { runner().awaitRecruitDependency(plan) }.exceptionOrNull()
+        assertTrue(error is kotlinx.coroutines.CancellationException)
+        assertEquals(cancelled.message, error?.message)
+    }
+
+    @Test
     fun successIsLoggedAndReported() = runTest {
         coEvery { sync.sync() } returns OperBoxYituliuSync.Result.Success(synced = 3, skipped = 0)
 

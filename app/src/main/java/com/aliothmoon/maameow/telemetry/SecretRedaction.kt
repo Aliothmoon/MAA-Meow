@@ -24,5 +24,7 @@ internal object SecretRedaction {
 
     /** [secrets] 须先过 [redactable] */
     fun redact(text: String, secrets: List<String>): String =
-        secrets.fold(KEYED.replace(text, "\$1$MASK")) { current, secret -> current.replace(secret, MASK) }
+        secrets.fold(KEYED.replace(RecruitPrivacyRedaction.redact(text), "\$1$MASK")) { current, secret ->
+            current.replace(secret, MASK)
+        }
 }
